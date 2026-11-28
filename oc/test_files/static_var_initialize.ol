@@ -18,5 +18,6 @@ pub fn static_var_init(x:i32) -> i32 {
 
 
 pub fn main() -> i32 {
-	ret 0;
+	OUNIT: [exit_status = 16]
+	ret @static_var_init(11);
 }

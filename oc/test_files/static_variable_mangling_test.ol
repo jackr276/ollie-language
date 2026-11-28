@@ -17,7 +17,7 @@ pub fn static_var2(x:i32) -> i32 {
 }
 
 
-//Dummy
 pub fn main() -> i32 {
-	ret 0;
+	OUNIT: [exit_status = 33]
+	ret @static_var1(11) + @static_var2(12);
 }
