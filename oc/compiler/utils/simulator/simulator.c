@@ -1363,14 +1363,18 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 				return simulate_flags_from_integer_subtraction_with_identical_operands();
 			}
 
+			/**
+			 * Since all relational operators, when operating over integers, use the cmpX instruction
+			 * which is identical under the hood to subtraction, we can hijack the identical operand
+			 * subtraction simulator to handle this
+			 */
 			case G_THAN:
 			case G_THAN_OR_EQ:
 			case L_THAN:
 			case L_THAN_OR_EQ:
 			case DOUBLE_EQUALS:
 			case NOT_EQUALS: {
-				printf("TODO NOT IMPLEMENTED\n");
-				exit(1);
+				return simulate_flags_from_integer_subtraction_with_identical_operands();
 			}
 
 			/**
