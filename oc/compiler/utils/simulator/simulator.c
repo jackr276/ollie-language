@@ -1227,9 +1227,18 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 		}
 
 	/**
-	 * Otherwise there are other possibilities that we may be able to explore based on the variables themselves
+	 * Otherwise we may still be able to do "same operand simulation" for certain operators
+	 * over *INTEGERS* only. This branch explores that path
 	 */
 	} else {
+		/**
+		 * It is never possible for us to simulate the same operand with floating point types
+		 * due to the possibility of NaN that we cannot account for here
+		 */
+		if(IS_FLOATING_POINT(operand_type) == TRUE){
+			return BLANK_SIMULATED_EXECUTION_RESULT;
+		}
+
 		/**
 		 * The first operand will either be a variable from our search, or it will be the
 		 * original variable that was provided to us. There is no possibility where the first
@@ -1267,6 +1276,45 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 			return BLANK_SIMULATED_EXECUTION_RESULT;
 		}
 
+		/**
+		 * Based on the operand type we *MAY* be able to accurately simulate this, but
+		 * our ability to simulate same operands is much more limited compared to our ability
+		 * to simulate with constants
+		 */
+		switch(instruction->op){
+			case CARROT: {
+				printf("TODO NOT IMPLEMENTED\n");
+				exit(1);
+			}
+
+			case MINUS: {
+				printf("TODO NOT IMPLEMENTED\n");
+				exit(1);
+			}
+
+			case G_THAN:
+			case G_THAN_OR_EQ:
+			case L_THAN:
+			case L_THAN_OR_EQ:
+			case DOUBLE_EQUALS:
+			case NOT_EQUALS: {
+				printf("TODO NOT IMPLEMENTED\n");
+				exit(1);
+			}
+
+			/**
+			 * For all other operations, we simply don't have enough information to set
+			 * flags accurately. Take for example:
+			 * 			t3 <- x & x
+			 * 	Even though we know that the operands are the same, we do not know if the
+			 * 	zero flag will or will not be set by the result because both operands may 
+			 * 	be 0, and they both may not. We always do this cautiously, so we will not
+			 * 	try to simulate this
+			 */
+			default: {
+				return BLANK_SIMULATED_EXECUTION_RESULT;
+			}
+		}
 	}
 }
 
