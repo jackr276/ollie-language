@@ -670,8 +670,8 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_constan
 
 
 /**
- * When we discover and XOR operation with two identical operands, we are able to set the flags
- * accordingly. 
+ * When we discover an XOR operation with two identical operands, we are able to set the flags
+ * even without knowing the operand value
  *
  * Here is an example:
  * 	x = 01110111
@@ -693,6 +693,38 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_identic
 
 	/**
 	 * Flag that this was possible, and set both the zero flag and parity flags
+	 */
+	result.simulation_possible = TRUE;
+	set_zero_flag(&result.flag_register);
+	set_parity_flag(&result.flag_register);
+
+	return result;
+}
+
+
+/**
+ * When we discover an integer subtraction with two identical operands, we are able to set the flags
+ * even without knowing the operator value
+ *
+ * Here is an example:
+ * 	 x = 11101111
+ * 	 x - x = 11101111 - 11101111 = 00000000
+ *
+ * The flags will always be set accordingly
+ * 	 CF = 0 -> there is no carry
+ * 	 OF = 0 -> there is no signed overflow
+ * 	 SF = 0 -> the sign bit will always be 0
+ * 	 ZF = 1 -> the result will always be 0
+ * 	 AF = 0 -> there is no auxiliary carry needed
+ * 	 PF = 1 -> 0 has an even parity
+ *
+ * Integer subtraction(subX/cmpX) will set: CF, OF, SF, ZF, AF, PF
+ */
+static simulated_execution_result_t simulate_flags_from_integer_subtraction_with_identical_operands(){
+	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+
+	/**
+	 * Flag that this was possible, then set the zero and parity flags
 	 */
 	result.simulation_possible = TRUE;
 	set_zero_flag(&result.flag_register);
