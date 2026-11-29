@@ -1053,9 +1053,9 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 
 
 /**
- * Simulate the state of the flags register after a given binary operation has executed if possible. This is
- * of course only possible if we are able to trace back both of the variable operands to constant assignments
- * up earlier in the block
+ * Simulate the state of the flags register after a given binary operation has executed if possible. This can
+ * be done for all eligible operators when both operands can be traced back to constants, and for certain operators
+ * where we are able to discover that both operands trace to the same value
  *
  * NOTE: we will only do this for binary operations that do set flags. If we encounter a binary operation
  * that does not set flags we will panic
@@ -1226,7 +1226,46 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 			}
 		}
 
+	/**
+	 * Otherwise there are other possibilities that we may be able to explore based on the variables themselves
+	 */
 	} else {
+		/**
+		 * The first operand will either be a variable from our search, or it will be the
+		 * original variable that was provided to us. There is no possibility where the first
+		 * operand is not a variable
+		 */
+		three_addr_var_t* first_operand = NULL;
+		if(op1_result.result_type == SEARCH_RESULT_TYPE_VAR){
+			first_operand = op1_result.result.variable;
+		} else {
+			first_operand = operand1;
+		}
+
+		/**
+		 * The second operand is a bit more complicated due to the possibility
+		 * for dynamic memory read operands. If we were able to find a variable, we will
+		 * use that. Otherwise, if we have a variable operand2 we'll use that. Failing
+		 * that we return a blank simulated execution result
+		 */
+		three_addr_var_t* second_operand = NULL;
+		if(op2_result.result_type == SEARCH_RESULT_TYPE_VAR){
+			second_operand = op2_result.result.variable;
+		} else {
+			if(instruction->memory_access_type == NO_MEMORY_ACCESS){
+				second_operand = instruction->operands.oir.operand2;
+			} else {
+				return BLANK_SIMULATED_EXECUTION_RESULT;
+			}
+		}
+
+		/**
+		 * If these two variables are not equal then again there is nothing more
+		 * that we are able to do
+		 */
+		if(variables_equal(first_operand, second_operand) == FALSE){
+			return BLANK_SIMULATED_EXECUTION_RESULT;
+		}
 
 	}
 }
