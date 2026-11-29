@@ -1068,13 +1068,10 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 	generic_type_t* operand_type = get_destination_type_for_binary_operation_instruction(instruction);
 
 	/**
-	 * First attempt to find the first operand's result inside of the block. If it's not a constant
-	 * then there's nothing more we can do
+	 * First attempt to find the first operand's result inside of the block. We will hold onto
+	 * this value for now
 	 */
 	search_result_t op1_result = search_for_variable_assignment_in_block(instruction, operand1);
-	if(op1_result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
-	}
 
 	/**
 	 * Remember that binary operations may or may not have a LOAD attached as
@@ -1099,136 +1096,138 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 	}
 
 	/**
-	 * Regardless of the path that we took, if we don't have a constant result then we can't
-	 * simulate this at all
+	 * Option 1: we were lucky enough to find 2 constants for both of these types. If this is the case, then we should
+	 * be able to simulate the branch execution in a standard way for all eligible operators
 	 */
-	if(op2_result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
-	}
+	if(op1_result.result_type == SEARCH_RESULT_TYPE_CONST && op2_result.result_type == SEARCH_RESULT_TYPE_CONST){
+		/**
+		 * Extract both constant operands now that we know they are both constants. Once we get here
+		 * we have an absolute guarantee that we are dealing with constants
+		 */
+		three_addr_const_t* constant_operand1 = op1_result.result.constant;
+		three_addr_const_t* constant_operand2 = op2_result.result.constant;
 
-	/**
-	 * Extract both constant operands now that we know they are both constants
-	 */
-	three_addr_const_t* constant_operand1 = op1_result.result.constant;
-	three_addr_const_t* constant_operand2 = op2_result.result.constant;
+		/**
+		 * Coerce both of these constants to be of the given operand type. We do this to
+		 * ensure that we are accurately simulating what the Ollie compiler would truly
+		 * emit. Since the Ollie compiler cares about constant coercion, we will add that
+		 * here as well
+		 */
+		coerce_three_address_constant_to_given_type(constant_operand1, operand_type);
+		coerce_three_address_constant_to_given_type(constant_operand2, operand_type);
 
-	/**
-	 * Coerce both of these constants to be of the given operand type. We do this to
-	 * ensure that we are accurately simulating what the Ollie compiler would truly
-	 * emit. Since the Ollie compiler cares about constant coercion, we will add that
-	 * here as well
-	 */
-	coerce_three_address_constant_to_given_type(constant_operand1, operand_type);
-	coerce_three_address_constant_to_given_type(constant_operand2, operand_type);
+		switch(instruction->op){
+			case CARROT: {
+				/**
+				 * Sanity check at this point - no floats allowed
+				 */
+				if(IS_FLOATING_POINT(operand_type) == TRUE){
+					trigger_ice_panic("Invalid floating point operand for ^ operator");
+				}
 
-	switch(instruction->op){
-		case CARROT: {
-			/**
-			 * Sanity check at this point - no floats allowed
-			 */
-			if(IS_FLOATING_POINT(operand_type) == TRUE){
-				trigger_ice_panic("Invalid floating point operand for ^ operator");
+				u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
+				u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
+				return simulate_flags_from_bitwise_xor_with_constants(op1_raw_const, op2_raw_const, operand_type);
 			}
 
-			u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
-			u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
-			return simulate_flags_from_bitwise_xor_with_constants(op1_raw_const, op2_raw_const, operand_type);
-		}
+			case SINGLE_AND: {
+				/**
+				 * Sanity check at this point - no floats allowed
+				 */
+				if(IS_FLOATING_POINT(operand_type) == TRUE){
+					trigger_ice_panic("Invalid floating point operand for & operator");
+				}
 
-		case SINGLE_AND: {
-			/**
-			 * Sanity check at this point - no floats allowed
-			 */
-			if(IS_FLOATING_POINT(operand_type) == TRUE){
-				trigger_ice_panic("Invalid floating point operand for & operator");
+				u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
+				u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
+				return simulate_flags_from_bitwise_and_with_constants(op1_raw_const, op2_raw_const, operand_type);
 			}
 
-			u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
-			u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
-			return simulate_flags_from_bitwise_and_with_constants(op1_raw_const, op2_raw_const, operand_type);
-		}
+			case SINGLE_OR: {
+				/**
+				 * Sanity check at this point - no floats allowed
+				 */
+				if(IS_FLOATING_POINT(operand_type) == TRUE){
+					trigger_ice_panic("Invalid floating point operand for | operator");
+				}
 
-		case SINGLE_OR: {
-			/**
-			 * Sanity check at this point - no floats allowed
-			 */
-			if(IS_FLOATING_POINT(operand_type) == TRUE){
-				trigger_ice_panic("Invalid floating point operand for | operator");
+				u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
+				u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
+				return simulate_flags_from_bitwise_or_with_constants(op1_raw_const, op2_raw_const, operand_type);
 			}
 
-			u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
-			u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
-			return simulate_flags_from_bitwise_or_with_constants(op1_raw_const, op2_raw_const, operand_type);
-		}
+			case PLUS: {
+				/**
+				 * Sanity check - we cannot use floats to simulate addition for the purpose of branch
+				 */
+				if(IS_FLOATING_POINT(operand_type) == TRUE){
+					trigger_ice_panic("Invalid floating point operand for + operator");
+				}
 
-		case PLUS: {
-			/**
-			 * Sanity check - we cannot use floats to simulate addition for the purpose of branch
-			 */
-			if(IS_FLOATING_POINT(operand_type) == TRUE){
-				trigger_ice_panic("Invalid floating point operand for + operator");
+				u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
+				u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
+				return simulate_flags_from_addition_with_constants(op1_raw_const, op2_raw_const, operand_type);
 			}
 
-			u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
-			u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
-			return simulate_flags_from_addition_with_constants(op1_raw_const, op2_raw_const, operand_type);
-		}
+			case MINUS: {
+				/**
+				 * Sanity check - we cannot use floats to simulate subtraction for the purpose of branch
+				 */
+				if(IS_FLOATING_POINT(operand_type) == TRUE){
+					trigger_ice_panic("Invalid floating point operand for - operator");
+				}
 
-		case MINUS: {
-			/**
-			 * Sanity check - we cannot use floats to simulate subtraction for the purpose of branch
-			 */
-			if(IS_FLOATING_POINT(operand_type) == TRUE){
-				trigger_ice_panic("Invalid floating point operand for - operator");
-			}
-
-			u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
-			u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
-			return simulate_flags_from_subtraction_with_constants(op1_raw_const, op2_raw_const, operand_type);
-		}
-
-		case L_THAN:
-		case L_THAN_OR_EQ:
-		case G_THAN:
-		case G_THAN_OR_EQ:
-		case DOUBLE_EQUALS:
-		case NOT_EQUALS: {
-			/**
-			 * For comparison operators over integers, the "cmpX" instruction
-			 * is the exact same flag-wise as an integer subtraction under the
-			 * hood. As such, we'll use the integer subtraction helper to determine
-			 * the flags for all integer comparison operators
-			 */
-			if(IS_FLOATING_POINT(operand_type) == FALSE){
 				u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
 				u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
 				return simulate_flags_from_subtraction_with_constants(op1_raw_const, op2_raw_const, operand_type);
+			}
+
+			case L_THAN:
+			case L_THAN_OR_EQ:
+			case G_THAN:
+			case G_THAN_OR_EQ:
+			case DOUBLE_EQUALS:
+			case NOT_EQUALS: {
+				/**
+				 * For comparison operators over integers, the "cmpX" instruction
+				 * is the exact same flag-wise as an integer subtraction under the
+				 * hood. As such, we'll use the integer subtraction helper to determine
+				 * the flags for all integer comparison operators
+				 */
+				if(IS_FLOATING_POINT(operand_type) == FALSE){
+					u_int64_t op1_raw_const = constant_operand1->constant_value.unsigned_long_constant;
+					u_int64_t op2_raw_const = constant_operand2->constant_value.unsigned_long_constant;
+					return simulate_flags_from_subtraction_with_constants(op1_raw_const, op2_raw_const, operand_type);
+
+				/**
+				 * Otherwise we have a floating point comparison. We will simulate this using the appropriate
+				 * f32 or f64 float comparison helpers
+				 */
+				} else {
+					if(operand_type->basic_type_token == F32){
+						float op1_raw_const = constant_operand1->constant_value.float_constant;
+						float op2_raw_const = constant_operand2->constant_value.float_constant;
+						return simulate_flags_from_f32_constant_comparison(op1_raw_const, op2_raw_const);
+					} else {
+						double op1_raw_const = constant_operand1->constant_value.double_constant;
+						double op2_raw_const = constant_operand2->constant_value.double_constant;
+						return simulate_flags_from_f64_constant_comparison(op1_raw_const, op2_raw_const);
+					}
+				}
+			}
 
 			/**
-			 * Otherwise we have a floating point comparison. We will simulate this using the appropriate
-			 * f32 or f64 float comparison helpers
+			 * We should never get to anything else. If we do then this is a compiler failure
 			 */
-			} else {
-				if(operand_type->basic_type_token == F32){
-					float op1_raw_const = constant_operand1->constant_value.float_constant;
-					float op2_raw_const = constant_operand2->constant_value.float_constant;
-					return simulate_flags_from_f32_constant_comparison(op1_raw_const, op2_raw_const);
-				} else {
-					double op1_raw_const = constant_operand1->constant_value.double_constant;
-					double op2_raw_const = constant_operand2->constant_value.double_constant;
-					return simulate_flags_from_f64_constant_comparison(op1_raw_const, op2_raw_const);
-				}
+			default: {
+				sprintf(compiler_error_info, "Operator %s does not set branch actionable flags and is therefore invalid for simulation", operator_token_to_string(instruction->op));
+				trigger_ice_panic(compiler_error_info);
+				return BLANK_SIMULATED_EXECUTION_RESULT;
 			}
 		}
 
-		/**
-		 * We should never get to anything else. If we do then this is a compiler failure
-		 */
-		default: {
-			sprintf(compiler_error_info, "Operator %s does not set branch actionable flags and is therefore invalid for simulation", operator_token_to_string(instruction->op));
-			trigger_ice_panic(compiler_error_info);
-			return BLANK_SIMULATED_EXECUTION_RESULT;
-		}
+	} else {
+
 	}
 }
 
