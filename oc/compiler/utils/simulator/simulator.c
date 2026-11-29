@@ -1355,9 +1355,12 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 				return simulate_flags_from_bitwise_xor_with_identical_operands();
 			}
 
+			/**
+			 * We know that any *INTEGER* value, when subtracted with itself, will always come out
+			 * to be 0. As such we are able to simulate integer subtraction with two identical operands
+			 */
 			case MINUS: {
-				printf("TODO NOT IMPLEMENTED\n");
-				exit(1);
+				return simulate_flags_from_integer_subtraction_with_identical_operands();
 			}
 
 			case G_THAN:
