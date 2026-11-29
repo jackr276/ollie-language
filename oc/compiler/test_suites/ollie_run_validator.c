@@ -410,7 +410,7 @@ static ounit_type_t is_test_OUNIT_compatible(ollie_token_stream_t* stream, test_
  * every time. This helper assumes that the output file name buffer has already
  * been allocated
  */
-static inline void construct_output_file_name_from_full_path(char* output_file_name, const char* file_name){
+static inline u_int8_t construct_output_file_name_from_full_path(char* output_file_name, const char* file_name){
 	//Wipe the whole thing out
 	memset(output_file_name, 0, FILENAME_MAX);
 
@@ -434,7 +434,7 @@ static inline void construct_output_file_name_from_full_path(char* output_file_n
 			//This should not happen
 			case '\0': {
 				fprintf(stderr, "Fatal internal compiler error: end of string hit without seeing .ol for file %s", file_name);
-				exit(1);
+				return FAILURE;
 			}
 
 			//Replace all slashes with _
@@ -450,11 +450,11 @@ static inline void construct_output_file_name_from_full_path(char* output_file_n
 			case '.': {
 				if(file_name[source_index + 1] == 'o' && file_name[source_index + 2] == 'l'){
 					strcat(output_file_name, ".test");
-					return;
+					return SUCCESS;
 
 				} else {
 					fprintf(stderr, "Fatal internal compiler error: . detected in string %s before the ending .ol", file_name);
-					exit(1);
+					return FAILURE;
 				}
 			}
 
@@ -469,6 +469,8 @@ static inline void construct_output_file_name_from_full_path(char* output_file_n
 		source_index++;
 		dest_index++;
 	}
+
+	return SUCCESS;
 }
 
 
@@ -590,7 +592,21 @@ static inline void handle_fail_to_compile_validation(u_int32_t thread_id, char* 
 	pthread_mutex_unlock(&stdout_mutex);
 
 	//The output file name itself will come from the fully qualified file name
-	construct_output_file_name_from_full_path(output_file_name, file_name);
+ 	if(construct_output_file_name_from_full_path(output_file_name, file_name) == FAILURE){
+		pthread_mutex_lock(&stdout_mutex);
+		fprintf(stdout, "[Thread %d]: The file \"%s\" has an incorrect OUNIT configuration and will not be processed\n", thread_id, file_name);
+		pthread_mutex_unlock(&stdout_mutex);
+
+		pthread_mutex_lock(&error_queue_mutex);
+		dynamic_array_add(&invalid_ounit_configuration_files, file_name);
+		pthread_mutex_unlock(&error_queue_mutex);
+
+		//Per-thread tracking
+		(*thread_error_count)++;
+
+		//Onto the next file don't bother compiling
+		return;
+	}
 
 	/**
 	 * Use the @ flag to avoid directing this into an output file. We should
