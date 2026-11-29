@@ -670,6 +670,39 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_constan
 
 
 /**
+ * When we discover and XOR operation with two identical operands, we are able to set the flags
+ * accordingly. 
+ *
+ * Here is an example:
+ * 	x = 01110111
+ * 	x ^ x = 01110111 ^ 01110111 = 00000000
+ *
+ * Since the result will always end up as 0, we can simulate this without even knowing what the
+ * values of the operands are. 
+ *
+ * Flag results will be:
+ * 	ZF = 1 -> result is always going to be zero
+ * 	SF = 0 -> the sign bit will always end up as 0
+ * 	PF = 1 -> there will always be 0 set bits in the lower 8 bits, so the PF will always be on
+ *
+ *
+ * Bitwise XOR will set: SF, ZF, PF
+ */
+static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_identical_operands(){
+	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+
+	/**
+	 * Flag that this was possible, and set both the zero flag and parity flags
+	 */
+	result.simulation_possible = TRUE;
+	set_zero_flag(&result.flag_register);
+	set_parity_flag(&result.flag_register);
+
+	return result;
+}
+
+
+/**
  * F32 comparison via UCOMISS will set the zero flag, parity flag and carry flag as needed. The
  * logic is as follows:
  *
@@ -1282,9 +1315,12 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 		 * to simulate with constants
 		 */
 		switch(instruction->op){
+			/**
+			 * We know that any value, XOR'd with itself, will always come out to be 0. As such,
+			 * we can simulate an XOR with two identical operands
+			 */
 			case CARROT: {
-				printf("TODO NOT IMPLEMENTED\n");
-				exit(1);
+				return simulate_flags_from_bitwise_xor_with_identical_operands();
 			}
 
 			case MINUS: {
