@@ -485,7 +485,21 @@ static inline void handle_exit_status_validation(u_int32_t thread_id, char* file
 	char run_command_buffer[10000];
 
 	//The output file name itself will come from the fully qualified file name
-	construct_output_file_name_from_full_path(output_file_name, file_name);
+ 	if(construct_output_file_name_from_full_path(output_file_name, file_name) == FAILURE){
+		pthread_mutex_lock(&stdout_mutex);
+		fprintf(stdout, "[Thread %d]: The file \"%s\" has an incorrect OUNIT configuration and will not be processed\n", thread_id, file_name);
+		pthread_mutex_unlock(&stdout_mutex);
+
+		pthread_mutex_lock(&error_queue_mutex);
+		dynamic_array_add(&invalid_ounit_configuration_files, file_name);
+		pthread_mutex_unlock(&error_queue_mutex);
+
+		//Per-thread tracking
+		(*thread_error_count)++;
+
+		//Onto the next file don't bother compiling
+		return;
+	}
 
 	//Save that this was eligible to be run
 	pthread_mutex_lock(&stdout_mutex);
