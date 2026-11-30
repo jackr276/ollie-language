@@ -9422,6 +9422,8 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		return FALSE;
 	}
 
+	printf("TODO SIMULATION MADE IT HERE WITH VALUE %d\n", input_simulation_result.simulated_value);
+
 
 	//TODO FIXME
 	return FALSE;
