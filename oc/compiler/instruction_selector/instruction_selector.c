@@ -9463,7 +9463,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	 * Emit the final unconditional jump to our result, add it and then
 	 * return TRUE because we were able to simulate
 	 */
-	instruction_t* jump_to_result = emit_jump(block, result_block);
+	instruction_t* jump_to_result = emit_jmp_instruction(result_block);
 	add_statement(block, jump_to_result);
 	return TRUE;
 }
