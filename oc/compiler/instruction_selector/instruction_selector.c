@@ -9359,12 +9359,23 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 
 
 /**
- * Ollie's branch eliminator relies on our ability to trace back from a branch's so-called "relies_on" field
- * to determine if we have a statement that we can evaluate at compile time. If we can evaluate it, we will simulate
- * the flags that said statement would generate, and from there remove the branch entirely by simulating the branch's
- * execution.
+ * Eliminate the given indirect jump if possible. To do this, we'll need to trace
+ * our way from the jump back up to where the original value was assigned. If we
+ * find that this value is a constant, then we will be able to simulate the outcome
+ * of the jump statement
+ */
+static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump){
+
+}
+
+
+/**
+ * Ollie's control flow eliminator relies on our ability to trace the values that the given control flow
+ * relies on back up the chain to some predetermined state. This could be a constant value, or it could
+ * be a comparison with two identical operands. Based on this, we may be able to simulate the flags that
+ * a branch might go on, or simulate the value that an indirect jump may use for its calculation
  *
- * In the event that we do remove a branch, we will return TRUE from this function. It is the caller's responsibility
+ * In the event that we do eliminate any control flow, we will return TRUE from this function. It is the caller's responsibility
  * to then do any other passes that they deem necessary such as mark and sweep, clean, control flow relation recalcuation, etc
  */
 static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* function_blocks){
