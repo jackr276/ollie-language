@@ -5067,14 +5067,10 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	add_real_successor(switch_entry, false_block);
 
 	/**
-	 * Step 5: emit the temp assignment, then emit the adjustment to get the index for the jump calculation down to 0 
+	 * Step 5: emit the adjustment to get the index for the jump calculation down to 0 
 	 * and then emit the indirect jump itself
 	 */
-	instruction_t* temp_assignment = emit_assignment_instruction(emit_temp_var(conditional_variable->type), conditional_variable, in_expression->line_number);
-	add_statement(switch_entry, temp_assignment);
-
-	//Emit the adjustment subtraction and get it into the block
-	instruction_t* adjustment = emit_binary_operation_with_const_instruction(emit_temp_var(conditional_variable->type), temp_assignment->operands.oir.assignee, MINUS, lower_bound_constant_for_adjustment, in_expression->line_number);
+	instruction_t* adjustment = emit_binary_operation_with_const_instruction(emit_temp_var(conditional_variable->type), conditional_variable, MINUS, lower_bound_constant_for_adjustment, in_expression->line_number);
 	add_statement(switch_entry, adjustment);
 
 	//Now we can emit the indirect jump statement itself
@@ -8622,18 +8618,12 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 		result_package.final_block = function_exit_block;
 	}
 
-	//TODO HERE
-
-	//To avoid violating SSA rules, we'll emit a temporary assignment here
-	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result->type), input_result, root_node->line_number);
-
-	//Add it into the block
-	add_statement(jump_calculation_block, temporary_variable_assignent);
-
-	//Now that all this is done, we can use our jump table for the rest
+	/**
+	 * Cut the input down by the offset value so that it's within jump table range
+	 */
 	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-															   		temporary_variable_assignent->operands.oir.assignee,
-															   		temporary_variable_assignent->operands.oir.assignee,
+																	emit_temp_var(input_result->type),
+																	input_result,
 															   		MINUS,
 															   		emit_direct_integer_or_char_constant(offset, i32),
 															   		root_node->line_number);
