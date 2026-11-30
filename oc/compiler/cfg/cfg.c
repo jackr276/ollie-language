@@ -8445,7 +8445,7 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 
 	//First step -> if we're below the minimum, we jump to default 
 	instruction_t* lower_than_bin_op = emit_binary_operation_with_const_instruction(lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
-	add_statement(current_block, lower_than_bin_op);
+	add_statement(root_level_block, lower_than_bin_op);
 
 	//Select a branch for the lower type
 	branch_type_t branch_lower_than = select_appropriate_branch_statement(L_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -8465,7 +8465,7 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 
 	//Now we handle the case where we're above the upper bound
 	instruction_t* greater_than_bin_op = emit_binary_operation_with_const_instruction(higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
-	add_statement(current_block, greater_than_bin_op);
+	add_statement(upper_bound_check_block, greater_than_bin_op);
 
 	//Select a branch for the higher type
 	branch_type_t branch_greater_than = select_appropriate_branch_statement(G_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -9224,7 +9224,7 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 
 	//First step -> if we're below the minimum, we jump to default 
 	instruction_t* lower_than_bin_op = emit_binary_operation_with_const_instruction(lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
-	add_statement(current_block, lower_than_bin_op);
+	add_statement(root_level_block, lower_than_bin_op);
 
 	//Select a branch for the lower type
 	branch_type_t branch_lower_than = select_appropriate_branch_statement(L_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -9244,7 +9244,7 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 
 	//Now we handle the case where we're above the upper bound
 	instruction_t* greater_than_bin_op = emit_binary_operation_with_const_instruction(higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
-	add_statement(current_block, greater_than_bin_op);
+	add_statement(upper_bound_check_block, greater_than_bin_op);
 
 	//Select a branch for the higher type
 	branch_type_t branch_greater_than = select_appropriate_branch_statement(G_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
