@@ -9380,20 +9380,39 @@ static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_
 		basic_block_t* function_block = dynamic_array_get_at(function_blocks, i);
 
 		/**
-		 * Get the end statement. If it's not a branch, then this block is of no use to
-		 * us so toss it out and keep going
+		 * Get the end statement. If it's NULL(this is possible) then just skip
+		 * ahead
 		 */
-		instruction_t* ending_branch = function_block->exit_statement;
-		if(ending_branch == NULL || ending_branch->statement_type != THREE_ADDR_CODE_BRANCH_STMT){
+		instruction_t* ending_statement = function_block->exit_statement;
+		if(ending_statement == NULL){
 			continue;
 		}
 
-		/**
-		 * By the time we get here, we know that we have a branch statement as the exit
-		 * statement. We will now call the helper to see if we're able to eliminate
-		 * this branch statement
-		 */
-		elimination_occurred |= eliminate_branch_if_possible(ending_branch);
+		switch(ending_statement->statement_type){
+			/**
+			 * Let the helper determine if we are able to eliminate this
+			 * branch statement. Maintian the elimination occurred flag
+			 * to keep track of what we've done
+			 */
+			case THREE_ADDR_CODE_BRANCH_STMT: {
+				elimination_occurred |= eliminate_branch_if_possible(ending_statement);
+				break;
+			}
+
+			/**
+			 * Let the helper determine if we are able to eliminate this indirect
+			 * jump statement. Indirect jumps come from handles, switches or in statements
+			 * and have jump tables accompanying them
+			 */
+			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				elimination_occurred |= eliminate_indirect_jump_if_possible(ending_statement);
+				break;
+			}
+
+			default: {
+				continue;
+			}
+		}
 	}
 
 	return elimination_occurred;
