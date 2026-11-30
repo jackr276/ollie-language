@@ -9420,7 +9420,12 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		return FALSE;
 	}
 
-	printf("TODO SIMULATION MADE IT HERE WITH VALUE %d\n", input_simulation_result.simulated_value);
+	/**
+	 * Simulate the execution of this indirect jump statement using the result that we now have
+	 */
+	basic_block_t* result_block = simulate_indirect_jump_execution(indirect_jump, input_simulation_result.simulated_value);
+
+	printf("TODO SIMULATION MADE IT HERE TO BLOCK VALUE .L%d\n", result_block->block_id);
 
 
 	//TODO FIXME

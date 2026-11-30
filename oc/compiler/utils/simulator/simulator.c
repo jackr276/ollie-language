@@ -1626,7 +1626,23 @@ simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_
  * can never execute properly. This will return the block that will always be jumped to, given the value
  */
 basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_statement, int32_t value){
+	/**
+	 * Extract the jump table from this statement. The jump table is always contained within the
+	 * if block field
+	 */
+	jump_table_t* jump_table = indirect_jump_statement->branch_info.if_block;
 
+	/**
+	 * If we somehow have an invalid value like this we will panic out
+	 */
+	if(value < 0 || value >= jump_table->num_nodes){
+		trigger_ice_panic("Value exceeds jump table range");
+	}
+
+	/**
+	 * Return the value in the jump table that we get at the given value index
+	 */
+	return dynamic_array_get_at(&(jump_table->nodes), value);
 }
 
 
