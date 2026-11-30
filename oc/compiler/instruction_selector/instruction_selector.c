@@ -16,6 +16,7 @@
 #include "../optimizer/optimizer.h"
 #include "../utils/constants.h"
 #include "../utils/simulator/simulator.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/select.h>
@@ -9428,10 +9429,12 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 
 	/**
 	 * Once we have the result block in hand, we need to unlink every successor that is *NOT* the given result block from
-	 * the current block
+	 * the current block. We'll need to use a temporary edge set to hold onto all of the successors because we'll be
+	 * actively deleting from the original list
 	 */
-	for(int32_t i = 0; i < block->successors.current_index; i++){
-		cfg_edge_t* successor = get_edge_at_index(&(block->successors), i);
+	edge_set_t successors = clone_edge_set(&(block->successors));
+	for(int32_t i = 0; i < successors.current_index; i++){
+		cfg_edge_t* successor = get_edge_at_index(&successors, i);
 
 		/**
 		 * If it's the result block we will skip it as that is still a successor
@@ -9446,6 +9449,8 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		delete_successor(block, successor->block);
 	}
 
+	edge_set_dealloc(&successors);
+
 	/**
 	 * The indirect jump and the jump table are now entirely useless. We will deallocate the
 	 * jump table and the given indirect jump statement
@@ -9454,9 +9459,13 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	block->jump_table = NULL;
 	delete_statement(indirect_jump);
 
-
-	//TODO FIXME
-	return FALSE;
+	/**
+	 * Emit the final unconditional jump to our result, add it and then
+	 * return TRUE because we were able to simulate
+	 */
+	instruction_t* jump_to_result = emit_jump(block, result_block);
+	add_statement(block, jump_to_result);
+	return TRUE;
 }
 
 
