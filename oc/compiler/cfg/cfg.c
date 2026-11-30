@@ -218,7 +218,6 @@ static cfg_result_package_t emit_function_call(basic_block_t* basic_block, gener
 static cfg_result_package_t emit_unary_expression(basic_block_t* basic_block, generic_ast_node_t* unary_expression);
 static cfg_result_package_t emit_expression(basic_block_t* basic_block, generic_ast_node_t* expr_node);
 static void emit_global_struct_initializer(generic_ast_node_t* struct_initializer, dynamic_array_t* intializer_values);
-static three_addr_var_t* emit_binary_operation_with_constant(basic_block_t* basic_block, three_addr_var_t* assignee, three_addr_var_t* op1, ollie_token_t op, three_addr_const_t* constant, u_int32_t line_number);
 static void visit_declaration_statement(basic_block_t* basic_block, generic_ast_node_t* node);
 static void visit_static_let_statement(generic_ast_node_t* node);
 static inline void visit_static_declare_statement(generic_ast_node_t* node);
@@ -2873,21 +2872,6 @@ static inline three_addr_var_t* emit_sse_dec_code(basic_block_t* basic_block, th
 
 
 /**
- * Emit a binary operation statement with a constant built in
- */
-static three_addr_var_t* emit_binary_operation_with_constant(basic_block_t* basic_block, three_addr_var_t* assignee, three_addr_var_t* op1, ollie_token_t op, three_addr_const_t* constant, u_int32_t line_number){
-	//First let's create it
-	instruction_t* stmt = emit_binary_operation_with_const_instruction(assignee, op1, op, constant, line_number);
-
-	//Then we'll add it into the block
-	add_statement(basic_block, stmt);
-
-	//Finally we'll return it
-	return assignee;
-}
-
-
-/**
  * Emit the initializer three address code for a string type. String initializers are really just array
  * initializers, so this code will generate an array initializer. It is worth noting that it's not possible
  * to have sub-initializers from this
@@ -3263,7 +3247,8 @@ static cfg_result_package_t emit_array_offset_calculation(basic_block_t* block, 
 
 					} else {
 						three_addr_const_t* type_size_const = emit_direct_integer_or_char_constant(member_type->type_size, u64);
-						emit_binary_operation_with_constant(current_block, new_offset, array_offset, STAR, type_size_const, line_number);
+						instruction_t* bin_op = emit_binary_operation_with_const_instruction(new_offset, array_offset, STAR, type_size_const, line_number);
+						add_statement(current_block, bin_op);
 					}
 
 					//The new offset is now what we've just calculated
@@ -8459,7 +8444,8 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	three_addr_var_t* lower_than_decider = emit_temp_var(input_result_type);
 
 	//First step -> if we're below the minimum, we jump to default 
-	emit_binary_operation_with_constant(root_level_block, lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
+	instruction_t* lower_than_bin_op = emit_binary_operation_with_const_instruction(lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
+	add_statement(current_block, lower_than_bin_op);
 
 	//Select a branch for the lower type
 	branch_type_t branch_lower_than = select_appropriate_branch_statement(L_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -8478,7 +8464,8 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	three_addr_var_t* higher_than_decider = emit_temp_var(input_result_type);
 
 	//Now we handle the case where we're above the upper bound
-	emit_binary_operation_with_constant(upper_bound_check_block, higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
+	instruction_t* greater_than_bin_op = emit_binary_operation_with_const_instruction(higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
+	add_statement(current_block, greater_than_bin_op);
 
 	//Select a branch for the higher type
 	branch_type_t branch_greater_than = select_appropriate_branch_statement(G_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -8496,12 +8483,13 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	/**
 	 * Emit our subtraction statement using the offset to cut this input down to the needed range
 	 */
-	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-																	emit_temp_var(input_result->type),
-																	input_result,
-															   		MINUS,
-															   		emit_direct_integer_or_char_constant(offset, i32),
-															   		root_node->line_number);
+	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
+																			input_result,
+																			MINUS,
+																			emit_direct_integer_or_char_constant(offset, i32),
+																			root_node->line_number);
+	add_statement(current_block, adjust_input);
+	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
 	 * Now that we've subtracted, we'll need to do the address calculation. The address calculation is as follows:
@@ -8621,12 +8609,13 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 	/**
 	 * Cut the input down by the offset value so that it's within jump table range
 	 */
-	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-																	emit_temp_var(input_result->type),
-																	input_result,
-															   		MINUS,
-															   		emit_direct_integer_or_char_constant(offset, i32),
-															   		root_node->line_number);
+	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
+																				input_result,
+																				MINUS, 
+																				emit_direct_integer_or_char_constant(offset, i32),
+																				root_node->line_number);
+	add_statement(current_block, adjust_input);
+	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
 	 * Now that we've subtracted, we'll need to do the address calculation. The address calculation is as follows:
