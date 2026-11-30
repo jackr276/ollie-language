@@ -8497,6 +8497,8 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	 */
 	emit_branch_for_switch_statement(upper_bound_check_block, default_block, jump_calculation_block, branch_greater_than, higher_than_decider, root_node->line_number);
 
+	//TODO HERE
+
 	//To avoid violating SSA rules, we'll emit a temporary assignment here
 	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result_type), input_result, root_node->line_number);
 
@@ -8625,6 +8627,8 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 	if(edge_set_empty(&(ending_block->predecessors)) == TRUE){
 		result_package.final_block = function_exit_block;
 	}
+
+	//TODO HERE
 
 	//To avoid violating SSA rules, we'll emit a temporary assignment here
 	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result->type), input_result, root_node->line_number);
@@ -9280,6 +9284,8 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	 */
 	emit_branch_for_switch_statement(upper_bound_check_block, default_block, jump_calculation_block, branch_greater_than, higher_than_decider, root_node->line_number);
 
+	//TODO HERE
+
 	//To avoid violating SSA rules, we'll emit a temporary assignment here
 	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result_type), input_result, root_node->line_number);
 
@@ -9392,19 +9398,14 @@ static cfg_result_package_t visit_exhaustive_ollie_switch_statement(generic_ast_
 		result_package.final_block = function_exit_block;
 	}
 
-	//Unpack the result of our input package
+	/**
+	 * Unpack the result of our input package. We will emit a subtraction statement using that result and our
+	 * offset that we've found earlier
+	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, jump_calculation_block, root_node->line_number);
-
-	//To avoid violating SSA rules, we'll emit a temporary assignment here
-	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result->type), input_result, root_node->line_number);
-
-	//Add it into the block
-	add_statement(jump_calculation_block, temporary_variable_assignent);
-
-	//Now that all this is done, we can use our jump table for the rest
 	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-															   		temporary_variable_assignent->operands.oir.assignee,
-															   		temporary_variable_assignent->operands.oir.assignee,
+																	emit_temp_var(input_result->type),
+																	input_result,
 															   		MINUS,
 															   		emit_direct_integer_or_char_constant(offset, i32),
 															   		root_node->line_number);
