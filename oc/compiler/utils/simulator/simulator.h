@@ -20,10 +20,11 @@
 typedef struct simulated_execution_result_t simulated_execution_result_t;
 struct simulated_execution_result_t{
 	RFLAGS_t flag_register;
+	int32_t simulated_value;
 	u_int8_t simulation_possible;
 };
 
-#define BLANK_SIMULATED_EXECUTION_RESULT (simulated_execution_result_t){{0}, FALSE}
+#define BLANK_SIMULATED_EXECUTION_RESULT (simulated_execution_result_t){{0}, 0, FALSE}
 
 /**
  * Simulate the execution of the given instruction. The simulation will not return the actual value result, instead
@@ -33,6 +34,21 @@ struct simulated_execution_result_t{
  * There is no guarantee that an instruction passed into this simulator can be simulated
  */
 simulated_execution_result_t simulate_instruction_flags_after_execution(instruction_t* instruction);
+
+/**
+ * Simulate the value of an offset-adjusted input using the given variable and the given offset. This is intended
+ * to be used for the subtraction statements that preceed indirect jumps. In the event that a constant assignment to
+ * the given variable cannot be found in the block, then this simulation is not possible. There is no guarantee that
+ * any set of values passed into the simulator can be simulated
+ */
+simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset);
+
+/**
+ * Simulate the execution of an indirect jump statement given the integer value of the input. In the event that the
+ * integer value does not exist within the jump statement, we will panic. This would mean that the jump statement
+ * can never execute properly. This will return the block that will always be jumped to, given the value
+ */
+basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_statement, int32_t value);
 
 /**
  * Given the flags at the time of branch execution, determine which branch in the given branch

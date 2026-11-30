@@ -228,7 +228,7 @@ static simulated_execution_result_t simulate_flags_from_subtraction_with_constan
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, TRUE};
+	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -347,7 +347,7 @@ static simulated_execution_result_t simulate_flags_from_addition_with_constants(
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, TRUE};
+	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -467,7 +467,7 @@ static simulated_execution_result_t simulate_flags_from_bitwise_and_with_constan
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, TRUE};
+	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -538,7 +538,7 @@ static simulated_execution_result_t simulate_flags_from_bitwise_or_with_constant
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, TRUE};
+	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -608,7 +608,7 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_constan
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, TRUE};
+	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -756,7 +756,7 @@ static simulated_execution_result_t simulate_flags_from_integer_subtraction_with
  * 		cf = 0
  */
 static simulated_execution_result_t simulate_flags_from_f32_constant_comparison(float constant1, float constant2){
-	simulated_execution_result_t result = {{0}, TRUE};
+	simulated_execution_result_t result = {{0}, 0, TRUE};
 
 	/**
 	 * Case 1: if either values is not a number, we set all 3 flags
@@ -814,7 +814,7 @@ static simulated_execution_result_t simulate_flags_from_f32_constant_comparison(
  * 		cf = 0
  */
 static simulated_execution_result_t simulate_flags_from_f64_constant_comparison(double constant1, double constant2){
-	simulated_execution_result_t result = {{0}, TRUE};
+	simulated_execution_result_t result = {{0}, 0, TRUE};
 
 	/**
 	 * Case 1: if either values is not a number, we set all 3 flags
@@ -1591,6 +1591,58 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
 			return BLANK_SIMULATED_EXECUTION_RESULT;
 		}
 	}
+}
+
+
+/**
+ * Simulate the value of an offset-adjusted input using the given variable and the given offset. This is intended
+ * to be used for the subtraction statements that preceed indirect jumps. In the event that a constant assignment to
+ * the given variable cannot be found in the block, then this simulation is not possible. There is no guarantee that
+ * any set of values passed into the simulator can be simulated
+ */
+simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset){
+	/**
+	 * Search for our variable assignment inside of this given block. If it is not a constant assignment then
+	 * this simulation is impossible and we will return as such
+	 */
+	search_result_t result = search_for_variable_assignment_in_block(basic_block->exit_statement, variable);
+	if(result.result_type != SEARCH_RESULT_TYPE_CONST){
+		return BLANK_SIMULATED_EXECUTION_RESULT;
+	}
+
+	/**
+	 * Otherwise this is possible, so we will extract the constant value, subtract the offset from it, and
+	 * package it up into a result
+	 */
+	int32_t constant_value = result.result.constant->constant_value.signed_integer_constant;
+	constant_value -= offset;
+	return (simulated_execution_result_t){{0}, constant_value, TRUE};
+}
+
+
+/**
+ * Simulate the execution of an indirect jump statement given the integer value of the input. In the event that the
+ * integer value does not exist within the jump statement, we will panic. This would mean that the jump statement
+ * can never execute properly. This will return the block that will always be jumped to, given the value
+ */
+basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_statement, int32_t value){
+	/**
+	 * Extract the jump table from this statement. The jump table is always contained within the
+	 * if block field
+	 */
+	jump_table_t* jump_table = indirect_jump_statement->branch_info.if_block;
+
+	/**
+	 * If we somehow have an invalid value like this we will panic out
+	 */
+	if(value < 0 || value >= jump_table->num_nodes){
+		trigger_ice_panic("Value exceeds jump table range");
+	}
+
+	/**
+	 * Return the value in the jump table that we get at the given value index
+	 */
+	return dynamic_array_get_at(&(jump_table->nodes), value);
 }
 
 

@@ -16,6 +16,7 @@
 #include "../optimizer/optimizer.h"
 #include "../utils/constants.h"
 #include "../utils/simulator/simulator.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/select.h>
@@ -9359,15 +9360,125 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 
 
 /**
- * Ollie's branch eliminator relies on our ability to trace back from a branch's so-called "relies_on" field
- * to determine if we have a statement that we can evaluate at compile time. If we can evaluate it, we will simulate
- * the flags that said statement would generate, and from there remove the branch entirely by simulating the branch's
- * execution.
+ * Eliminate the given indirect jump if possible. To do this, we'll need to trace
+ * our way from the jump back up to where the original value was assigned. If we
+ * find that this value is a constant, then we will be able to simulate the outcome
+ * of the jump statement
  *
- * In the event that we do remove a branch, we will return TRUE from this function. It is the caller's responsibility
+ * This function returns TRUE if we could eliminate the indirect jump and false if not
+ */
+static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump){
+	/**
+	 * Extract the value that we "rely on", which is really just the index in the
+	 * given addressing expression for our jump statement
+	 */
+	basic_block_t* block = indirect_jump->block_contained_in;
+	three_addr_var_t* relies_on = indirect_jump->operands.oir.destination_address_expression.address_operand2;
+
+	/**
+	 * The offset for a switch statement is the amount by which we need to cut down the input
+	 * value so that it's within our range. The offset may be negative. We will need to find
+	 * this to accurately simulate
+	 */
+	int32_t offset = 0;
+
+	/**
+	 * We will now crawl up the block to attempt to find the binary operation statement that this
+	 * switch input relies on. We will crawl our way up the block attempting to find a binary
+	 * operation with constant statement. This will tell us the offset. In the event that we don't
+	 * find it, that means that the offset is 0
+	 */
+	instruction_t* cursor = indirect_jump->previous_statement;
+	while(cursor != NULL){
+		/**
+		 * If the assignee and the relies on are not equal then this can't be what
+		 * we're looking for so keep searching
+		 */
+		if(variables_equal(cursor->operands.oir.assignee, relies_on) == FALSE){
+			cursor = cursor->previous_statement;
+			continue;
+		}
+
+		/**
+		 * If we are seeing a bin op with const statement, then we know that this is our
+		 * adjustment. We will update the offset and the "relies_on" to be the values from
+		 * this binary operation. If we do not find this, then we know that the offset must be 0
+		 */
+		if(cursor->statement_type == THREE_ADDR_CODE_BIN_OP_WITH_CONST_STMT){
+			offset = cursor->operands.oir.constant_operand->constant_value.signed_integer_constant;
+			relies_on = cursor->operands.oir.operand1;
+		}
+
+		break;
+	}
+
+	/**
+	 * Now that we have the offset in hand, let's see if we're able to simulate the value of
+	 * the switch input after the given offset. If we are not able to simulate this(quite common),
+	 * then we just return FALSE now
+	 */
+	simulated_execution_result_t input_simulation_result = simulate_value_after_offset_adjustment(block, relies_on, offset);
+	if(input_simulation_result.simulation_possible == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Simulate the execution of this indirect jump statement using the result that we now have
+	 */
+	basic_block_t* result_block = simulate_indirect_jump_execution(indirect_jump, input_simulation_result.simulated_value);
+
+	/**
+	 * Once we have the result block in hand, we need to unlink every successor that is *NOT* the given result block from
+	 * the current block. We'll need to use a temporary edge set to hold onto all of the successors because we'll be
+	 * actively deleting from the original list
+	 */
+	edge_set_t successors = clone_edge_set(&(block->successors));
+	for(int32_t i = 0; i < successors.current_index; i++){
+		cfg_edge_t* successor = get_edge_at_index(&successors, i);
+
+		/**
+		 * If it's the result block we will skip it as that is still a successor
+		 */
+		if(successor->block == result_block){
+			continue;
+		}
+
+		/**
+		 * Completely unlink these two blocks
+		 */
+		delete_successor(block, successor->block);
+	}
+
+	edge_set_dealloc(&successors);
+
+	/**
+	 * The indirect jump and the jump table are now entirely useless. We will deallocate the
+	 * jump table and the given indirect jump statement
+	 */
+	jump_table_dealloc(block->jump_table);
+	block->jump_table = NULL;
+	delete_statement(indirect_jump);
+
+	/**
+	 * Emit the final unconditional jump to our result, add it and then
+	 * return TRUE because we were able to simulate
+	 */
+	instruction_t* jump_to_result = emit_jmp_instruction(result_block);
+	add_statement(block, jump_to_result);
+	return TRUE;
+}
+
+
+/**
+ * Ollie's control flow eliminator relies on our ability to trace the values that the given control flow
+ * relies on back up the chain to some predetermined state. This could be a constant value, or it could
+ * be a comparison with two identical operands. Based on this, we may be able to simulate the flags that
+ * a branch might go on, or simulate the value that an indirect jump may use for its calculation
+ *
+ * In the event that we do eliminate any control flow, we will return TRUE from this function. It is the caller's responsibility
  * to then do any other passes that they deem necessary such as mark and sweep, clean, control flow relation recalcuation, etc
  */
-static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_blocks){
+static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* function_blocks){
 	/**
 	 * Did we perform any branch elimination? By default assume no
 	 */
@@ -9380,20 +9491,39 @@ static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_
 		basic_block_t* function_block = dynamic_array_get_at(function_blocks, i);
 
 		/**
-		 * Get the end statement. If it's not a branch, then this block is of no use to
-		 * us so toss it out and keep going
+		 * Get the end statement. If it's NULL(this is possible) then just skip
+		 * ahead
 		 */
-		instruction_t* ending_branch = function_block->exit_statement;
-		if(ending_branch == NULL || ending_branch->statement_type != THREE_ADDR_CODE_BRANCH_STMT){
+		instruction_t* ending_statement = function_block->exit_statement;
+		if(ending_statement == NULL){
 			continue;
 		}
 
-		/**
-		 * By the time we get here, we know that we have a branch statement as the exit
-		 * statement. We will now call the helper to see if we're able to eliminate
-		 * this branch statement
-		 */
-		elimination_occurred |= eliminate_branch_if_possible(ending_branch);
+		switch(ending_statement->statement_type){
+			/**
+			 * Let the helper determine if we are able to eliminate this
+			 * branch statement. Maintian the elimination occurred flag
+			 * to keep track of what we've done
+			 */
+			case THREE_ADDR_CODE_BRANCH_STMT: {
+				elimination_occurred |= eliminate_branch_if_possible(ending_statement);
+				break;
+			}
+
+			/**
+			 * Let the helper determine if we are able to eliminate this indirect
+			 * jump statement. Indirect jumps come from handles, switches or in statements
+			 * and have jump tables accompanying them
+			 */
+			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				elimination_occurred |= eliminate_indirect_jump_if_possible(ending_statement);
+				break;
+			}
+
+			default: {
+				continue;
+			}
+		}
 	}
 
 	return elimination_occurred;
@@ -9401,16 +9531,17 @@ static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_
 
 
 /**
- * Perform branch elimination over the entire set of function blocks. Branch elimination
- * in ollie is made possible when we are able to successfully simulate the flags that
- * lead up to a branch. If we are able to do this, then we can know for sure which path
- * the branch will always take and eliminate the branch entirely.
+ * Perform control flow elimination over the entire set of function blocks. Control flow
+ * elimination in ollie is made possible when we are able to successfully simulate the state
+ * of the running program in the leadup to a control flow statement. If we are able to do
+ * this, then we can know for sure which path the control flow will always take and
+ * eliminate the conditional flow entirely.
  *
- * Branch elimination utilitizes a standard "while(change)" pattern that ensures that
- * we eliminate all possible branches. We will keep running pass after pass until the 
+ * Control flow elimination utilitizes a standard "while(change)" pattern that ensures that
+ * we eliminate all possible control flow. We will keep running pass after pass until the 
  * CFG is in its most reduced form
  */
-static inline void perform_branch_elimination(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
+static inline void perform_control_flow_elimination(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
 	/**
 	 * By default assume that no elimination has happened
 	 */
@@ -9421,11 +9552,11 @@ static inline void perform_branch_elimination(dynamic_array_t* function_blocks, 
 	 */
 	while(TRUE){
 		/**
-		 * Let the helper eliminate all possible branches that it can see in this function. In the
+		 * Let the helper eliminate all possible control flow that it can see in this function. In the
 		 * event that nothing was eliminated, we will break out of the loop and exit
 		 */
-		u_int8_t branch_elimination_occurred = eliminate_branches_in_function(function_blocks);
-		if(branch_elimination_occurred == FALSE){
+		u_int8_t control_flow_elimination_occurred = eliminate_control_flow_in_function(function_blocks);
+		if(control_flow_elimination_occurred == FALSE){
 			break;
 		}
 
@@ -9433,22 +9564,22 @@ static inline void perform_branch_elimination(dynamic_array_t* function_blocks, 
 		 * Update the overall elimination flag so that we'll know if we
 		 * did any elimination upon leaving this loop
 		 */
-		elimination_occurred |= branch_elimination_occurred;
+		elimination_occurred |= control_flow_elimination_occurred;
 
 		/**
-		 * If we make it here then we were able to eliminate at least 1 branch from the function CFG. Branch
-		 * reduction changes successor/predecessor relationships, and will corrupt existing dominance and control
+		 * If we make it here then we were able to eliminate at least 1 control flow statement from the function CFG.
+		 * Control flow elimination changes successor/predecessor relationships, and will corrupt existing dominance and control
 		 * flow relations. We will now do a 3-step process to remediate all of this
 		 *
 		 * Step 1: we have altered the control flow in at least one way, possibly more, if we have done
-		 * a branch elimination. Before going forward we'll need to recompute all of the control flow 
+		 * a control flow elimination. Before going forward we'll need to recompute all of the control flow 
 		 * relations based on this new CFG
 		 */
 		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
 
 		/**
-		 * Step 2: Since we were able to remove a branch, odds are that there are some statements that used
-		 * to be used for the branch that are now useless. We will run a mark and sweep pass to eliminate
+		 * Step 2: Since we were able to remove some control flow, odds are that there are some statements that used
+		 * to be used for said control flow that are now useless. We will run a mark and sweep pass to eliminate
 		 * all orphaned statements
 		 */
 		perform_mark_and_sweep_pass(function_blocks, function_entry, function_exit);
@@ -10512,11 +10643,11 @@ static void simplify(cfg_t* cfg){
 
 		/**
 		 * After we've done our global value numbering, we'll go through and determine if there
-		 * are any branch statements that can be proven to always take a certain path. If we find
-		 * one that can, we will remove the conditional branch entirely and just make it take the
+		 * are any control flow statements that can be proven to always take a certain path. If we find
+		 * one that can, we will remove the control flow entirely and just make it take the
 		 * path that we can prove it always would take
 		 */
-		perform_branch_elimination(function_blocks, function_entry, function_exit);
+		perform_control_flow_elimination(function_blocks, function_entry, function_exit);
 
 		/**
 		 * The second to last thing that we'll need to do is run through the function and
