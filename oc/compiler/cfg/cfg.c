@@ -8488,7 +8488,7 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 																			MINUS,
 																			emit_direct_integer_or_char_constant(offset, i32),
 																			root_node->line_number);
-	add_statement(current_block, adjust_input);
+	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
@@ -8614,7 +8614,7 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 																				MINUS, 
 																				emit_direct_integer_or_char_constant(offset, i32),
 																				root_node->line_number);
-	add_statement(current_block, adjust_input);
+	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
@@ -9223,7 +9223,8 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	three_addr_var_t* lower_than_decider = emit_temp_var(input_result_type);
 
 	//First step -> if we're below the minimum, we jump to default 
-	emit_binary_operation_with_constant(root_level_block, lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
+	instruction_t* lower_than_bin_op = emit_binary_operation_with_const_instruction(lower_than_decider, input_result, L_THAN, lower_bound, root_node->line_number);
+	add_statement(current_block, lower_than_bin_op);
 
 	//Select a branch for the lower type
 	branch_type_t branch_lower_than = select_appropriate_branch_statement(L_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -9242,7 +9243,8 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	three_addr_var_t* higher_than_decider = emit_temp_var(input_result_type);
 
 	//Now we handle the case where we're above the upper bound
-	emit_binary_operation_with_constant(upper_bound_check_block, higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
+	instruction_t* greater_than_bin_op = emit_binary_operation_with_const_instruction(higher_than_decider, input_result, G_THAN, upper_bound, root_node->line_number);
+	add_statement(current_block, greater_than_bin_op);
 
 	//Select a branch for the higher type
 	branch_type_t branch_greater_than = select_appropriate_branch_statement(G_THAN, BRANCH_CATEGORY_NORMAL, is_signed);
@@ -9260,12 +9262,13 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	/**
 	 * Emit the subtraction to cut this input down to our provided range
 	 */
-	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-																	emit_temp_var(input_result->type),
-																	input_result,
-															   		MINUS,
-															   		emit_direct_integer_or_char_constant(offset, i32),
-															   		root_node->line_number);
+	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
+																				input_result,
+																				MINUS,
+																				emit_direct_integer_or_char_constant(offset, i32),
+																				root_node->line_number);
+	add_statement(jump_calculation_block, adjust_input);
+	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
 	 * Now that we've subtracted, we'll need to do the address calculation. The address calculation is as follows:
@@ -9369,12 +9372,13 @@ static cfg_result_package_t visit_exhaustive_ollie_switch_statement(generic_ast_
 	 * offset that we've found earlier
 	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, jump_calculation_block, root_node->line_number);
-	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-																	emit_temp_var(input_result->type),
-																	input_result,
-															   		MINUS,
-															   		emit_direct_integer_or_char_constant(offset, i32),
-															   		root_node->line_number);
+	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
+																				input_result,
+																				MINUS,
+																				emit_direct_integer_or_char_constant(offset, i32),
+																				root_node->line_number);
+	add_statement(jump_calculation_block, adjust_input);
+	three_addr_var_t* input = adjust_input->operands.oir.assignee;
 
 	/**
 	 * Now that we've subtracted, we'll need to do the address calculation. The address calculation is as follows:
