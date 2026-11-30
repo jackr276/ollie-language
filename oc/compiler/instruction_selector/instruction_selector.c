@@ -9371,6 +9371,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	 * Extract the value that we "rely on", which is really just the index in the
 	 * given addressing expression for our jump statement
 	 */
+	basic_block_t* block = indirect_jump->block_contained_in;
 	three_addr_var_t* relies_on = indirect_jump->operands.oir.destination_address_expression.address_operand2;
 
 	/**
@@ -9415,7 +9416,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	 * the switch input after the given offset. If we are not able to simulate this(quite common),
 	 * then we just return FALSE now
 	 */
-	simulated_execution_result_t input_simulation_result = simulate_value_after_offset_adjustment(indirect_jump->block_contained_in, relies_on, offset);
+	simulated_execution_result_t input_simulation_result = simulate_value_after_offset_adjustment(block, relies_on, offset);
 	if(input_simulation_result.simulation_possible == FALSE){
 		return FALSE;
 	}
@@ -9425,7 +9426,33 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	 */
 	basic_block_t* result_block = simulate_indirect_jump_execution(indirect_jump, input_simulation_result.simulated_value);
 
-	printf("TODO SIMULATION MADE IT HERE TO BLOCK VALUE .L%d\n", result_block->block_id);
+	/**
+	 * Once we have the result block in hand, we need to unlink every successor that is *NOT* the given result block from
+	 * the current block
+	 */
+	for(int32_t i = 0; i < block->successors.current_index; i++){
+		cfg_edge_t* successor = get_edge_at_index(&(block->successors), i);
+
+		/**
+		 * If it's the result block we will skip it as that is still a successor
+		 */
+		if(successor->block == result_block){
+			continue;
+		}
+
+		/**
+		 * Completely unlink these two blocks
+		 */
+		delete_successor(block, successor->block);
+	}
+
+	/**
+	 * The indirect jump and the jump table are now entirely useless. We will deallocate the
+	 * jump table and the given indirect jump statement
+	 */
+	jump_table_dealloc(block->jump_table);
+	block->jump_table = NULL;
+	delete_statement(indirect_jump);
 
 
 	//TODO FIXME
