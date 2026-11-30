@@ -9367,7 +9367,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
  * In the event that we do remove a branch, we will return TRUE from this function. It is the caller's responsibility
  * to then do any other passes that they deem necessary such as mark and sweep, clean, control flow relation recalcuation, etc
  */
-static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_blocks){
+static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* function_blocks){
 	/**
 	 * Did we perform any branch elimination? By default assume no
 	 */
@@ -9420,16 +9420,17 @@ static inline u_int8_t eliminate_branches_in_function(dynamic_array_t* function_
 
 
 /**
- * Perform branch elimination over the entire set of function blocks. Branch elimination
- * in ollie is made possible when we are able to successfully simulate the flags that
- * lead up to a branch. If we are able to do this, then we can know for sure which path
- * the branch will always take and eliminate the branch entirely.
+ * Perform control flow elimination over the entire set of function blocks. Control flow
+ * elimination in ollie is made possible when we are able to successfully simulate the state
+ * of the running program in the leadup to a control flow statement. If we are able to do
+ * this, then we can know for sure which path the control flow will always take and
+ * eliminate the conditional flow entirely.
  *
- * Branch elimination utilitizes a standard "while(change)" pattern that ensures that
- * we eliminate all possible branches. We will keep running pass after pass until the 
+ * Control flow elimination utilitizes a standard "while(change)" pattern that ensures that
+ * we eliminate all possible control flow. We will keep running pass after pass until the 
  * CFG is in its most reduced form
  */
-static inline void perform_branch_elimination(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
+static inline void perform_control_flow_elimination(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
 	/**
 	 * By default assume that no elimination has happened
 	 */
@@ -9440,11 +9441,11 @@ static inline void perform_branch_elimination(dynamic_array_t* function_blocks, 
 	 */
 	while(TRUE){
 		/**
-		 * Let the helper eliminate all possible branches that it can see in this function. In the
+		 * Let the helper eliminate all possible control flow that it can see in this function. In the
 		 * event that nothing was eliminated, we will break out of the loop and exit
 		 */
-		u_int8_t branch_elimination_occurred = eliminate_branches_in_function(function_blocks);
-		if(branch_elimination_occurred == FALSE){
+		u_int8_t control_flow_elimination_occurred = eliminate_control_flow_in_function(function_blocks);
+		if(control_flow_elimination_occurred == FALSE){
 			break;
 		}
 
@@ -9452,22 +9453,22 @@ static inline void perform_branch_elimination(dynamic_array_t* function_blocks, 
 		 * Update the overall elimination flag so that we'll know if we
 		 * did any elimination upon leaving this loop
 		 */
-		elimination_occurred |= branch_elimination_occurred;
+		elimination_occurred |= control_flow_elimination_occurred;
 
 		/**
-		 * If we make it here then we were able to eliminate at least 1 branch from the function CFG. Branch
-		 * reduction changes successor/predecessor relationships, and will corrupt existing dominance and control
+		 * If we make it here then we were able to eliminate at least 1 control flow statement from the function CFG.
+		 * Control flow elimination changes successor/predecessor relationships, and will corrupt existing dominance and control
 		 * flow relations. We will now do a 3-step process to remediate all of this
 		 *
 		 * Step 1: we have altered the control flow in at least one way, possibly more, if we have done
-		 * a branch elimination. Before going forward we'll need to recompute all of the control flow 
+		 * a control flow elimination. Before going forward we'll need to recompute all of the control flow 
 		 * relations based on this new CFG
 		 */
 		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
 
 		/**
-		 * Step 2: Since we were able to remove a branch, odds are that there are some statements that used
-		 * to be used for the branch that are now useless. We will run a mark and sweep pass to eliminate
+		 * Step 2: Since we were able to remove some control flow, odds are that there are some statements that used
+		 * to be used for said control flow that are now useless. We will run a mark and sweep pass to eliminate
 		 * all orphaned statements
 		 */
 		perform_mark_and_sweep_pass(function_blocks, function_entry, function_exit);
@@ -10531,11 +10532,11 @@ static void simplify(cfg_t* cfg){
 
 		/**
 		 * After we've done our global value numbering, we'll go through and determine if there
-		 * are any branch statements that can be proven to always take a certain path. If we find
-		 * one that can, we will remove the conditional branch entirely and just make it take the
+		 * are any control flow statements that can be proven to always take a certain path. If we find
+		 * one that can, we will remove the control flow entirely and just make it take the
 		 * path that we can prove it always would take
 		 */
-		perform_branch_elimination(function_blocks, function_entry, function_exit);
+		perform_control_flow_elimination(function_blocks, function_entry, function_exit);
 
 		/**
 		 * The second to last thing that we'll need to do is run through the function and
