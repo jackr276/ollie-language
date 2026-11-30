@@ -1595,6 +1595,17 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
 
 
 /**
+ * Simulate the value of an offset-adjusted input using the given variable and the given offset. This is intended
+ * to be used for the subtraction statements that preceed indirect jumps. In the event that a constant assignment to
+ * the given variable cannot be found in the block, then this simulation is not possible. There is no guarantee that
+ * any set of values passed into the simulator can be simulated
+ */
+simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset){
+
+}
+
+
+/**
  * For most branches, we will not need to consider the parity flag during our execution of it. This 
  * helper function does simulation for branches of that kind. Since there is no parity flag consideration,
  * the branch will execute the same way regardless of if its an inverse or regular branch. This function

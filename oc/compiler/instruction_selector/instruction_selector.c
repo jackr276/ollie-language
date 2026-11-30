@@ -9412,6 +9412,17 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		break;
 	}
 
+	/**
+	 * Now that we have the offset in hand, let's see if we're able to simulate the value of
+	 * the switch input after the given offset. If we are not able to simulate this(quite common),
+	 * then we just return FALSE now
+	 */
+	simulated_execution_result_t input_simulation_result = simulate_value_after_offset_adjustment(indirect_jump->block_contained_in, relies_on, offset);
+	if(input_simulation_result.simulation_possible == FALSE){
+		return FALSE;
+	}
+
+
 	//TODO FIXME
 	return FALSE;
 }
