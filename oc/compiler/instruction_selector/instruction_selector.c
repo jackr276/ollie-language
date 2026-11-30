@@ -9375,6 +9375,42 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	jump_table_t* jump_table = indirect_jump->branch_info.if_block;
 	three_addr_var_t* relies_on = indirect_jump->operands.oir.destination_address_expression.address_operand2;
 
+	/**
+	 * The offset for a switch statement is the amount by which we need to cut down the input
+	 * value so that it's within our range. The offset may be negative. We will need to find
+	 * this to accurately simulate
+	 */
+	int32_t offset = 0;
+
+	/**
+	 * We will now crawl up the block to attempt to find the binary operation statement that this
+	 * switch input relies on. We will crawl our way up the block attempting to find a binary
+	 * operation with constant statement. This will tell us the offset. In the event that we don't
+	 * find it, that means that the offset is 0
+	 */
+	instruction_t* cursor = indirect_jump->previous_statement;
+	while(cursor != NULL){
+		/**
+		 * If the assignee and the relies on are not equal then this can't be what
+		 * we're looking for so keep searching
+		 */
+		if(variables_equal(cursor->operands.oir.assignee, relies_on) == FALSE){
+			cursor = cursor->previous_statement;
+			continue;
+		}
+
+		/**
+		 * If we are seeing a bin op with const statement, then we know that this is our
+		 * adjustment. We will update the offset and the "relies_on" to be the values from
+		 * this binary operation. If we do not find this, then we know that the offset must be 0
+		 */
+		if(cursor->statement_type == THREE_ADDR_CODE_BIN_OP_WITH_CONST_STMT){
+			offset = cursor->operands.oir.constant_operand->constant_value.signed_integer_constant;
+			relies_on = cursor->operands.oir.operand1;
+		}
+
+		break;
+	}
 
 	//TODO FIXME
 	return FALSE;
