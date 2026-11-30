@@ -9368,11 +9368,9 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
  */
 static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump){
 	/**
-	 * Extract the jump table. This uses the hijacked "if block" field so we'll
-	 * need that. We will also extract address operand 2(the index) as that is
-	 * what we'll be looking for
+	 * Extract the value that we "rely on", which is really just the index in the
+	 * given addressing expression for our jump statement
 	 */
-	jump_table_t* jump_table = indirect_jump->branch_info.if_block;
 	three_addr_var_t* relies_on = indirect_jump->operands.oir.destination_address_expression.address_operand2;
 
 	/**

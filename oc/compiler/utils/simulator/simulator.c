@@ -1621,6 +1621,16 @@ simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_
 
 
 /**
+ * Simulate the execution of an indirect jump statement given the integer value of the input. In the event that the
+ * integer value does not exist within the jump statement, we will panic. This would mean that the jump statement
+ * can never execute properly. This will return the block that will always be jumped to, given the value
+ */
+basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_statement, int32_t value){
+
+}
+
+
+/**
  * For most branches, we will not need to consider the parity flag during our execution of it. This 
  * helper function does simulation for branches of that kind. Since there is no parity flag consideration,
  * the branch will execute the same way regardless of if its an inverse or regular branch. This function

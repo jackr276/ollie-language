@@ -44,6 +44,13 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
 simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset);
 
 /**
+ * Simulate the execution of an indirect jump statement given the integer value of the input. In the event that the
+ * integer value does not exist within the jump statement, we will panic. This would mean that the jump statement
+ * can never execute properly. This will return the block that will always be jumped to, given the value
+ */
+basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_statement, int32_t value);
+
+/**
  * Given the flags at the time of branch execution, determine which branch in the given branch
  * statement we'd jump to. This will always return a valid block, because a branch must always execute
  * in a way that gives one block back
