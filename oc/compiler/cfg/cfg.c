@@ -8497,18 +8497,12 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	 */
 	emit_branch_for_switch_statement(upper_bound_check_block, default_block, jump_calculation_block, branch_greater_than, higher_than_decider, root_node->line_number);
 
-	//TODO HERE
-
-	//To avoid violating SSA rules, we'll emit a temporary assignment here
-	instruction_t* temporary_variable_assignent = emit_assignment_instruction(emit_temp_var(input_result_type), input_result, root_node->line_number);
-
-	//Add it into the block
-	add_statement(jump_calculation_block, temporary_variable_assignent);
-
-	//Now that all this is done, we can use our jump table for the rest
+	/**
+	 * Emit our subtraction statement using the offset to cut this input down to the needed range
+	 */
 	three_addr_var_t* input = emit_binary_operation_with_constant(jump_calculation_block,
-															   		temporary_variable_assignent->operands.oir.assignee,
-															   		temporary_variable_assignent->operands.oir.assignee,
+																	emit_temp_var(input_result->type),
+																	input_result,
 															   		MINUS,
 															   		emit_direct_integer_or_char_constant(offset, i32),
 															   		root_node->line_number);
