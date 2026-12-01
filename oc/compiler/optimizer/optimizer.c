@@ -515,8 +515,9 @@ static void mark(dynamic_array_t* function_blocks){
 			 * All phi function parameters are considered to be important
 			 */
 			case THREE_ADDR_CODE_PHI_STMT: {
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-					mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
+					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
+					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
 				}
 
 				break;
@@ -553,8 +554,8 @@ static void mark(dynamic_array_t* function_blocks){
 				 * only ever contain variables
 				 */
 				} else {
-					for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -597,8 +598,8 @@ static void mark(dynamic_array_t* function_blocks){
 				 * only ever contain variables
 				 */
 				} else {
-					for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
