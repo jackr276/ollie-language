@@ -825,8 +825,8 @@ static instruction_t* emit_phi_function(symtab_variable_record_t* variable){
 	//We'll just store the assignee here, no need for anything else
 	stmt->operands.oir.assignee = emit_var(variable);
 
-	//Create our parameter array
-	stmt->parameters = dynamic_array_alloc();
+	//Create our phi parameter array
+	stmt->parameters.phi_parameters = phi_parameter_array_alloc();
 
 	//Note what kind of node this is
 	stmt->statement_type = THREE_ADDR_CODE_PHI_STMT;
@@ -1501,21 +1501,24 @@ static void rename_block(basic_block_t* entry){
 	while((successor = get_next_real_successor(entry, &i)) != NULL){
 		/**
 		 * Crawl through every phi function in the successor(they're all at the top) and
-		 * for each one generate a new variable and add it in
+		 * for each one generate a new variable and add it into the phi function
 		 */
 		instruction_t* succ_cursor = successor->leader_statement;
 		while(succ_cursor != NULL && succ_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			//We have a phi function, so what are we assigning to it?
+			/**
+			 * Get the symtab record for this phi function out and emit a new RHS named variable
+			 * for it. The RHS name that we get will have come from this block
+			 */
 			symtab_variable_record_t* phi_func_assignee = succ_cursor->operands.oir.assignee->linked_var;
-
-			//Emit a new variable for this one
 			three_addr_var_t* phi_func_param = emit_var(phi_func_assignee);
-
-			//Emit the name for this variable
 			rhs_new_name(phi_func_param);
 
-			//Add this as a parameter
-			dynamic_array_add(&(succ_cursor->parameters), phi_func_param);
+			/**
+			 * Now add this as a parameter to our phi function. We will store the
+			 * current block alongside this variable in the phi array
+			 */
+			phi_parameter_t phi_parameter = {phi_func_param, entry};
+			add_phi_parameter_to_parameter_array(&(succ_cursor->parameters.phi_parameters), &phi_parameter);
 
 			succ_cursor = succ_cursor->next_statement;
 		}
