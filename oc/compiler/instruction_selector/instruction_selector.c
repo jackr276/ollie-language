@@ -8580,14 +8580,14 @@ static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t
 	 * Extract the phi parameters and hold onto the first one for later use
 	 */
 	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
-	phi_parameter_t* first_parameter = get_phi_parameter_at_index(parameters, 0);
+	three_addr_var_t* first_parameter = get_phi_parameter_at_index(parameters, 0)->variable;
 
 	//Now run through every other parameter and compare
 	for(int32_t i = 1; i < parameters->current_index; i++){
 		phi_parameter_t* compare_to_param = get_phi_parameter_at_index(parameters, i);
 
 		//If these aren't equal then we fail out
-		if(variables_equal(first_parameter->variable, compare_to_param->variable) == FALSE){
+		if(variables_equal(first_parameter, compare_to_param->variable) == FALSE){
 			return FALSE;
 		}
 	}
@@ -8600,7 +8600,7 @@ static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t
 	 * this phi function with a regular copy assignment now
 	 */
 	phi_function->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	phi_function->operands.oir.operand1 = first_parameter->variable;
+	phi_function->operands.oir.operand1 = first_parameter;
 
 	/**
 	 * We will now also create a value number for the phi assignee
@@ -8615,7 +8615,7 @@ static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t
 	 * Store this in here so that every reference to the old assignee
 	 * can become the first parameter
 	 */
-	add_value_number_expression(table, first_parameter->variable, &value_name);
+	add_value_number_expression(table, first_parameter, &value_name);
 
 	//This was redundant
 	return TRUE;
@@ -8917,7 +8917,7 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 	/**
 	 * Some statements have special parameter areas that need to be accounted for
 	 */
-	switch(instruction->instruction_type){
+	switch(instruction->statement_type){
 		case THREE_ADDR_CODE_FUNC_CALL:
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
 			dynamic_array_t* parameters = &(instruction->parameters.function_call_parameters);

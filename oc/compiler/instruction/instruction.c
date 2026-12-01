@@ -3138,7 +3138,7 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 
 		case THREE_ADDR_CODE_PHI_STMT:
 			print_variable(fl, stmt->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI ");
+			fprintf(fl, " <- PHI");
 			print_phi_parameter_array(fl, &(stmt->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
 			fprintf(fl, "\n");
 			break;
@@ -5557,7 +5557,7 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 		case PHI_FUNCTION:
 			//Print it in block header mode
 			print_variable(fl, instruction->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI ");
+			fprintf(fl, " <- PHI");
 			print_phi_parameter_array(fl, &(instruction->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
 			fprintf(fl, "\n");
 			break;
