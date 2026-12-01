@@ -69,52 +69,29 @@ void phi_parameter_array_dealloc(phi_parameter_array_t* array);
 //================================= Non-Inlined Functions =============================================
 //================================= Inlined Utility Functions =========================================
 /**
- * Add a parameter to the results array. We will be relying on the caller to provide us an accurate result
- * type here. The pointer is generic for this reason, we never need to actually access this memory, just
- * store the pointer
+ * Add a parameter to the given phi parameter array
  */
-static inline void add_parameter_result_to_results_array(parameter_results_array_t* array, void* result, parameter_result_type_t result_type){
-	//Only call out to the resizer if we absolutely need to
+static inline void add_phi_parameter_to_parameter_array(phi_parameter_array_t* array, phi_parameter_t* parameter){
+	/**
+	 * Only call out to the resizer if we absolutely need to
+	 */
 	if(array->current_index == array->max_index){
-		parameter_results_dynamic_resize_for_index(array, array->current_index);
+		phi_parameter_array_resize_for_index(array, array->current_index);
 	}
 
 	/**
-	 * Populate our result appropriately based on the given type
+	 * Store this in the array and bump the current index
 	 */
-	parameter_result_t* new_result = &(array->parameter_results[array->current_index]);
-	switch(result_type){
-		case PARAM_RESULT_TYPE_CONST:{
-			new_result->result_type = result_type;
-			new_result->param_result.constant_result = (three_addr_const_t*)result;
-			break;
-		}
-
-		case PARAM_RESULT_TYPE_VAR: {
-			new_result->result_type = result_type;
-			new_result->param_result.variable_result = (three_addr_var_t*)result;
-			break;
-		}
-
-		case PARAM_RESULT_TYPE_INITIALIZER:  {
-			new_result->result_type = result_type;
-			new_result->param_result.initializer_result = (three_addr_initializer_t*)result;
-			break;
-		}
-	}
-
-	//Bump the current index
+	array->parameters[array->current_index] = *parameter;
 	(array->current_index)++;
 }
 
 
 /**
- * Retrieve a parameter from the array
- *
- * We assume that the user is smart enough to do their own checks here
+ * Retrieve a phi parameter from the array
  */
-static inline parameter_result_t* get_result_at_index(parameter_results_array_t* array, int32_t index){
-	return &(array->parameter_results[index]);
+static inline phi_parameter_t* get_phi_parameter_at_index(phi_parameter_array_t* array, int32_t index){
+	return &(array->parameters[index]);
 }
 //================================= Inlined Utility Functions =========================================
 
