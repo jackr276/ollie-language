@@ -59,7 +59,7 @@ void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_
 		 */
 		fprintf(fl, "[");
 		print_variable(fl, parameter->variable, printing_mode);
-		fprintf(fl, ".L%d]", ((basic_block_t*)(parameter->block))->block_id);
+		fprintf(fl, ", .L%d]", ((basic_block_t*)(parameter->block))->block_id);
 
 		if(i != array->current_index - 1){
 			fprintf(fl, ", ");

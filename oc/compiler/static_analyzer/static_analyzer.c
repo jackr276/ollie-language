@@ -1784,14 +1784,14 @@ static inline u_int8_t update_initialization_states_in_block(basic_block_t* bloc
 		 * of all the phi function parameters. If we see any one that is uninitialized or maybe
 		 * uninitialized, then the phi function's assignee is maybe uninitialized
 		 */
-		for(int32_t i = 0; i < cursor->parameters.current_index; i++){
-			three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters), i);
+		for(int32_t i = 0; i < cursor->parameters.phi_parameters.current_index; i++){
+			phi_parameter_t* parameter = get_phi_parameter_at_index(&(cursor->parameters.phi_parameters), i);
 
 			/**
 			 * If we see at least one that is not definitely initialized, then this whole
 			 * thing goes to a state of maybe initialized
 			 */
-			if(get_variable_initialization_state(parameter) != VARIABLE_STATE_DEFINITELY_INITIALIZED){
+			if(get_variable_initialization_state(parameter->variable) != VARIABLE_STATE_DEFINITELY_INITIALIZED){
 				new_init_state = VARIABLE_STATE_MAYBE_INITIALIZED;
 				break;
 			}
