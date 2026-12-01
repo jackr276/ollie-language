@@ -598,14 +598,17 @@ static instruction_t* clone_instruction(instruction_t* source){
 	copy->operands.x86.address_offset = clone_constant(source->operands.x86.address_offset);
 	copy->operands.x86.source_immediate = clone_constant(source->operands.x86.source_immediate);
 
-	//If we have function call parameters, emit a copy of them
-	if(source->parameters.internal_array != NULL){
-		copy->parameters = dynamic_array_alloc();
-	}
+	/**
+	 * If we have a call or indirect call statement, we'll need to clone the function
+	 * parameters over one by one
+	 */
+	if(source->instruction_type == CALL || source->instruction_type == INDIRECT_CALL){
+		copy->parameters.function_call_parameters = dynamic_array_alloc();
 
-	//Run through and copy individually
-	for(int32_t i = 0; i < source->parameters.current_index; i++){
-		dynamic_array_add(&(copy->parameters), clone_variable(dynamic_array_get_at(&(source->parameters), i)));
+		//Run through and copy individually
+		for(int32_t i = 0; i < source->parameters.function_call_parameters.current_index; i++){
+			dynamic_array_add(&(copy->parameters.function_call_parameters), clone_variable(dynamic_array_get_at(&(source->parameters.function_call_parameters), i)));
+		}
 	}
 
 	//IMPORTANT: null out the next/previous for the instruction
