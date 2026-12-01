@@ -9,6 +9,7 @@
 #define PHI_PARAMETER_ARRAY_H
 
 #include "../three_address_variable.h"
+#include "../printing_utilities.h"
 #include <stdio.h>
 #include <sys/types.h>
 
