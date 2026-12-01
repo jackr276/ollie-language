@@ -8920,28 +8920,40 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 	switch(instruction->instruction_type){
 		case THREE_ADDR_CODE_FUNC_CALL:
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+			dynamic_array_t* parameters = &(instruction->parameters.function_call_parameters);
+			for(int32_t i = 0; i < parameters->current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(parameters, i);
 
+				//Only replace if they're different
+				gvn_equivalent = get_gvn_equivalent_variable(table, parameter);
+				if(parameter != gvn_equivalent){
+					dynamic_array_set_at(parameters, gvn_equivalent, i);
+					substitution_occured = TRUE;
+				}
+			}
+
+			break;
 		}
 
 		case THREE_ADDR_CODE_PHI_STMT: {
+			phi_parameter_array_t* phi_parameters = &(instruction->parameters.phi_parameters);
+			for(int32_t i = 0; i < phi_parameters->current_index; i++){
+				phi_parameter_t* parameter = get_phi_parameter_at_index(phi_parameters, i);
 
+				//Only replace if they're different
+				gvn_equivalent = get_gvn_equivalent_variable(table, parameter->variable);
+				if(parameter->variable != gvn_equivalent){
+					parameter->variable = gvn_equivalent;
+					substitution_occured = TRUE;
+				}
+			}
+
+			break;
 	    }
 
 		default: {
 			break;
 	 	}
-	}
-
-
-	for(int32_t i = 0; i < instruction->parameters.current_index; i++){
-		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters), i);
-
-		//Only replace if they're different
-		gvn_equivalent = get_gvn_equivalent_variable(table, parameter);
-		if(parameter != gvn_equivalent){
-			dynamic_array_set_at(&(instruction->parameters), gvn_equivalent, i);
-			substitution_occured = TRUE;
-		}
 	}
 
 	return substitution_occured;
