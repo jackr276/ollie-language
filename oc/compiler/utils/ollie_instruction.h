@@ -11,6 +11,7 @@
 
 #include <sys/types.h>
 #include "parameter_result_array/parameter_result_array.h"
+#include "phi_parameter_array/phi_parameter_array.h"
 #include "stack_management_structs.h"
 #include "token.h"
 #include "dynamic_array/dynamic_array.h"
@@ -165,9 +166,12 @@ struct instruction_t{
 
 	/**
 	 * Parameters exist for phi functions and function calls. We'll just have one
-	 * area to store them for both kinds
+	 * area to store them for both kinds as they should not ever overlap
 	 */
-	dynamic_array_t parameters;
+	union {
+		dynamic_array_t function_call_parameters;
+		phi_parameter_array_t phi_parameters;
+	} parameters;
 
 	//Optional variable storage to determine what a value relies on
 	three_addr_var_t* relies_on;

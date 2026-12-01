@@ -9,7 +9,6 @@
 #define PHI_PARAMETER_ARRAY_H
 
 #include "../three_address_variable.h"
-#include "../basic_block/basic_block.h"
 #include <sys/types.h>
 
 /**
@@ -25,7 +24,7 @@ typedef struct phi_parameter_array_t phi_parameter_array_t;
  */
 struct phi_parameter_t {
 	three_addr_var_t* variable;
-	basic_block_t* block;
+	void* block;
 };
 
 

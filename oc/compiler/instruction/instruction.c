@@ -2909,15 +2909,15 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 */
 			} else {
 				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
+				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
 					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters), i);
+					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
 					
 					//Print this out here
 					print_variable(fl, func_param, PRINTING_VAR_INLINE);
 
 					//If we need to, print out a comma
-					if(i != stmt->parameters.current_index - 1){
+					if(i != stmt->parameters.function_call_parameters.current_index - 1){
 						fprintf(fl, ", ");
 					}
 				}
@@ -2988,15 +2988,15 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 */
 			} else {
 				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
+				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
 					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters), i);
+					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
 					
 					//Print this out here
 					print_variable(fl, func_param, PRINTING_VAR_INLINE);
 
 					//If we need to, print out a comma
-					if(i != stmt->parameters.current_index - 1){
+					if(i != stmt->parameters.function_call_parameters.current_index - 1){
 						fprintf(fl, ", ");
 					}
 				}
@@ -3135,6 +3135,8 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			fprintf(fl, "\n");
 			break;
 
+
+		//TODO TOTAL REVAMP
 		case THREE_ADDR_CODE_PHI_STMT:
 			//Print it in block header mode
 			print_variable(fl, stmt->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
