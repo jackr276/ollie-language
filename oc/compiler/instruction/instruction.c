@@ -3136,29 +3136,11 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			break;
 
 
-		//TODO TOTAL REVAMP
 		case THREE_ADDR_CODE_PHI_STMT:
-			//Print it in block header mode
 			print_variable(fl, stmt->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI(");
-
-			//For convenience
-			dynamic_array_t phi_func_params = stmt->parameters;
-
-			//Now run through all of the parameters if we have any
-			if(phi_func_params.internal_array != NULL){
-				for(u_int16_t _ = 0; _ < phi_func_params.current_index; _++){
-					//Print out the variable
-					print_variable(fl, dynamic_array_get_at(&phi_func_params, _), PRINTING_VAR_BLOCK_HEADER);
-
-					//If it isn't the very last one, add a comma space
-					if(_ != phi_func_params.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
-			}
-
-			fprintf(fl, ")\n");
+			fprintf(fl, " <- PHI ");
+			print_phi_parameter_array(fl, &(stmt->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
+			fprintf(fl, "\n");
 			break;
 
 		/**
@@ -5568,30 +5550,16 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 
 			break;
 
-		//PHI functions are printed in the exact same manner they are for instructions. These
-		//will be dealt with after we perform register allocation
+		/**
+		 * PHI functions are printed in the exact same manner they are for instructions. These
+		 * will be dealt with after we perform register allocation
+		 */
 		case PHI_FUNCTION:
 			//Print it in block header mode
 			print_variable(fl, instruction->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI(");
-
-			//For convenience
-			dynamic_array_t phi_func_params = instruction->parameters;
-
-			//Now run through all of the parameters if we have any
-			if(phi_func_params.internal_array != NULL){
-				for(u_int16_t _ = 0; _ < phi_func_params.current_index; _++){
-					//Print out the variable
-					print_variable(fl, dynamic_array_get_at(&phi_func_params, _), PRINTING_VAR_BLOCK_HEADER);
-
-					//If it isn't the very last one, add a comma space
-					if(_ != phi_func_params.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
-			}
-
-			fprintf(fl, ")\n");
+			fprintf(fl, " <- PHI ");
+			print_phi_parameter_array(fl, &(instruction->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
+			fprintf(fl, "\n");
 			break;
 
 		/**
@@ -10005,11 +9973,6 @@ void instruction_dealloc(instruction_t* stmt){
 		return;
 	}
 
-	//If we have a phi function, deallocate the dynamic array
-	if(stmt->parameters.internal_array != NULL){
-		dynamic_array_dealloc(&(stmt->parameters));
-	}
-	
 	//Free the overall stmt -- variables handled elsewhere
 	free(stmt);
 }
