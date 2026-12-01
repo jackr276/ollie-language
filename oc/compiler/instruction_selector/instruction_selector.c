@@ -1393,7 +1393,7 @@ static inline instruction_t* handle_return_by_copy_parameter(instruction_t* call
 	/**
 	 * The region variable goes into the parameter array
 	 */
-	dynamic_array_add(&(call_statement->parameters), region_variable);
+	dynamic_array_add(&(call_statement->parameters.function_call_parameters), region_variable);
 
 	/**
 	 * Give back the parameter assignment that has the return region memory address
@@ -2055,7 +2055,7 @@ static inline void store_gp_parameter(instruction_t* call_statement, generic_typ
 		}
 
 		//Once done we can add this to the list of parameters
-		dynamic_array_add(&(call_statement->parameters), parameter_variable);
+		dynamic_array_add(&(call_statement->parameters.function_call_parameters), parameter_variable);
 
 	} else {
 		/**
@@ -2159,7 +2159,7 @@ static inline void store_sse_parameter(instruction_t* call_statement, generic_ty
 		}
 
 		//Once done we can add this to the list of parameters
-		dynamic_array_add(&(call_statement->parameters), parameter_variable);
+		dynamic_array_add(&(call_statement->parameters.function_call_parameters), parameter_variable);
 
 	} else {
 		//Create a stack region for this type and get a variable for it
@@ -2441,7 +2441,7 @@ static void lower_call_statement(instruction_t* call_statement){
 	 * the hassle) so we can allocate now
 	 */
 	if(non_elaborative_param_count > 0 || called_function_signature->returns_by_copy == TRUE){
-		call_statement->parameters = dynamic_array_alloc();
+		call_statement->parameters.function_call_parameters = dynamic_array_alloc();
 	}
 
 	/**
@@ -2679,8 +2679,8 @@ static inline void populate_use_counts_for_function(dynamic_array_t* function_bl
 			increment_use_counts_for_intializer_members(instruction_cursor->operands.oir.initializer_operand);
 
 			//If we have function parameters be sure to include those as well
-			for(int32_t j = 0; j < instruction_cursor->parameters.current_index; j++){
-				increment_use_count_for_variable(dynamic_array_get_at(&(instruction_cursor->parameters), j));
+			for(int32_t j = 0; j < instruction_cursor->parameters.function_call_parameters.current_index; j++){
+				increment_use_count_for_variable(dynamic_array_get_at(&(instruction_cursor->parameters.function_call_parameters), j));
 			}
 
 			instruction_cursor = instruction_cursor->next_statement;
@@ -8576,31 +8576,31 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
  * we will have transformed this into an assignment
  */
 static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t* table, instruction_t* phi_function){
-	//Extract the parameters
-	dynamic_array_t* parameters = &(phi_function->parameters);
-
-	//Grab the first parameter
-	three_addr_var_t* first_parameter = dynamic_array_get_at(parameters, 0);
+	/**
+	 * Extract the phi parameters and hold onto the first one for later use
+	 */
+	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+	phi_parameter_t* first_parameter = get_phi_parameter_at_index(parameters, 0);
 
 	//Now run through every other parameter and compare
 	for(int32_t i = 1; i < parameters->current_index; i++){
-		three_addr_var_t* compare_to_param = dynamic_array_get_at(parameters, i);
+		phi_parameter_t* compare_to_param = get_phi_parameter_at_index(parameters, i);
 
 		//If these aren't equal then we fail out
-		if(variables_equal(first_parameter, compare_to_param) == FALSE){
+		if(variables_equal(first_parameter->variable, compare_to_param->variable) == FALSE){
 			return FALSE;
 		}
 	}
 
 	//Deallocate the parameters array
-	dynamic_array_dealloc(&(phi_function->parameters));
+	phi_parameter_array_dealloc(&(phi_function->parameters.phi_parameters));
 
 	/**
 	 * If we survived to down here then the phi function is redundant. We will replace
 	 * this phi function with a regular copy assignment now
 	 */
 	phi_function->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	phi_function->operands.oir.operand1 = first_parameter;
+	phi_function->operands.oir.operand1 = first_parameter->variable;
 
 	/**
 	 * We will now also create a value number for the phi assignee
@@ -8615,7 +8615,7 @@ static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t
 	 * Store this in here so that every reference to the old assignee
 	 * can become the first parameter
 	 */
-	add_value_number_expression(table, first_parameter, &value_name);
+	add_value_number_expression(table, first_parameter->variable, &value_name);
 
 	//This was redundant
 	return TRUE;
@@ -8739,12 +8739,12 @@ static inline void generate_gvn_key_for_instruction(instruction_t* instruction, 
 			dynamic_string_concatenate(textual_key, "PHI");
 
 			//Concatenate the variable name of each of the parameters onto the end
-			for(int32_t i = 0; i < instruction->parameters.current_index; i++){
-				//Extract the var
-				three_addr_var_t* variable = dynamic_array_get_at(&(instruction->parameters), i);
+			for(int32_t i = 0; i < instruction->parameters.phi_parameters.current_index; i++){
+				//Get the value out
+				phi_parameter_t* parameter = get_phi_parameter_at_index(&(instruction->parameters.phi_parameters), i);
 
 				//Grab it's value name
-				concatenate_value_name_string(variable, textual_key);
+				concatenate_value_name_string(parameter->variable, textual_key);
 			}
 
 			break;
@@ -8913,6 +8913,25 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 
 	gvn_equivalent = get_gvn_equivalent_variable(table, instruction->operands.oir.destination_address_expression.address_operand2);
 	substitution_occured |= replace_rhs_variable(&(instruction->operands.oir.destination_address_expression.address_operand2), gvn_equivalent);
+
+	/**
+	 * Some statements have special parameter areas that need to be accounted for
+	 */
+	switch(instruction->instruction_type){
+		case THREE_ADDR_CODE_FUNC_CALL:
+		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+
+		}
+
+		case THREE_ADDR_CODE_PHI_STMT: {
+
+	    }
+
+		default: {
+			break;
+	 	}
+	}
+
 
 	for(int32_t i = 0; i < instruction->parameters.current_index; i++){
 		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters), i);
