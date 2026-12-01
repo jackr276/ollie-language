@@ -649,7 +649,6 @@ void delete_statement(instruction_t* statement);
  */
 basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_t* variable_symtab, dynamic_array_t* function_blocks);
 
-
 /**
  * Utility for deallocating a basic block
  */

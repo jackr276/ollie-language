@@ -270,6 +270,7 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 		}
 	}
 
+	//TODO PHI FUNCTION SUCCESSORS IN HERE
 	
 	//IMPORTANT--wipe b's statements out
 	b->leader_statement = NULL;
