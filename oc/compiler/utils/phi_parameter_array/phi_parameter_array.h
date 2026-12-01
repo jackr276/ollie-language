@@ -46,8 +46,8 @@ struct phi_parameter_array_t {
 /**
  * Macros that help us initialize NULL versions
  */
-#define INITIALIZE_NULL_PHI_PARAMETER {NULL, NULL}
-#define INITIALIZE_NULL_PHI_PARAMETER_ARRAY {NULL, 0, 0}
+#define INITIALIZE_NULL_PHI_PARAMETER (phi_parameter_t){NULL, NULL}
+#define INITIALIZE_NULL_PHI_PARAMETER_ARRAY (phi_parameter_array_t){NULL, 0, 0}
 
 //================================= Non-Inlined Functions =============================================
 /**
