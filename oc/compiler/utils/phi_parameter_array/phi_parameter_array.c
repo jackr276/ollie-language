@@ -11,24 +11,6 @@
  */
 #define DEFAULT_INITIAL_SIZE 8
 
-/**
- * Allocate a parameter results array with the default initial size. This is good
- * for when we have elaborative params and do not know how many results we will have
- */
-parameter_results_array_t parameter_results_array_alloc_default_size(){
-	//Stack allocate at first
-	parameter_results_array_t results_array = {NULL, 0, 0};
-
-	//Allocate the internal array with the default initial size
-	results_array.parameter_results = calloc(sizeof(parameter_result_t), DEFAULT_INITIAL_SIZE);
-
-	//Set this for later
-	results_array.max_index = DEFAULT_INITIAL_SIZE;
-
-	//Give back a copy
-	return results_array;
-}
-
 
 /**
  * Allocate a parameter results array with a given initial size

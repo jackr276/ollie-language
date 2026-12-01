@@ -38,67 +38,34 @@ struct phi_parameter_array_t {
 	int32_t max_index;
 };
 
-
-//For initializing null versions
-#define NULL_PARAMETER_RESULT_ARRAY_INITIALIZER {NULL, 0, 0}
-
+/**
+ * 4 is usually more than enough for most cases
+ */
+#define DEFAULT_PHI_PARAMETER_ARRAY_SIZE 4
 
 /**
- * Maintain a tagged union type that allows us to
- * store either constants or variables. This is 
- * used for function calls
+ * Macros that help us initialize NULL versions
  */
-struct parameter_result_t {
-	//The actual result type storage
-	parameter_result_type_t result_type;
-
-	/**
-	 * We can store either a constant or a variable - very useful for our
-	 * function calls in avoiding extra assignments
-	 */
-	union {
-		three_addr_const_t* constant_result;
-		three_addr_var_t* variable_result;
-		three_addr_initializer_t* initializer_result;
-	} param_result;
-};
-
-
-/**
- * The actual array itself is just a dynamic
- * array that contains however many results we actually
- * need. The user is going to have to provide an
- * initial size here unlike in a dynamic array
- */
-struct parameter_results_array_t {
-	parameter_result_t* parameter_results;
-	int32_t current_index;
-	int32_t max_index;
-};
+#define INITIALIZE_NULL_PHI_PARAMETER {NULL, NULL}
+#define INITIALIZE_NULL_PHI_PARAMETER_ARRAY {NULL, 0, 0}
 
 //================================= Non-Inlined Functions =============================================
 /**
- * Allocate a parameter results array with the default initial size. This is good
- * for when we have elaborative params and do not know how many results we will have
+ * Allocate a phi parameter array using the default size
  */
-parameter_results_array_t parameter_results_array_alloc_default_size();
+phi_parameter_array_t phi_parameter_array_alloc();
 
 /**
- * Allocate a parameter results array with a given initial size
- */
-parameter_results_array_t parameter_results_array_alloc(int32_t initial_size);
-
-/**
- * Perform a dynamic resize for the parameter result array so that the proposed index will fit. In
+ * Perform a dynamic resize for the phi parameter array so that the proposed index will fit. In
  * the event that we do need to resize, we will always resize to double the proposed index to cut
  * down on how many of these resizes we must do
  */
-void parameter_results_dynamic_resize_for_index(parameter_results_array_t* array, int32_t proposed_index);
+void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t proposed_index);
 
 /**
- * Deallocate a parameter results array
+ * Deallocate a phi parameter array
  */
-void parameter_results_array_dealloc(parameter_results_array_t* array);
+void phi_parameter_array_dealloc(phi_parameter_array_t* array);
 //================================= Non-Inlined Functions =============================================
 //================================= Inlined Utility Functions =========================================
 /**
