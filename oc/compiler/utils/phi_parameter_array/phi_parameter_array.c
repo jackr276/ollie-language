@@ -3,6 +3,7 @@
  * This file contains implementations for the APIs defined in the header file phi_parameter_array.h
  */
 
+#include "../basic_block/basic_block.h"
 #include "phi_parameter_array.h"
 
 /**
@@ -41,6 +42,31 @@ void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t 
 	 */
 	array->max_index = proposed_index * 2;
 	array->parameters = realloc(array->parameters, array->max_index * sizeof(phi_parameter_t));
+}
+
+
+/**
+ * Print out the phi parameter array in a stylized way
+ */
+void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_printing_mode_t printing_mode){
+	fprintf(fl, "(");
+
+	for(int32_t i = 0; i < array->current_index; i++){
+		phi_parameter_t* parameter = &(array->parameters[i]);
+
+		/**
+		 * We will always print out parameters as [variable, block]
+		 */
+		fprintf(fl, "[");
+		print_variable(fl, parameter->variable, printing_mode);
+		fprintf(fl, ".L%d]", ((basic_block_t*)(parameter->block))->block_id);
+
+		if(i != array->current_index - 1){
+			fprintf(fl, ", ");
+		}
+	}
+
+	fprintf(fl, ")");
 }
 
 

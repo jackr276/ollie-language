@@ -9,6 +9,7 @@
 #define PHI_PARAMETER_ARRAY_H
 
 #include "../three_address_variable.h"
+#include <stdio.h>
 #include <sys/types.h>
 
 /**
@@ -60,6 +61,11 @@ phi_parameter_array_t phi_parameter_array_alloc();
  * down on how many of these resizes we must do
  */
 void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t proposed_index);
+
+/**
+ * Print out the phi parameter array in a stylized way
+ */
+void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_printing_mode_t printing_mode);
 
 /**
  * Deallocate a phi parameter array
