@@ -27,6 +27,7 @@ POSTPROCESSOR_PATH = ./oc/compiler/postprocessor
 DYNAMIC_ARRAY_PATH = ./oc/compiler/utils/dynamic_array
 DYNAMIC_INTEGER_ARRAY_PATH = ./oc/compiler/utils/dynamic_integer_array
 PARAMETER_RESULT_ARRAY_PATH = ./oc/compiler/utils/parameter_result_array
+PHI_PARAMETER_ARRAY_PATH = ./oc/compiler/utils/phi_parameter_array
 SIMULATOR_PATH = ./oc/compiler/utils/simulator
 OLLIE_TOKEN_ARRAY_PATH = ./oc/compiler/utils/ollie_token_array
 DYNAMIC_SET_PATH = ./oc/compiler/utils/dynamic_set
@@ -171,6 +172,12 @@ parameter_result_array.o: $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_array.
 
 parameter_result_arrayd.o: $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_array.c
 	$(CC) $(CFLAGS) -g $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_array.c -o $(OUT_LOCAL)/parameter_result_arrayd.o
+
+phi_parameter_array.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
+	$(CC) $(CFLAGS) $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_LOCAL)/phi_parameter_array.o
+
+phi_parameter_arrayd.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
+	$(CC) $(CFLAGS) -g $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_LOCAL)/phi_parameter_arrayd.o
 
 dynamic_set.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
 	$(CC) $(CFLAGS) $(DYNAMIC_SET_PATH)/dynamic_set.c -o $(OUT_LOCAL)/dynamic_set.o
@@ -668,6 +675,12 @@ parameter_result_array-CI.o: $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_arr
 
 parameter_result_array-CId.o: $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_array.c
 	$(CC) $(CFLAGS) -g $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_array.c -o $(OUT_CI)/parameter_result_arrayd.o
+
+phi_parameter_array-CI.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
+	$(CC) $(CFLAGS) $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_CI)/phi_parameter_array.o
+
+phi_parameter_arrayd-CId.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
+	$(CC) $(CFLAGS) -g $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_CI)/phi_parameter_arrayd.o
 
 ollie_token_array-CI.o: $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c
 	$(CC) $(CFLAGS) $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c -o $(OUT_CI)/ollie_token_array.o
