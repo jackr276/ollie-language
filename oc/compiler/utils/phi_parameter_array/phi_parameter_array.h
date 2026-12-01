@@ -1,36 +1,46 @@
 /**
  * Author: Jack Robbins
- * This API defines the dynamic parameter result list that is used mainly by the function
- * call emitters in the CFG. This datastructure allows us to store tagged unions that may 
- * contain either three_addr_var_t objects or three_addr_const_t objects
  *
- * This header file contains declarations for APIs that are defined in the parameter_result_array.c
- * file, and contains inlined definitions for commonly used utility functions
+ * The phi parameter array is used exclusively for phi functions. Phi parameters are themselves edges, where each parameter
+ * contains not only a variable but the block from where it came as well
  */
 
-#ifndef PARAMETER_RESULT_ARRAY_H
-#define PARAMETER_RESULT_ARRAY_H
+#ifndef PHI_PARAMETER_ARRAY_H 
+#define PHI_PARAMETER_ARRAY_H
 
-#include "../three_address_constant.h"
 #include "../three_address_variable.h"
-#include "../three_address_initializer.h"
+#include "../basic_block/basic_block.h"
 #include <sys/types.h>
 
-typedef struct parameter_result_t parameter_result_t;
-typedef struct parameter_results_array_t parameter_results_array_t;
+/**
+ * We'll need two structs - one is the individual parameter itself
+ * and the other is the dynamic array of parameters
+ */
+typedef struct phi_parameter_t phi_parameter_t;
+typedef struct phi_parameter_array_t phi_parameter_array_t;
 
-//For initializing null versions
-#define NULL_PARAMETER_RESULT_ARRAY_INITIALIZER {NULL, 0, 0}
+/**
+ * Phi parameters contain a variable and a block that represents 
+ * where said variable came from
+ */
+struct phi_parameter_t {
+	three_addr_var_t* variable;
+	basic_block_t* block;
+};
 
 
 /**
- * Is our result type a constant or a parameter
+ * A phi parameter array is simply a specialized dynamic array
  */
-typedef enum {
-	PARAM_RESULT_TYPE_CONST,
-	PARAM_RESULT_TYPE_VAR,
-	PARAM_RESULT_TYPE_INITIALIZER,
-} parameter_result_type_t;
+struct phi_parameter_array_t {
+	phi_parameter_t* parameters;
+	int32_t current_index;
+	int32_t max_index;
+};
+
+
+//For initializing null versions
+#define NULL_PARAMETER_RESULT_ARRAY_INITIALIZER {NULL, 0, 0}
 
 
 /**
@@ -141,4 +151,4 @@ static inline parameter_result_t* get_result_at_index(parameter_results_array_t*
 }
 //================================= Inlined Utility Functions =========================================
 
-#endif /* PARAMETER_RESULT_ARRAY_H */
+#endif /* PHI_PARAMETER_ARRAY_H */
