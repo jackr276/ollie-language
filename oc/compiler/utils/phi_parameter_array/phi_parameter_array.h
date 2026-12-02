@@ -122,6 +122,23 @@ static inline void remove_phi_parameters_with_block(phi_parameter_array_t* array
 
 
 /**
+ * Run throught the given parameter array and replace all references to the "target block" with the replacement
+ */
+static inline void replace_all_phi_references_with_given_block(phi_parameter_array_t* array, void* target_block, void* replacement){
+	for(int32_t i = 0; i < array->current_index; i++){
+		phi_parameter_t* parameter = &(array->parameters[i]);
+
+		/**
+		 * If the parameter has the target as its block then replace it
+		 */
+		if(parameter->block == target_block){
+			parameter->block = replacement;
+		}
+	}
+}
+
+
+/**
  * Add a parameter to the given phi parameter array
  */
 static inline void add_phi_parameter_to_parameter_array(phi_parameter_array_t* array, phi_parameter_t* parameter){

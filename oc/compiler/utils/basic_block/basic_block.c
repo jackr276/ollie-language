@@ -217,7 +217,7 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 		 */
 		instruction_t* block_cursor = successor_block->leader_statement;
 		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			replace_all_phi_parameter_blocks_with_given(&(block_cursor->parameters.phi_parameters), b, a);
+			replace_all_phi_references_with_given_block(&(block_cursor->parameters.phi_parameters), b, a);
 			block_cursor = block_cursor->next_statement;
 		}
 	}
