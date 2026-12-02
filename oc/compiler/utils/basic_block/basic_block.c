@@ -324,7 +324,8 @@ void replace_all_phi_parameter_blocks_with_given(phi_parameter_array_t* array, b
 void remove_all_phi_references_to_target(basic_block_t* given, basic_block_t* target){
 	instruction_t* cursor = given->leader_statement;
 	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-		//TODO
+		phi_parameter_array_t* phi_parameters = &(cursor->parameters.phi_parameters);
+		remove_phi_parameters_with_block(phi_parameters, target);
 
 		cursor = cursor->next_statement;
 	}

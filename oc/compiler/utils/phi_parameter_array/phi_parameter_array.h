@@ -103,6 +103,25 @@ static inline void delete_phi_parameter_at_index(phi_parameter_array_t* array, i
 
 
 /**
+ * Remove all phi parameters with the given block. Ideally we should only ever have one
+ * of each block in the parameter list, so once we find it and delete it we're good
+ */
+static inline void remove_phi_parameters_with_block(phi_parameter_array_t* array, void* target_block){
+	for(int32_t i = 0; i < array->current_index; i++){
+		phi_parameter_t* parameter = &(array->parameters[i]);
+
+		/**
+		 * Once we find a match, delete it and get out
+		 */
+		if(parameter->block == target_block){
+			delete_phi_parameter_at_index(array, i);
+			return;
+		}
+	}
+}
+
+
+/**
  * Add a parameter to the given phi parameter array
  */
 static inline void add_phi_parameter_to_parameter_array(phi_parameter_array_t* array, phi_parameter_t* parameter){
