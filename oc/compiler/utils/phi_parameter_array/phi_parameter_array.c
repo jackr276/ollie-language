@@ -46,6 +46,52 @@ void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t 
 
 
 /**
+ * Remove all phi parameters with the given block. 
+ *
+ * We should in theory only ever have one phi parameter with a given block per array, but with
+ * optimizations and block merging going on we can't always guarantee that. As such, we'll make
+ * use of a while-changed strategy here
+ */
+void remove_phi_parameters_with_block(phi_parameter_array_t* array, void* target_block){
+	printf("DELETING .L%d\n", ((basic_block_t*)(target_block))->block_id);
+
+		printf("ARRAY IS: ");
+		print_phi_parameter_array(stdout, array, PRINTING_VAR_INLINE);
+		printf("\n");
+
+	/**
+	 * While-changed loop to delete everything
+	 */
+	u_int8_t changed = TRUE;
+	while(changed == TRUE){
+		//printf("HERE\n");
+		/**
+		 * Assume we found nothing to delete by default
+		 * in this given cycle
+		 */
+		changed = FALSE;
+
+		/**
+		 * Spin through all of the phi parameters
+		 */
+		for(int32_t i = 0; i < array->current_index; i++){
+			phi_parameter_t* parameter = &(array->parameters[i]);
+
+			/**
+			 * Once we find a match, delete it and get out after
+			 * setting the changed flag to true
+			 */
+			if(parameter->block == target_block){
+				delete_phi_parameter_at_index(array, i);
+				changed = TRUE;
+				break;
+			}
+		}
+	}
+}
+
+
+/**
  * Print out the phi parameter array in a stylized way
  */
 void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_printing_mode_t printing_mode){
