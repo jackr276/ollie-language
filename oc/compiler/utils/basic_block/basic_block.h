@@ -650,6 +650,11 @@ void delete_statement(instruction_t* statement);
 basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_t* variable_symtab, dynamic_array_t* function_blocks);
 
 /**
+ * Search the given block and remove all phi function parameters in that block who reference the target
+ */
+void remove_all_phi_references_to_target(basic_block_t* given, basic_block_t* target);
+
+/**
  * When we do anything to merge or remove blocks, we'll need to update the phi functions in every single successor of
  * the old block to point to the new block. This helper function will crawl the phi parameter array and do that
  */

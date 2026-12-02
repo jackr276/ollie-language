@@ -174,9 +174,17 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 		 * as a predecessor
 		 */
 		for(int32_t j = 0; j < target->successors.current_index; j++){
-			//TODO DO THE UNLINKING HERE
-
 			basic_block_t* successor = target->successors.edges[j].block;
+
+			/**
+			 * Crawl the successor and remove all phi function parameters
+			 * that reference this old successor there first
+			 */
+			remove_all_phi_references_to_target(successor, target);
+
+			/**
+			 * Now we can delete the predecessor entirely
+			 */
 			delete_predecessor_only(successor, target);
 		}
 
