@@ -103,19 +103,39 @@ static inline void delete_phi_parameter_at_index(phi_parameter_array_t* array, i
 
 
 /**
- * Remove all phi parameters with the given block. Ideally we should only ever have one
- * of each block in the parameter list, so once we find it and delete it we're good
+ * Remove all phi parameters with the given block. 
+ *
+ * We should in theory only ever have one phi parameter with a given block per array, but with
+ * optimizations and block merging going on we can't always guarantee that. As such, we'll make
+ * use of a while-changed strategy here
  */
 static inline void remove_phi_parameters_with_block(phi_parameter_array_t* array, void* target_block){
-	for(int32_t i = 0; i < array->current_index; i++){
-		phi_parameter_t* parameter = &(array->parameters[i]);
+	/**
+	 * While-changed loop to delete everything
+	 */
+	u_int8_t changed = TRUE;
+	while(changed == TRUE){
+		/**
+		 * Assume we found nothing to delete by default
+		 * in this given cycle
+		 */
+		changed = FALSE;
 
 		/**
-		 * Once we find a match, delete it and get out
+		 * Spin through all of the phi parameters
 		 */
-		if(parameter->block == target_block){
-			delete_phi_parameter_at_index(array, i);
-			return;
+		for(int32_t i = 0; i < array->current_index; i++){
+			phi_parameter_t* parameter = &(array->parameters[i]);
+
+			/**
+			 * Once we find a match, delete it and get out after
+			 * setting the changed flag to true
+			 */
+			if(parameter->block == target_block){
+				delete_phi_parameter_at_index(array, i);
+				changed = TRUE;
+				break;
+			}
 		}
 	}
 }

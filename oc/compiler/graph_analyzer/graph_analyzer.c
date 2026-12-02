@@ -187,7 +187,7 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 				/**
 				 * Invoke the helper to delete any/all phi parameters with this given block
 				 */
-				delete_all_phi_parameters_with_given_block(&(phi_cursor->parameters.phi_parameters), target);
+				remove_phi_parameters_with_block(&(phi_cursor->parameters.phi_parameters), target);
 
 				phi_cursor = phi_cursor->next_statement;
 			}
