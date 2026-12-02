@@ -628,6 +628,12 @@ void print_ordered_block(FILE* fl, basic_block_t* block, instruction_printing_mo
 void print_block_with_live_ranges(FILE* fl, basic_block_t* block);
 
 /**
+ * Scan through the block that we want to search and remove all phi operands in all phi
+ * functions that have the given value
+ */
+void remove_all_phi_operands_with_given_block(basic_block_t* block_to_search, basic_block_t* given);
+
+/**
  * Print a block and the instructions in it with registers
  */
 void print_block_with_registers(FILE* fl, basic_block_t* block);

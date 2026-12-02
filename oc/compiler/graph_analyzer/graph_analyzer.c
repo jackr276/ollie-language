@@ -98,6 +98,7 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
  *
  * 	for each block B in the function:
  * 		if B is not flagged as reachable then:
+ * 			perform phi function management
  * 			delete B
  *
  * This function returns TRUE if there was at least one unreachable block found
