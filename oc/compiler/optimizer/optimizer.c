@@ -786,30 +786,6 @@ static void mark(dynamic_array_t* function_blocks){
  * go through the edge sets as needed
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
-	/**
-	 * For all of the successors of the empty block(there should just be one but you never
-	 * know), we are going to want to replace all phi operands that reference the empty
-	 * block with ones that reference the replacement
-	 *
-	 * TODO WRONG
-	 *
-	 * WE SHOULD BE REPLACING WITH THE PREDECESSOR OF EMPTY BLOCK NOT THE REPLACEMENT
-	 */
-	for(int32_t i = 0; i < empty_block->successors.current_index; i++){
-		cfg_edge_t* successor = get_edge_at_index(&(empty_block->successors), i);
-
-		/**
-		 * Crawl the entire start of the block and replace any/all phi parameters that reference
-		 * the empty block with the replacement block. After we do this replacement, the empty block
-		 * is going to be removed so we need to keep these phi functions relevant
-		 */
-		instruction_t* cursor = successor->block->leader_statement;
-		while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			replace_all_phi_parameter_blocks_with_given(&(cursor->parameters.phi_parameters), empty_block, replacement);
-			cursor = cursor->next_statement;
-		}
-	}
-
 	//Use a clone since we are mutating
 	edge_set_t clone = clone_edge_set(&(empty_block->predecessors));
 
@@ -1211,9 +1187,7 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 			 * If i is empty then
 			 * 	replace transfers to i with transfers to j
 			 */
-			if(current->exit_statement == current->leader_statement
-				&& current->block_type != BLOCK_TYPE_FUNC_ENTRY){
-
+			if(current->exit_statement == current->leader_statement && current->block_type != BLOCK_TYPE_FUNC_ENTRY){
 				//Replace all jumps to the current block with those to the jumping block
 				replace_all_branch_targets(current, jumping_to_block);
 
