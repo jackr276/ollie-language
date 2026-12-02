@@ -655,12 +655,6 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 void remove_all_phi_references_to_target(basic_block_t* given, basic_block_t* target);
 
 /**
- * When we do anything to merge or remove blocks, we'll need to update the phi functions in every single successor of
- * the old block to point to the new block. This helper function will crawl the phi parameter array and do that
- */
-void replace_all_phi_parameter_blocks_with_given(phi_parameter_array_t* array, basic_block_t* old_block, basic_block_t* new_block);
-
-/**
  * Utility for deallocating a basic block
  */
 void basic_block_dealloc(basic_block_t* block);

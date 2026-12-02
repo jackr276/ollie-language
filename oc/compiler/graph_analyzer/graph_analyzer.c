@@ -171,7 +171,9 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 
 		/**
 		 * For each successor of the target, remove the target 
-		 * as a predecessor
+		 * as a predecessor. This will also involve removing all 
+		 * reference to the target in any phi functions that exist in
+		 * the successor
 		 */
 		for(int32_t j = 0; j < target->successors.current_index; j++){
 			basic_block_t* successor = target->successors.edges[j].block;

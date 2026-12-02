@@ -790,6 +790,10 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	 * For all of the successors of the empty block(there should just be one but you never
 	 * know), we are going to want to replace all phi operands that reference the empty
 	 * block with ones that reference the replacement
+	 *
+	 * TODO WRONG
+	 *
+	 * WE SHOULD BE REPLACING WITH THE PREDECESSOR OF EMPTY BLOCK NOT THE REPLACEMENT
 	 */
 	for(int32_t i = 0; i < empty_block->successors.current_index; i++){
 		cfg_edge_t* successor = get_edge_at_index(&(empty_block->successors), i);
