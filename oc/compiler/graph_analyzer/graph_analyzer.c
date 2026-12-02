@@ -155,8 +155,6 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 	 * For each block that we do delete, we'll need to also remove
 	 * it from the successor/predecessor lists of all blocks that 
 	 * it is related to
-	 *
-	 * TODO WE NEED TO DO PHI FUNCTION UPDATES AS WELL
 	 */
 	for(u_int32_t i = 0; i < to_be_deleted_next_index; i++){
 		//Extract the block
@@ -176,6 +174,8 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 		 * as a predecessor
 		 */
 		for(int32_t j = 0; j < target->successors.current_index; j++){
+			//TODO DO THE UNLINKING HERE
+
 			basic_block_t* successor = target->successors.edges[j].block;
 			delete_predecessor_only(successor, target);
 		}

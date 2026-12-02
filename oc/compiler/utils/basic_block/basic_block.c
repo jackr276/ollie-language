@@ -4,6 +4,7 @@
  */
 
 #include "basic_block.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -800,22 +801,6 @@ void print_block_with_registers(FILE* fl, basic_block_t* block){
 	}
 
 	printf("\n");
-}
-
-
-/**
- * Scan through the block that we want to search and remove all phi operands in all phi
- * functions that have the given value
- */
-void remove_all_phi_operands_with_given_block(basic_block_t* block_to_search, basic_block_t* given){
-	/**
-	 * Crawl through the entire entry portion of the block and search every single phi function
-	 */
-	instruction_t* cursor = block_to_search->leader_statement;
-	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-
-		cursor = cursor->next_statement;
-	}
 }
 
 
