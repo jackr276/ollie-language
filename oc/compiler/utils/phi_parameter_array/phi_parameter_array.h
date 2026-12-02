@@ -92,7 +92,6 @@ static inline void add_phi_parameter_to_parameter_array(phi_parameter_array_t* a
 	(array->current_index)++;
 }
 
-
 /**
  * Retrieve a phi parameter from the array
  */

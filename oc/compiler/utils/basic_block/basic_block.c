@@ -214,8 +214,11 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 		 * all phi functions in *EVERY* successor of block B to have edges point
 		 * back to block A
 		 */
-		//TODO HERE
-
+		instruction_t* block_cursor = successor_block->leader_statement;
+		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			replace_all_phi_parameter_blocks_with_given(&(block_cursor->parameters.phi_parameters), b, a);
+			block_cursor = block_cursor->next_statement;
+		}
 	}
 
 	//Copy over the block type and terminal type
@@ -296,6 +299,21 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 
 	//Give back the pointer to a
 	return a;
+}
+
+
+/**
+ * When we do anything to merge or remove blocks, we'll need to update the phi functions in every single successor of
+ * the old block to point to the new block. This helper function will crawl the phi parameter array and do that
+ */
+void replace_all_phi_parameter_blocks_with_given(phi_parameter_array_t* array, basic_block_t* old_block, basic_block_t* new_block){
+	for(int32_t i = 0; i < array->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(array, i);
+
+		if(parameter->block == old_block){
+			parameter->block = new_block;
+		}
+	}
 }
 
 
