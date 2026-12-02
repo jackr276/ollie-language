@@ -650,11 +650,6 @@ void delete_statement(instruction_t* statement);
 basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_t* variable_symtab, dynamic_array_t* function_blocks);
 
 /**
- * Search the given block and remove all phi function parameters in that block who reference the target
- */
-void remove_all_phi_references_to_target(basic_block_t* given, basic_block_t* target);
-
-/**
  * Utility for deallocating a basic block
  */
 void basic_block_dealloc(basic_block_t* block);

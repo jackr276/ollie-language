@@ -182,7 +182,12 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 			 * Crawl the successor and remove all phi function parameters
 			 * that reference this old successor there first
 			 */
-			remove_all_phi_references_to_target(successor, target);
+			instruction_t* phi_cursor = successor->leader_statement;
+			while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+				//TODO HERE
+
+				phi_cursor = phi_cursor->next_statement;
+			}
 
 			/**
 			 * Now we can delete the predecessor entirely

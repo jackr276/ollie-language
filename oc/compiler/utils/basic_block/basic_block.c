@@ -213,7 +213,8 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 		/**
 		 * Since block B is going to be combined with block A, we'll need to update
 		 * all phi functions in *EVERY* successor of block B to have edges point
-		 * back to block A
+		 * back to block A. If we were to leave phi edges with block B, we would have
+		 * invalid references after we free block b
 		 */
 		instruction_t* block_cursor = successor_block->leader_statement;
 		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
@@ -300,20 +301,6 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 
 	//Give back the pointer to a
 	return a;
-}
-
-
-/**
- * Search the given block and remove all phi function parameters in that block who reference the target
- */
-void remove_all_phi_references_to_target(basic_block_t* given, basic_block_t* target){
-	instruction_t* cursor = given->leader_statement;
-	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-		phi_parameter_array_t* phi_parameters = &(cursor->parameters.phi_parameters);
-		remove_phi_parameters_with_block(phi_parameters, target);
-
-		cursor = cursor->next_statement;
-	}
 }
 
 
