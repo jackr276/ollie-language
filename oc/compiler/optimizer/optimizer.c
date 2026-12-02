@@ -782,6 +782,8 @@ static void mark(dynamic_array_t* function_blocks){
  * Replace all targets that jump to "empty block" with "replacement". This is a helper 
  * function for the "Empty Block Removal" step of clean()
  *
+ * TODO PHI MANAGEMENT
+ *
  * NOTE: we should never be dealing with analysis edges once we get here, so we'll blindly
  * go through the edge sets as needed
  */

@@ -208,6 +208,14 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 				successor_block->predecessors.edges[j].block = a;
 			}
 		}
+
+		/**
+		 * Since block B is going to be combined with block A, we'll need to update
+		 * all phi functions in *EVERY* successor of block B to have edges point
+		 * back to block A
+		 */
+		//TODO HERE
+
 	}
 
 	//Copy over the block type and terminal type
@@ -269,8 +277,6 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 			}
 		}
 	}
-
-	//TODO PHI FUNCTION SUCCESSORS IN HERE
 	
 	//IMPORTANT--wipe b's statements out
 	b->leader_statement = NULL;
