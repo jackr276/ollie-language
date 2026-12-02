@@ -208,6 +208,11 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 		}
 	}
 
+	//TODO HERE - IF WE'VE DELETED BLOCKS, THEN WE NEED TO GO THROUGH AND VERIFY
+	//THAT OUR PHI FUNCTIONS ARE ALL STILL VALID. THERE IS A CHANCE TAHT THEY MIGHT
+	//NOT BE ANYMORE
+
+
 	/**
 	 * Give back the boolean flag determining whether or not we deleted anything
 	 */

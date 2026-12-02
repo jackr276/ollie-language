@@ -786,18 +786,23 @@ static void mark(dynamic_array_t* function_blocks){
  * go through the edge sets as needed
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
-	//Use a clone since we are mutating
+	/**
+	 * Run through a clone of the empty block's predecessors. We need the clone
+	 * because we will be mutating the original predecessor set as we go
+	 */
 	edge_set_t clone = clone_edge_set(&(empty_block->predecessors));
-
-	//For everything in the predecessor set of the empty block
 	for(int32_t i = 0; i < clone.current_index; i++){
-		//Grab a given predecessor out
+		/**
+		 * Grab the given predecessor out and *REMOVE* the empty block
+		 * as its successor
+		 */
 		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
-
-		//The empty block is no longer a successor of this predecessor
 		delete_successor(predecessor, empty_block);
 		
 		/**
+		 *
+		 * TODO CAN WE UNIFY THIS INTO THE OTHER AREA???
+		 *
 		 * Run through the jump table and replace all of those targets as well. Most of the time,
 		 * we won't hit this because num_nodes will be 0. In the times that we do though, this is
 		 * what will ensure that switch statements are not corrupted by the optimization process 
@@ -858,16 +863,18 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 			}
 
 			//By default do nothing
-			default:
+			default: {
 				break;
+			}
 		}
-
 	}
 
-	//The empty block now no longer has the replacement as a successor
+	/**
+	 * Unlink the replacement as a successor of the empty block and scrap
+	 * the cloned edge set. The empty block will be picked up and cleaned
+	 * by the unreachable block deletion algorithm
+	 */
 	delete_successor(empty_block, replacement);
-
-	//Destroy the clone array
 	edge_set_dealloc(&clone);
 }
 
