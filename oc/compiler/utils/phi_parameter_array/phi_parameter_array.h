@@ -75,6 +75,34 @@ void phi_parameter_array_dealloc(phi_parameter_array_t* array);
 //================================= Non-Inlined Functions =============================================
 //================================= Inlined Utility Functions =========================================
 /**
+ * Completely delete the phi parameter at the given index. If we are given an index that is
+ * too high we just do nothing
+ */
+static inline void delete_phi_parameter_at_index(phi_parameter_array_t* array, int32_t index){
+	/**
+	 * Nothing for us to do here
+	 */
+	if(array->current_index >= index){
+		return;
+	}
+
+	/**
+	 * Starting at the index to delete, we will shift everything
+	 * leftward by 1, overwriting each time
+	 */
+	for(int32_t i = index; i < array->current_index - 1; i++){
+		array->parameters[i] = array->parameters[i + 1];
+	}
+
+	/**
+	 * Finally wipe out the last value and bump the current index down
+	 */
+	array->parameters[array->current_index] = INITIALIZE_NULL_PHI_PARAMETER;
+	(array->current_index)--;
+}
+
+
+/**
  * Add a parameter to the given phi parameter array
  */
 static inline void add_phi_parameter_to_parameter_array(phi_parameter_array_t* array, phi_parameter_t* parameter){
