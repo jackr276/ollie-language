@@ -209,18 +209,6 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 				successor_block->predecessors.edges[j].block = a;
 			}
 		}
-
-		/**
-		 * Since block B is going to be combined with block A, we'll need to update
-		 * all phi functions in *EVERY* successor of block B to have edges point
-		 * back to block A. If we were to leave phi edges with block B, we would have
-		 * invalid references after we free block b
-		 */
-		instruction_t* block_cursor = successor_block->leader_statement;
-		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			replace_all_phi_references_with_given_block(&(block_cursor->parameters.phi_parameters), b, a);
-			block_cursor = block_cursor->next_statement;
-		}
 	}
 
 	//Copy over the block type and terminal type
@@ -280,6 +268,27 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 					cursor = cursor->next;
 				}
 			}
+		}
+	}
+
+	/**
+	 * Since block B is going to be combined with block A, we'll need to update
+	 * all phi functions in *EVERY* successor of block B to have edges point
+	 * back to block A. If we were to leave phi edges with block B, we would have
+	 * invalid references after we free block b
+	 */
+	for(int32_t i = 0; i < a->successors.current_index; i++){
+		cfg_edge_t* successor = get_edge_at_index(&(a->successors), i);
+
+		/**
+		 * Run through the starting areas of each successor(that is where all phi
+		 * functions will be) and update the phi references to block B to now point
+		 * to block a
+		 */
+		instruction_t* block_cursor = successor->block->leader_statement;
+		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			replace_all_phi_references_with_given_block(&(block_cursor->parameters.phi_parameters), b, a);
+			block_cursor = block_cursor->next_statement;
 		}
 	}
 	
