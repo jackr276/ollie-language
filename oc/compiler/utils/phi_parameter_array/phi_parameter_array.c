@@ -53,18 +53,11 @@ void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t 
  * use of a while-changed strategy here
  */
 void remove_phi_parameters_with_block(phi_parameter_array_t* array, void* target_block){
-	printf("DELETING .L%d\n", ((basic_block_t*)(target_block))->block_id);
-
-		printf("ARRAY IS: ");
-		print_phi_parameter_array(stdout, array, PRINTING_VAR_INLINE);
-		printf("\n");
-
 	/**
 	 * While-changed loop to delete everything
 	 */
 	u_int8_t changed = TRUE;
 	while(changed == TRUE){
-		//printf("HERE\n");
 		/**
 		 * Assume we found nothing to delete by default
 		 * in this given cycle

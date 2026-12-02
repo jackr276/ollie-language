@@ -87,7 +87,7 @@ static inline void delete_phi_parameter_at_index(phi_parameter_array_t* array, i
 	/**
 	 * Nothing for us to do here
 	 */
-	if(array->current_index >= index){
+	if(array->current_index < index){
 		return;
 	}
 
