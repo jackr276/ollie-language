@@ -786,6 +786,7 @@ static void mark(dynamic_array_t* function_blocks){
  * go through the edge sets as needed
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
+	printf("HERE\n\n");
 	/**
 	 * Run through a clone of the empty block's predecessors. We need the clone
 	 * because we will be mutating the original predecessor set as we go
@@ -798,6 +799,14 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 */
 		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
 		delete_successor(predecessor, empty_block);
+
+		/**
+		 * TODO MY IDEA
+		 *
+		 * For each predecessor of the exit block - if that predecessor has
+		 * the given variable as LIVE_OUT(Check this?) then we will replace that
+		 * block inside of the phi statements with the exit block
+		 */
 		
 		/**
 		 *
@@ -820,49 +829,44 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 			}
 		}
 
-		//We always will be starting at the exit statement. Branches/jumps
-		//can only happen at the end
+		/**
+		 * Extract the exit statement. Branches/jumps can only exist at the
+		 * very end so this is what we'll go based off of
+		 */
 		instruction_t* exit_statement = predecessor->exit_statement;
-
-		//This can happen - and if it's the case, we move along
-		if(exit_statement == NULL){
-			continue;
-		}
-
-		//Go based on the type
 		switch(exit_statement->statement_type){
-			//One type of block exit
+			/**
+			 * Case 1: we have a jump statement. We know that this *HAS* to be
+			 * the right target, so we'll replace the if block field and update
+			 * the successor info
+			 */
 			case THREE_ADDR_CODE_JUMP_STMT: {
-				//If this is the right target, then replace it
-				if(exit_statement->branch_info.if_block == empty_block){
-					exit_statement->branch_info.if_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-
+				exit_statement->branch_info.if_block = replacement;
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				break;
 			}
 
-			//Other type of block exit
+			/**
+			 * Case 2: we have a branch statement. This means that we're either
+			 * replacing the if or else block field
+			 */
 			case THREE_ADDR_CODE_BRANCH_STMT: {
-				//If this is the right target, then replace it
 				if(exit_statement->branch_info.if_block == empty_block){
 					exit_statement->branch_info.if_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-
-				//Same for the else block
-				if(exit_statement->branch_info.else_block == empty_block){
+				} else {
 					exit_statement->branch_info.else_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				}
 
+				/**
+				 * Regardless of what branch path it is this is now a successor
+				 */
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				break;
 			}
 
-			//By default do nothing
+			/**
+			 * By default do nothing
+			 */
 			default: {
 				break;
 			}
