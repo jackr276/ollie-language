@@ -933,34 +933,10 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 * 	 		if the predecessor assign's that phi parameter's variable:
 		 * 	 			replace that parameter's block with the predecessor
 		 * 	 		
+		 *
+		 * 	 		TODO THIS IS NOT GOING TO WORK
 		 * 	 		
 		 */
-		instruction_t* phi_cursor = replacement->leader_statement;
-		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			/**
-			 * Run through all phi parameters looking for ones that have the empty
-			 * block as their value
-			 */
-			phi_parameter_array_t* parameters = &(phi_cursor->parameters.phi_parameters);
-			for(int32_t j = 0; j < parameters->current_index; j++){
-				/**
-				 * Run through and find parameters where the empty block equals
-				 * this current block
-				 */
-				phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, j);
-				if(parameter->block == empty_block && does_blo){
-
-
-				}
-
-			}
-
-		}
-
-		dynamic_array_t* assigned_variables = &(predecessor->assigned_variables);
-		for(int32_t i = 0; i < assigned_variables->current_index; i++){
-
-		}
 	}
 
 	/**
@@ -1164,26 +1140,6 @@ static inline u_int8_t are_blocks_eligible_for_branch_hoisting(basic_block_t* de
 
 	//If we survive to here then it's fine
 	return TRUE;
-}
-
-/**
- * Does a given block define a non-temporary variable? If so, we'll find out here by searching
- * through the block's "assigned" sets
- */
-static inline u_int8_t does_block_assign_variable(basic_block_t* block, three_addr_var_t* variable){
-	//Run through every assigned variable
-	for(int32_t i = 0; i < block->assigned_variables.current_index; i++){
-		//Extract it
-		three_addr_var_t* candidate = dynamic_array_get_at(&(block->assigned_variables), i);
-
-		//If they're equal then get out
-		if(variables_equal(variable, candidate) == TRUE){
-			return TRUE;
-		}
-	}
-
-	//Otherwise they're not so 
-	return FALSE;
 }
 
 
