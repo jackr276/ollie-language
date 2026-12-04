@@ -786,7 +786,6 @@ static void mark(dynamic_array_t* function_blocks){
  * go through the edge sets as needed
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
-	printf("HERE\n\n");
 	/**
 	 * Run through a clone of the empty block's predecessors. We need the clone
 	 * because we will be mutating the original predecessor set as we go
@@ -799,14 +798,6 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 */
 		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
 		delete_successor(predecessor, empty_block);
-
-		/**
-		 * TODO MY IDEA
-		 *
-		 * For each predecessor of the exit block - if that predecessor has
-		 * the given variable as LIVE_OUT(Check this?) then we will replace that
-		 * block inside of the phi statements with the exit block
-		 */
 
 		/**
 		 * Extract the exit statement. Branches/jumps can only exist at the
@@ -934,6 +925,38 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 * x_4 <- PHI([x_2, .L5], [x_3, .L6])
 		 * jmp .L9
 		 */
+
+		/**
+		 * for each phi function in the replacement block:
+		 * 	 for each phi parameter in the phi function:
+		 * 	 	if that phi parameter has the empty block as it's block:
+		 * 	 		if the predecessor assign's that phi parameter's variable:
+		 * 	 			replace that parameter's block with the predecessor
+		 * 	 		
+		 * 	 		
+		 */
+		instruction_t* phi_cursor = replacement->leader_statement;
+		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			/**
+			 * Run through all phi parameters looking for ones that have the empty
+			 * block as their value
+			 */
+			phi_parameter_array_t* parameters = &(phi_cursor->parameters.phi_parameters);
+			for(int32_t j = 0; j < parameters->current_index; j++){
+				/**
+				 * Run through and find parameters where the empty block equals
+				 * this current block
+				 */
+				phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, j);
+				if(parameter->block == empty_block && does_blo){
+
+
+				}
+
+			}
+
+		}
+
 		dynamic_array_t* assigned_variables = &(predecessor->assigned_variables);
 		for(int32_t i = 0; i < assigned_variables->current_index; i++){
 
