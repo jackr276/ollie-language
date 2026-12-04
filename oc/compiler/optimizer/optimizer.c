@@ -807,27 +807,6 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 * the given variable as LIVE_OUT(Check this?) then we will replace that
 		 * block inside of the phi statements with the exit block
 		 */
-		
-		/**
-		 *
-		 * TODO CAN WE UNIFY THIS INTO THE OTHER AREA???
-		 *
-		 * Run through the jump table and replace all of those targets as well. Most of the time,
-		 * we won't hit this because num_nodes will be 0. In the times that we do though, this is
-		 * what will ensure that switch statements are not corrupted by the optimization process 
-		 */
-		if(predecessor->jump_table != NULL){
-			for(int32_t jump_table_index = 0; jump_table_index < predecessor->jump_table->num_nodes; jump_table_index++){
-				//If this equals the other node, we'll need to replace it
-				if(dynamic_array_get_at(&(predecessor->jump_table->nodes), jump_table_index) == empty_block){
-					//This now points to the replacement
-					dynamic_array_set_at(&(predecessor->jump_table->nodes), replacement, jump_table_index);
-
-					//The replacement is now a successor of this predecessor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-			}
-		}
 
 		/**
 		 * Extract the exit statement. Branches/jumps can only exist at the
@@ -861,6 +840,28 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 				 * Regardless of what branch path it is this is now a successor
 				 */
 				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
+				break;
+			}
+
+			/**
+			 * Case 3: we have an indirect jump statement. This always
+			 * means that we're dealing with a switch/in/handles statement's
+			 * jump table
+			 */
+			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				jump_table_t* jump_table = exit_statement->branch_info.if_block;
+
+				for(int32_t jump_table_index = 0; jump_table_index < predecessor->jump_table->num_nodes; jump_table_index++){
+					//If this equals the other node, we'll need to replace it
+					if(dynamic_array_get_at(&(predecessor->jump_table->nodes), jump_table_index) == empty_block){
+						//This now points to the replacement
+						dynamic_array_set_at(&(predecessor->jump_table->nodes), replacement, jump_table_index);
+
+						//The replacement is now a successor of this predecessor
+						add_successor(predecessor, replacement, EDGE_TYPE_REAL);
+					}
+				}
+
 				break;
 			}
 
