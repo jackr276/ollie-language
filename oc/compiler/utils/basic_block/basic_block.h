@@ -411,6 +411,29 @@ static inline void print_cfg_edge_no_stylization(FILE* fl, cfg_edge_t* edge){
 
 
 /**
+ * Does the given block have the given variable inside of it's assigned set? This does
+ * a simple crawl of the assigned array to find out
+ */
+static inline u_int8_t does_block_assign_variable(basic_block_t* block, three_addr_var_t* variable){
+	for(int32_t i = 0; i < block->assigned_variables.current_index; i++){
+		three_addr_var_t* assigned_variable = (three_addr_var_t*)dynamic_array_get_at(&(block->assigned_variables), i);
+
+		/**
+		 * These variables must be fully equal in an SSA sense, generation and all
+		 */
+		if(variables_equal(assigned_variable, variable) == TRUE){
+			return TRUE;
+		}
+	}
+
+	/**
+	 * If we made it here then we found nothing
+	 */
+	return FALSE;
+}
+
+
+/**
  * Deallocate a CFG edge set
  */
 void edge_set_dealloc(edge_set_t* edge_set);
