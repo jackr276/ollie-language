@@ -849,19 +849,27 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 			 * jump table
 			 */
 			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				/**
+				 * Extract the jump table from the hijacked if block field
+				 */
 				jump_table_t* jump_table = exit_statement->branch_info.if_block;
 
-				for(int32_t jump_table_index = 0; jump_table_index < predecessor->jump_table->num_nodes; jump_table_index++){
-					//If this equals the other node, we'll need to replace it
-					if(dynamic_array_get_at(&(predecessor->jump_table->nodes), jump_table_index) == empty_block){
-						//This now points to the replacement
-						dynamic_array_set_at(&(predecessor->jump_table->nodes), replacement, jump_table_index);
-
-						//The replacement is now a successor of this predecessor
-						add_successor(predecessor, replacement, EDGE_TYPE_REAL);
+				/**
+				 * Spin through all of the jump table nodes looking for the one that we're after
+				 */
+				for(int32_t jump_table_index = 0; jump_table_index < jump_table->num_nodes; jump_table_index++){
+					/**
+					 * Replace all jump table node entries where the jump table has the empty block
+					 */
+					if(dynamic_array_get_at(&(jump_table->nodes), jump_table_index) == empty_block){
+						dynamic_array_set_at(&(jump_table->nodes), replacement, jump_table_index);
 					}
 				}
 
+				/**
+				 * We'll only add the replacement as a successor once
+				 */
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				break;
 			}
 
