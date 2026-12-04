@@ -8572,6 +8572,9 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
  * against all of the others. If they all match, then it is redundant
  * and we will convert it into an assignment
  *
+ *
+ * TODO I DO NOT LIKE THE SOUND OF THIS ANYMORE IT MAY BE WRONG
+ *
  * Return TRUE if it was redundant, FALSE if not. If it was redundant then
  * we will have transformed this into an assignment
  */

@@ -83,7 +83,11 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
 
 
 /**
- * TODO MAKE THIS A WHILE CHANGED - ADD BLOCK BUBBLING DOWN
+ *
+ * TODO MAKE THIS A TWO STEP PROCESS FOR EACH BLOCK
+ *
+ * FIRST CONVERT ALL OF THE PHI FUNCTIONS
+ * THEN MOVE ALL PHI FUNCTIONS TO THE TOP IF THERE WAS ONE THAT WE CONVERTED
  */
 static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
 	/**
@@ -91,6 +95,7 @@ static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
 	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
+
 
 		u_int8_t change = TRUE;
 		while(change == TRUE){
@@ -113,6 +118,8 @@ static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
 					phi_cursor = phi_cursor->next_statement;
 					continue;
 				}
+
+				//TODO CONVERT INVALID PHI TO ASSIGNMENT
 
 				/**
 				 * TODO HERE - INVALID PHI

@@ -697,6 +697,12 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt);
 void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_mode_t mode);
 
 /**
+ * Convert the given phi function three address code statement with only one parameter into
+ * a regular assignment statemetn
+ */
+void convert_redundant_phi_to_assignment(instruction_t* phi_statement);
+
+/**
  * Print a three address initializer. These should only exist during the OIR stage, once these
  * have been converted to assembly they should not exist anymore
  */
