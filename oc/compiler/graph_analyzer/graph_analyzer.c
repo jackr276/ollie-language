@@ -89,48 +89,35 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
  * FIRST CONVERT ALL OF THE PHI FUNCTIONS
  * THEN MOVE ALL PHI FUNCTIONS TO THE TOP IF THERE WAS ONE THAT WE CONVERTED
  */
-static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
+static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 	/**
 	 * Spin through all blocks currently in our function blocks array
 	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
 
-
-		u_int8_t change = TRUE;
-		while(change == TRUE){
+		/**
+		 * By default assume that we didn't have to remediate anything. If proven wrong
+		 * below then we'll need to take extra steps to keep the block layout as we expect
+		 */
+		u_int8_t remediated_phi = FALSE;
+		instruction_t* phi_cursor = current_block->leader_statement;
+		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 			/**
-			 * By default assume that we've changed nothing about this
+			 * This is what we're after. If we only have one parameter, we'll
+			 * use the helper to convert this into an assignment statement
 			 */
-			change = FALSE;
-
-			/**
-			 * Grab a cursor to the leader statement, and keep going so long as 
-			 * we keep seeing phi statements
-			 */
-			instruction_t* phi_cursor = current_block->leader_statement;
-			while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-				/**
-				 * If we have more than one phi parameter, then this is a valid phi
-				 * statement and we will not do anything to it
-				 */
-				if(phi_cursor->parameters.phi_parameters.current_index > 1){
-					phi_cursor = phi_cursor->next_statement;
-					continue;
-				}
-
-				//TODO CONVERT INVALID PHI TO ASSIGNMENT
-
-				/**
-				 * TODO HERE - INVALID PHI
-				 */
-				printf("INVALID PHI:");
-				print_three_addr_code_stmt(stdout, phi_cursor);
-
-				//TODO FIXME
-				phi_cursor = phi_cursor->next_statement;
-				continue;
+			if(phi_cursor->parameters.phi_parameters.current_index == 1){
+				convert_redundant_phi_to_assignment(phi_cursor);
+				remediated_phi = TRUE;
 			}
+
+			phi_cursor = phi_cursor->next_statement;
+		}
+
+		//TODO HERE - REORDER THE BLOCK SO THAT ALL REMAINING PHI STATEMENTS STAY AT THE TOP
+		if(remediated_phi == TRUE){
+
 		}
 	}
 }
@@ -269,7 +256,7 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 	 * being phi functions, so we'll need to do some reordering after
 	 * cleaning them up
 	 */
-	cleanup_invalid_phi_functions(function_blocks);
+	remediate_invalid_phi_functions(function_blocks);
 
 	/**
 	 * Give back the boolean flag determining whether or not we deleted anything
