@@ -888,64 +888,56 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 		 * block. Since the empty block is going to be deleted, we need to
 		 * update all phi references that point to the empty block 
 		 *
-		 *main:
-Estimated Execution Frequency: 1
-Predecessors: {}
-Successors: {.L5}
-Assigned: (x_1)
-LIVE_IN: ()
-LIVE_OUT: (x_2)
-x_1 <- 232
-jmp .L5
-
-.L5:
-Estimated Execution Frequency: 10
-Predecessors: {.L7, main}
-Successors: {.L6, .L4}
-LIVE_IN: (x_2)
-LIVE_OUT: (x_2)
-Dominance frontier: {.L5}
-Reverse Dominance frontier: {.L7}
-x_2 <- PHI([x_1, .L1], [x_3, .L7])
-t5 <- Test if not zero 1
-cbranch_z .L4 else .L6
-
-.L6(x_2):
-Estimated Execution Frequency: 10
-Predecessors: {.L5}
-Successors: {.L4, .L7}
-Assigned: (x_3)
-LIVE_IN: (x_2)
-LIVE_OUT: (x_5)
-Dominance frontier: {.L4, .L5}
-Reverse Dominance frontier: {.L5}
-t3 <- x_2
-dec x_3 /* source x_2 */
-t4 <- x_3 == 32
-cbranch_e .L4 else .L7
-
-.L4:
-Estimated Execution Frequency: 1
-Predecessors: {.L6, .L5}
-Successors: {.L9}
-LIVE_IN: (x_5)
-LIVE_OUT: (x_5)
-Reverse Dominance frontier: {.L5, .L6}
-x_4 <- PHI([x_2, .L5], [x_3, .L6])
-jmp .L9
-
-.L7:
-Estimated Execution Frequency: 10
-Predecessors: {.L6}
-Successors: {.L5}
-LIVE_IN: (x_2)
-LIVE_OUT: (x_2)
-Dominance frontier: {.L5}
-Reverse Dominance frontier: {.L6}
-jmp .L5
-		 
+		 * .L1:
+		 * Predecessors: {}
+		 * Successors: {.L5}
+		 * Assigned: (x_1)
+		 * LIVE_IN: ()
+		 * LIVE_OUT: (x_2)
+		 * x_1 <- 232
+		 * jmp .L5
+		 *
+		 * .L5:
+		 * Predecessors: {.L7, main}
+		 * Successors: {.L6, .L4}
+		 * LIVE_IN: (x_2)
+		 * LIVE_OUT: (x_2)
+		 * x_2 <- PHI([x_1, .L1], [x_3, .L7]) <----- Since .L6 assigns x_3, that is what we'll use to replace .L7
+		 * t5 <- Test if not zero 1
+		 * cbranch_z .L4 else .L6
+		 *
+		 * .L6(x_2):
+		 * Predecessors: {.L5}
+		 * Successors: {.L4, .L7}
+		 * Assigned: (x_3)
+		 * LIVE_IN: (x_2)
+		 * LIVE_OUT: (x_5)
+		 * t3 <- x_2
+		 * dec x_3 
+		 * t4 <- x_3 == 32
+		 * cbranch_e .L4 else .L7
+		 *
+		 * .L7:
+		 * Estimated Execution Frequency: 10 
+		 * Predecessors: {.L6}
+		 * Successors: {.L5}
+		 * LIVE_IN: (x_2)
+		 * LIVE_OUT: (x_2)
+		 * jmp .L5 				<----------- EMPTY BLOCK
+		 *
+		 * .L4:
+		 * Estimated Execution Frequency: 1
+		 * Predecessors: {.L6, .L5}
+		 * Successors: {.L9}
+		 * LIVE_IN: (x_5)
+		 * LIVE_OUT: (x_5)
+		 * x_4 <- PHI([x_2, .L5], [x_3, .L6])
+		 * jmp .L9
 		 */
+		dynamic_array_t* assigned_variables = &(predecessor->assigned_variables);
+		for(int32_t i = 0; i < assigned_variables->current_index; i++){
 
+		}
 	}
 
 	/**
