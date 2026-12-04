@@ -129,7 +129,7 @@ static inline u_int8_t does_variable_dynamic_array_contain_symtab_variable(dynam
 /**
  * Does the block assign this variable? We'll do a simple linear scan to find out
  */
-static inline u_int8_t does_block_assign_variable(basic_block_t* block, symtab_variable_record_t* variable){
+static inline u_int8_t does_block_assign_symtab_variable(basic_block_t* block, symtab_variable_record_t* variable){
 	/**
 	 * If the linked variable to this var is ours, we do assign
 	 */
@@ -936,7 +936,7 @@ static inline void pruned_phi_function_insertion(symtab_variable_record_t* varia
 		 * Enqueue to our worklist if the block assigns this variable. Also flag
 		 * the visited tag on the block so that we don't end up reprocessing this
 		 */
-		if(does_block_assign_variable(block, variable) == TRUE){
+		if(does_block_assign_symtab_variable(block, variable) == TRUE){
 			dynamic_array_add(worklist, block);
 
 			//Visited acts as our "Ever on worklist" flag
@@ -1075,7 +1075,7 @@ static inline void non_pruned_phi_function_insertion(symtab_variable_record_t* v
 		 * Enqueue to our worklist if the block assigns this variable. Also flag
 		 * the visited tag on the block so that we don't end up reprocessing this
 		 */
-		if(does_block_assign_variable(block, variable) == TRUE){
+		if(does_block_assign_symtab_variable(block, variable) == TRUE){
 			dynamic_array_add(worklist, block);
 
 			//Visited acts as our "Ever on worklist" flag

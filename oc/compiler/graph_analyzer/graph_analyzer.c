@@ -83,6 +83,19 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
 
 
 /**
+ * TODO MAKE THIS A WHILE CHANGED - ADD BLOCK BUBBLING DOWN
+ */
+static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
+	/**
+	 * Spin through all blocks currently in our function blocks array
+	 */
+	for(int32_t i = 0; i < function_blocks->current_index; i++){
+		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
+	}
+}
+
+
+/**
  * Delete all blocks that are not reachable from the function entry blocks. To do this, 
  * we will perform a DFS from the function block and flag every block that can be reached. 
  * Follwoing that, if we see that there are any blocks with a value of (-1), then we delete
@@ -188,7 +201,6 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 				 * Invoke the helper to delete any/all phi parameters with this given block
 				 */
 				remove_phi_parameters_with_block(&(phi_cursor->parameters.phi_parameters), target);
-
 				phi_cursor = phi_cursor->next_statement;
 			}
 
@@ -208,10 +220,15 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 		}
 	}
 
-	//TODO HERE - IF WE'VE DELETED BLOCKS, THEN WE NEED TO GO THROUGH AND VERIFY
-	//THAT OUR PHI FUNCTIONS ARE ALL STILL VALID. THERE IS A CHANCE TAHT THEY MIGHT
-	//NOT BE ANYMORE
-
+	/**
+	 * Now that we've done the block deletion, we need to go through
+	 * and remove any/all phi functions that are now only one parameter. 
+	 * This is unfortunately a bit more complicated than just converting
+	 * them because we rely on the first functions in our block always
+	 * being phi functions, so we'll need to do some reordering after
+	 * cleaning them up
+	 */
+	cleanup_invalid_phi_functions(function_blocks);
 
 	/**
 	 * Give back the boolean flag determining whether or not we deleted anything
