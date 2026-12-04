@@ -91,6 +91,40 @@ static void cleanup_invalid_phi_functions(dynamic_array_t* function_blocks){
 	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
+
+		u_int8_t change = TRUE;
+		while(change == TRUE){
+			/**
+			 * By default assume that we've changed nothing about this
+			 */
+			change = FALSE;
+
+			/**
+			 * Grab a cursor to the leader statement, and keep going so long as 
+			 * we keep seeing phi statements
+			 */
+			instruction_t* phi_cursor = current_block->leader_statement;
+			while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+				/**
+				 * If we have more than one phi parameter, then this is a valid phi
+				 * statement and we will not do anything to it
+				 */
+				if(phi_cursor->parameters.phi_parameters.current_index > 1){
+					phi_cursor = phi_cursor->next_statement;
+					continue;
+				}
+
+				/**
+				 * TODO HERE - INVALID PHI
+				 */
+				printf("INVALID PHI:");
+				print_three_addr_code_stmt(stdout, phi_cursor);
+
+				//TODO FIXME
+				phi_cursor = phi_cursor->next_statement;
+				continue;
+			}
+		}
 	}
 }
 
