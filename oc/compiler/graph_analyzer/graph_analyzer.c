@@ -115,7 +115,25 @@ static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 			phi_cursor = phi_cursor->next_statement;
 		}
 
-		//TODO HERE - REORDER THE BLOCK SO THAT ALL REMAINING PHI STATEMENTS STAY AT THE TOP
+		/**
+		 * If we did remediate at least one phi function, we need to ensure that all
+		 * phi functions remain at the top of the block. Say for example that
+		 * we had something like this:
+		 * 	.L1
+		 * 	 x_2 <- x_1 <-- remediated phi
+		 * 	 y_3 <- phi(y_1, y_2)
+		 * 	 z_4 <- phi(z_2, z_3)
+		 * 
+		 * We need to reorder this so that all phi functions are at
+		 * the very top of the block:
+		 * 	.L1
+		 * 	 y_3 <- phi(y_1, y_2)
+		 * 	 z_4 <- phi(z_2, z_3)
+		 * 	 x_2 <- x_1 <-- remediated phi
+		 *
+		 * The actual order of the phi functions themself isn't relevant, they just need
+		 * to be at the very top
+		 */
 		if(remediated_phi == TRUE){
 
 		}
