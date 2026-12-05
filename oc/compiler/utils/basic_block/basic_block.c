@@ -405,6 +405,85 @@ void delete_statement(instruction_t* statement){
 
 
 /**
+ * Insert an instruction in a block before the given instruction
+ */
+void insert_instruction_before_given(instruction_t* insertee, instruction_t* given){
+	/**
+	 * Grab out the block that we're in and update the given to be that block as well.
+	 * Also bump our instruction count while we're here
+	 */
+	basic_block_t* block = given->block_contained_in;
+	insertee->block_contained_in = block;
+	block->number_of_instructions++;
+
+	/**
+	 * Grab out what's before the given statement and 
+	 * make that our previous for the insertee
+	 */
+	instruction_t* before_given = given->previous_statement;
+	insertee->previous_statement = before_given;
+
+	/**
+	 * If this isn't the leader, it will have a before
+	 */
+	if(before_given != NULL){
+		before_given->next_statement = insertee;
+
+	/**
+	 * Otherwise this now is the leader statement
+	 */
+	} else {
+		block->leader_statement = insertee;
+	}
+
+	/**
+	 * The insertee is before the given, so its next is the given
+	 */
+	insertee->next_statement = given;
+	given->previous_statement = insertee;
+}
+
+
+/**
+ * Insert an instruction in a block after the given instruction
+ */
+void insert_instruction_after_given(instruction_t* insertee, instruction_t* given){
+	/**
+	 * Grab the block out, update the insertee's block to be
+	 * this block, and bump the instruction count
+	 */
+	basic_block_t* block = given->block_contained_in;
+	insertee->block_contained_in = block;
+	block->number_of_instructions++;
+
+	/**
+	 * Get what comes after the given. The insertee will now
+	 * have this after instruction after it
+	 */
+	instruction_t* after_given = given->next_statement;
+	insertee->next_statement = after_given;
+	insertee->previous_statement = given;
+	given->next_statement = insertee;
+
+	/**
+	 * If we're insertting in the middle we'll make
+	 * the after instruction's previous statement the
+	 * insertee
+	 */
+	if(after_given != NULL){
+		after_given->previous_statement = insertee;
+
+	/**
+	 * Otherwise we're at the end so the insertee is
+	 * our exit statement
+	 */
+	} else {
+		block->exit_statement = insertee;
+	}
+}
+
+
+/**
  * Print a block with OIR inside of it
  */
 void print_OIR_block(FILE* fl, basic_block_t* block, emit_dominance_frontier_selection_t print_df){

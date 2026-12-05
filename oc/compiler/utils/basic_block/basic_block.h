@@ -666,6 +666,16 @@ void add_statement(basic_block_t* basic_block, instruction_t* statement);
 void delete_statement(instruction_t* statement);
 
 /**
+ * Insert an instruction in a block before the given instruction
+ */
+void insert_instruction_before_given(instruction_t* insertee, instruction_t* given);
+
+/**
+ * Insert an instruction in a block after the given instruction
+ */
+void insert_instruction_after_given(instruction_t* insertee, instruction_t* given);
+
+/**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *
  * IMPORTANT NOTE: ONCE BLOCKS ARE MERGED, BLOCK B IS GONE

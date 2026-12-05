@@ -54,16 +54,6 @@ int32_t get_current_variable_id();
 global_variable_t* create_global_variable(symtab_variable_record_t* variable, three_addr_const_t* value);
 
 /**
- * Insert an instruction in a block before the given instruction
- */
-void insert_instruction_before_given(instruction_t* insertee, instruction_t* given);
-
-/**
- * Insert an instruction in a block after the given instruction
- */
-void insert_instruction_after_given(instruction_t* insertee, instruction_t* given);
-
-/**
  * Helper function to determine if an operator is a relational operator
  */
 u_int8_t is_operator_relational_operator(ollie_token_t op);
