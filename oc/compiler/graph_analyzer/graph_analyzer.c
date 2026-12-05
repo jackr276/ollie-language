@@ -135,11 +135,16 @@ static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
 
 
 /**
- *
- * TODO MAKE THIS A TWO STEP PROCESS FOR EACH BLOCK
- *
- * FIRST CONVERT ALL OF THE PHI FUNCTIONS
- * THEN MOVE ALL PHI FUNCTIONS TO THE TOP IF THERE WAS ONE THAT WE CONVERTED
+ * Removing unreachable blocks can lead to some phi functions being in a reducible
+ * form. This usually takes the form of a phi function only having one remaining
+ * parameter like:
+ * 	x_3 <- phi([x_2, .L2])
+ * 
+ * A phi function like this is no longer really a phi function, and we can convert it
+ * into an assignment statement instead. This helper does just that. We must also
+ * take careful consideration that, after we've converted what we can in each block,
+ * we'll reorder the block so that all remaining phi functions are guaranteed to be on the
+ * top. Failure to do this would ruin future passes that hunt for phi functions
  */
 static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 	/**
