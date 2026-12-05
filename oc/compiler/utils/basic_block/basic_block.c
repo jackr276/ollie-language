@@ -484,6 +484,41 @@ void insert_instruction_after_given(instruction_t* insertee, instruction_t* give
 
 
 /**
+ * Insert the given instruction as the block's leader statement
+ */
+void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block){
+	/**
+	 * Flag that the insertee is in this given block
+	 * and update our instruction count
+	 */
+	insertee->block_contained_in = block;
+	(block->number_of_instructions)++;
+
+	/**
+	 * If the block already has a leader statement, we'll just
+	 * update this insertee to chain into it
+	 */
+	if(block->leader_statement != NULL){
+		insertee->next_statement = block->leader_statement;
+		insertee->previous_statement = NULL;
+		block->leader_statement->previous_statement = insertee;
+
+		block->leader_statement = insertee;
+	
+	/**
+	 * Otherwise there is no existing leader, so we'll just make
+	 * this the leader
+	 */
+	} else {
+		insertee->previous_statement = NULL;
+		insertee->next_statement = NULL;
+
+		block->leader_statement = insertee;
+	}
+}
+
+
+/**
  * Print a block with OIR inside of it
  */
 void print_OIR_block(FILE* fl, basic_block_t* block, emit_dominance_frontier_selection_t print_df){

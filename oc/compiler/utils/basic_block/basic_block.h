@@ -676,6 +676,11 @@ void insert_instruction_before_given(instruction_t* insertee, instruction_t* giv
 void insert_instruction_after_given(instruction_t* insertee, instruction_t* given);
 
 /**
+ * Insert the given instruction as the block's leader statement
+ */
+void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block);
+
+/**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *
  * IMPORTANT NOTE: ONCE BLOCKS ARE MERGED, BLOCK B IS GONE
