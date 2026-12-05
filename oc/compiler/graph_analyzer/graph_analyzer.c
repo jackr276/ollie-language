@@ -154,7 +154,12 @@ static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 					instruction_t* phi_to_reorder = cursor;
 					cursor = cursor->next_statement;
 
-					//TODO NEW INSERT AT HEAD HELPER
+					/**
+					 * Unlink the phi to reorder and then reinsert it as the
+					 * very first leader statement in the block
+					 */
+					delete_statement(phi_to_reorder);
+					insert_instruction_as_leader(phi_to_reorder, current_block);
 
 				/**
 				 * Otherwise not a phi so just keep searching

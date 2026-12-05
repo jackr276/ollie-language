@@ -102,7 +102,7 @@ static inline void delete_phi_parameter_at_index(phi_parameter_array_t* array, i
 	/**
 	 * Finally wipe out the last value and bump the current index down
 	 */
-	array->parameters[array->current_index] = INITIALIZE_NULL_PHI_PARAMETER;
+	array->parameters[array->current_index - 1] = INITIALIZE_NULL_PHI_PARAMETER;
 	(array->current_index)--;
 }
 
