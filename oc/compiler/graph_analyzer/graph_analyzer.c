@@ -83,6 +83,58 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
 
 
 /**
+ * Is the given phi function reducible? There are 2 possibilities for
+ * this to be the case:
+ * 	1.) We have only one phi parameter. This means that the phi function
+ * 		is no longer a phi function
+ * 	2.) We have more than one phi parameter, but all phi parameters
+ * 		are *EXACTLY* the same. This means same block and same variable
+ */
+static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
+	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+
+	/**
+	 * Option 1: only one phi parameter means that we are reducible
+	 */
+	if(parameters->current_index == 1){
+		return TRUE;
+
+	/**
+	 * Option 2: we have more than one phi parameter but all of the parameters
+	 * are identical
+	 */
+	} else {
+		/**
+		 * Grab the first one out and then spin through all other parameters
+		 */
+		phi_parameter_t* original = get_phi_parameter_at_index(parameters, 0);
+		for(int32_t i = 1; i < parameters->current_index; i++){
+			phi_parameter_t* comparing_to = get_phi_parameter_at_index(parameters, i);
+
+			/**
+			 * If the block's don't match then we're done
+			 */
+			if(comparing_to->block != original->block){
+				return FALSE;
+			}
+
+			/**
+			 * If the variables aren't equal then we're also done
+			 */
+			if(variables_equal(comparing_to->variable, original->variable) == FALSE){
+				return FALSE;
+			}
+		}
+
+		/**
+		 * If we survive to down here then they're all the same
+		 */
+		return TRUE;
+	}
+}
+
+
+/**
  *
  * TODO MAKE THIS A TWO STEP PROCESS FOR EACH BLOCK
  *
@@ -107,7 +159,7 @@ static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 			 * This is what we're after. If we only have one parameter, we'll
 			 * use the helper to convert this into an assignment statement
 			 */
-			if(phi_cursor->parameters.phi_parameters.current_index == 1){
+			if(is_phi_function_reducible(phi_cursor) == TRUE){
 				convert_redundant_phi_to_assignment(phi_cursor);
 				remediated_phi = TRUE;
 			}
