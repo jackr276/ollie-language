@@ -784,6 +784,8 @@ static void mark(dynamic_array_t* function_blocks){
  *
  * NOTE: we should never be dealing with analysis edges once we get here, so we'll blindly
  * go through the edge sets as needed
+ *
+ * TODO PHI LOGIC NEEDS TO BE UPDATED!!!!
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
 	/**

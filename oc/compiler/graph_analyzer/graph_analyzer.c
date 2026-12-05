@@ -87,8 +87,11 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
  * this to be the case:
  * 	1.) We have only one phi parameter. This means that the phi function
  * 		is no longer a phi function
- * 	2.) We have more than one phi parameter, but all phi parameters
+ * 	2.) NOT CORRECT! We have more than one phi parameter, but all phi parameters
  * 		are *EXACTLY* the same. This means same block and same variable
+ *
+ * TODO WE NEED TO FIX THIS/UNIFY IT
+ *
  */
 static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
 	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
@@ -139,6 +142,8 @@ static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
  * form. This usually takes the form of a phi function only having one remaining
  * parameter like:
  * 	x_3 <- phi([x_2, .L2])
+ *
+ * 	TODO WE NEED TO UPDATE THIS LOGIC - MAY BE WORTH IT TO MAKE THIS A SEPARATE PASS
  * 
  * A phi function like this is no longer really a phi function, and we can convert it
  * into an assignment statement instead. This helper does just that. We must also

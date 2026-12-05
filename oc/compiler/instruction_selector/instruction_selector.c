@@ -8573,7 +8573,7 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
  * and we will convert it into an assignment
  *
  *
- * TODO I DO NOT LIKE THE SOUND OF THIS ANYMORE IT MAY BE WRONG
+ * TODO WE NEED TO UNIFY TRIVIAL PHI INSTRUCTION SIMPLIFICATION
  *
  * Return TRUE if it was redundant, FALSE if not. If it was redundant then
  * we will have transformed this into an assignment
@@ -9010,6 +9010,8 @@ static u_int8_t global_value_number_block(value_numbering_table_t* table, basic_
 	 * 	it have to be the exact same
 	 */
 	instruction_t* cursor = block->leader_statement;
+
+	//TODO WE NEED TO REORIENT THIS TO KEEP THE PHIS UP FRONT
 
 	//So long as we see phi functions
 	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
