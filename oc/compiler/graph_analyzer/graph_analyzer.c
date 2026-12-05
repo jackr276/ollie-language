@@ -135,7 +135,34 @@ static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
 		 * to be at the very top
 		 */
 		if(remediated_phi == TRUE){
+			/**
+			 * Grab a cursor to the start of the block. We will crawl
+			 * through the entire block to make sure that nothing was missed
+			 */
+			instruction_t* cursor = current_block->leader_statement; 
+			while(cursor != NULL){
+				/**
+				 * We have a phi statement. We know that the phi's here
+				 * are probably out of sequence so we'll move all of them
+				 */
+				if(cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+					/**
+					 * Hang onto the cursor, then update it. We will remove
+					 * the phi statement and readd it at the very top of
+					 * the given block
+					 */
+					instruction_t* phi_to_reorder = cursor;
+					cursor = cursor->next_statement;
 
+					//TODO NEW INSERT AT HEAD HELPER
+
+				/**
+				 * Otherwise not a phi so just keep searching
+				 */
+				} else {
+					cursor = cursor->next_statement;
+				}
+			}
 		}
 	}
 }
