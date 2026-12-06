@@ -1773,24 +1773,6 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 
 /**
- * Convert a trivial phi function into a three address code assignment using
- * the provided replacement
- */
-static inline void convert_trivial_phi_to_assigment(instruction_t* trivial_phi, three_addr_var_t* replacement){
-	/**
-	 * Update the type and operand1 value
-	 */
-	trivial_phi->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	trivial_phi->operands.oir.operand1 = replacement;
-
-	/**
-	 * Destroy the old parameter array
-	 */
-	phi_parameter_array_dealloc(&(trivial_phi->parameters.phi_parameters));
-}
-
-
-/**
  * Crawl all of the function blocks and remove any/all phi functions that
  * are determined to be trivial. This removal usually looks like replacing
  * said phi with a regular copy assignment
@@ -1803,90 +1785,52 @@ static inline void convert_trivial_phi_to_assigment(instruction_t* trivial_phi, 
  *  3.) There is more than one operand, and any number of operands
  *  	match the assignee
  *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
+ *
+ * If a phi function is determined to be trival, all uses of its assignee
+ * can be replaced with the single distinct remaining phi operand, and the
+ * phi function can be removed entirely
+ *
+ * This will be done using a worklist algorithm because phi reductions can have
+ * a cascading effect, where making one phi redundant can make others that
+ * use that phi's result redundant as well
  */
 void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 	/**
-	 * Spin through all blocks currently in our function blocks array
+	 * A simple dynamic array will do for the worklist
+	 */
+	dynamic_array_t phi_worklist = dynamic_array_alloc();
+
+	/**
+	 * Step 1: initial worklist population using a crawl of all function
+	 * blocks. We will add phi functions that we consider to be trivial. This
+	 * step does not include any actual phi conversions
 	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
 
-		/**
-		 * By default assume that we didn't have to remediate anything. If proven wrong
-		 * below then we'll need to take extra steps to keep the block layout as we expect
-		 */
-		u_int8_t remediated_phi = FALSE;
 		instruction_t* phi_cursor = current_block->leader_statement;
 		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 			/**
-			 * If the helper gives back a non-NULL trivial phi replacement,
-			 * then we will convert this phi function into a regular assignment
-			 * expression
+			 * If the helper returns a non-NULL value, then this phi is trivial. We
+			 * will add it to the worklist accordingly
 			 */
 			three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(phi_cursor);
 			if(trivial_phi_replacement != NULL){
-				convert_trivial_phi_to_assigment(phi_cursor, trivial_phi_replacement);
-				remediated_phi = TRUE;
+				dynamic_array_add(&phi_worklist, phi_cursor);
 			}
 
 			phi_cursor = phi_cursor->next_statement;
 		}
-
-		/**
-		 * If we did remediate at least one phi function, we need to ensure that all
-		 * phi functions remain at the top of the block. Say for example that
-		 * we had something like this:
-		 * 	.L1
-		 * 	 x_2 <- x_1 <-- remediated phi
-		 * 	 y_3 <- phi(y_1, y_2)
-		 * 	 z_4 <- phi(z_2, z_3)
-		 * 
-		 * We need to reorder this so that all phi functions are at
-		 * the very top of the block:
-		 * 	.L1
-		 * 	 y_3 <- phi(y_1, y_2)
-		 * 	 z_4 <- phi(z_2, z_3)
-		 * 	 x_2 <- x_1 <-- remediated phi
-		 *
-		 * The actual order of the phi functions themself isn't relevant, they just need
-		 * to be at the very top
-		 */
-		if(remediated_phi == TRUE){
-			/**
-			 * Grab a cursor to the start of the block. We will crawl
-			 * through the entire block to make sure that nothing was missed
-			 */
-			instruction_t* cursor = current_block->leader_statement; 
-			while(cursor != NULL){
-				/**
-				 * We have a phi statement. We know that the phi's here
-				 * are probably out of sequence so we'll move all of them
-				 */
-				if(cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-					/**
-					 * Hang onto the cursor, then update it. We will remove
-					 * the phi statement and readd it at the very top of
-					 * the given block
-					 */
-					instruction_t* phi_to_reorder = cursor;
-					cursor = cursor->next_statement;
-
-					/**
-					 * Unlink the phi to reorder and then reinsert it as the
-					 * very first leader statement in the block
-					 */
-					delete_statement(phi_to_reorder);
-					insert_instruction_as_leader(phi_to_reorder, current_block);
-
-				/**
-				 * Otherwise not a phi so just keep searching
-				 */
-				} else {
-					cursor = cursor->next_statement;
-				}
-			}
-		}
 	}
+
+	/**
+	 * TODO
+	 */
+
+	/**
+	 * Worklist teardown once complete
+	 */
+	dynamic_array_dealloc(&phi_worklist);
 }
 
 
