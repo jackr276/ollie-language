@@ -5,6 +5,7 @@
  */
 
 #include "graph_analyzer.h"
+#include <stdint.h>
 #include <sys/types.h>
 
 /**
@@ -1773,6 +1774,43 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 
 /**
+ * Replace the given target with the replacement if the two variables match
+ */
+static inline void replace_result_if_match(three_addr_var_t** target, three_addr_var_t* replacement){
+	/**
+	 * No match - do not replace
+	 */
+	if(variables_equal(*target, replacement) == FALSE){
+		return;
+	}
+
+	/**
+	 * Otherwise overwrite the target with a distinct copy of the replacement
+	 */
+	*target = emit_var_copy(replacement);
+}
+
+
+/**
+ * Recursively crawl an initializer and replace all of the references to target
+ * in the initializer with the replacement. This has to be recursive because
+ * initializers can be defined recursively
+ */
+static void replace_all_variable_references_in_initializer(three_addr_initializer_t* initializer, three_addr_var_t* target, three_addr_var_t* replacement){
+	for(int32_t i = 0; i < initializer->results.results_current_index; i++){
+		initializer_result_t* result = get_intializer_result_at_index(initializer, i);
+		switch(result->result_type){
+			case INITIALIZER_RESULT_TYPE_CONSTANT: {
+				break;
+			}
+		}
+
+	}
+}
+
+
+
+/**
  * Recursively traverse this block and all of it's successors to replace all possible uses of the
  * given "target" variable with the given replacement. In the event that we perform replacement
  * inside of a phi function and that phi function becomes redundant, we will add said phi function
@@ -1790,6 +1828,33 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 	 */
 	instruction_t* cursor = block->leader_statement;
 	while(cursor != NULL){
+		switch(cursor->statement_type){
+			case THREE_ADDR_CODE_FUNC_CALL:
+			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+				parameter_results_array_t* parameter_results = &(cursor->call_storage.parameter_results);
+				for(int32_t i = 0; i < parameter_results->current_index; i++){
+					parameter_result_t* result = get_result_at_index(parameter_results, i);
+
+					if(result->result_type != PARAM_RESULT_TYPE_VAR){
+						continue;
+					}
+
+				}
+
+				break;
+			}
+
+			case THREE_ADDR_CODE_PHI_STMT:{
+
+				break;
+			}
+
+			case THREE_ADDR_CODE_INITIALIZER_STMT: {
+
+		    }
+			
+
+		}
 
 		cursor = cursor->next_statement;
 	}
