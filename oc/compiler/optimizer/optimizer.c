@@ -784,8 +784,6 @@ static void mark(dynamic_array_t* function_blocks){
  *
  * NOTE: we should never be dealing with analysis edges once we get here, so we'll blindly
  * go through the edge sets as needed
- *
- * TODO PHI LOGIC NEEDS TO BE UPDATED!!!!
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
 	/**
@@ -873,72 +871,6 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 				break;
 			}
 		}
-
-		/**
-		 * PHI STATEMENT MANAGEMENT
-		 *
-		 * We are currently hanging onto a predecessor of the given empty
-		 * block. Since the empty block is going to be deleted, we need to
-		 * update all phi references that point to the empty block 
-		 *
-		 * .L1:
-		 * Predecessors: {}
-		 * Successors: {.L5}
-		 * Assigned: (x_1)
-		 * LIVE_IN: ()
-		 * LIVE_OUT: (x_2)
-		 * x_1 <- 232
-		 * jmp .L5
-		 *
-		 * .L5:
-		 * Predecessors: {.L7, main}
-		 * Successors: {.L6, .L4}
-		 * LIVE_IN: (x_2)
-		 * LIVE_OUT: (x_2)
-		 * x_2 <- PHI([x_1, .L1], [x_3, .L7]) <----- Since .L6 assigns x_3, that is what we'll use to replace .L7
-		 * t5 <- Test if not zero 1
-		 * cbranch_z .L4 else .L6
-		 *
-		 * .L6(x_2):
-		 * Predecessors: {.L5}
-		 * Successors: {.L4, .L7}
-		 * Assigned: (x_3)
-		 * LIVE_IN: (x_2)
-		 * LIVE_OUT: (x_5)
-		 * t3 <- x_2
-		 * dec x_3 
-		 * t4 <- x_3 == 32
-		 * cbranch_e .L4 else .L7
-		 *
-		 * .L7:
-		 * Estimated Execution Frequency: 10 
-		 * Predecessors: {.L6}
-		 * Successors: {.L5}
-		 * LIVE_IN: (x_2)
-		 * LIVE_OUT: (x_2)
-		 * jmp .L5 				<----------- EMPTY BLOCK
-		 *
-		 * .L4:
-		 * Estimated Execution Frequency: 1
-		 * Predecessors: {.L6, .L5}
-		 * Successors: {.L9}
-		 * LIVE_IN: (x_5)
-		 * LIVE_OUT: (x_5)
-		 * x_4 <- PHI([x_2, .L5], [x_3, .L6])
-		 * jmp .L9
-		 */
-
-		/**
-		 * for each phi function in the replacement block:
-		 * 	 for each phi parameter in the phi function:
-		 * 	 	if that phi parameter has the empty block as it's block:
-		 * 	 		if the predecessor assign's that phi parameter's variable:
-		 * 	 			replace that parameter's block with the predecessor
-		 * 	 		
-		 *
-		 * 	 		TODO THIS IS NOT GOING TO WORK
-		 * 	 		
-		 */
 	}
 
 	/**
@@ -948,6 +880,9 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	 */
 	delete_successor(empty_block, replacement);
 	edge_set_dealloc(&clone);
+
+	/**
+	 */
 }
 
 
@@ -1911,6 +1846,8 @@ simplification_type_t perform_branch_reduction_pass(dynamic_array_t* function_bl
 	 */
 	if(simplification_occurred == TRUE){
 		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
+
+		//TODO I THINK WE NEED PHI RECOMPUTATION HERE
 	}
 
 	return simplification_occurred == TRUE ? SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW : NO_SIMPLIFICATION;
