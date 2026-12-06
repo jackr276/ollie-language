@@ -1829,6 +1829,44 @@ static void replace_all_variable_references_in_initializer(three_addr_initialize
 }
 
 
+/**
+ * Replace all usages of the target variable with copies of the replacement inside of the given
+ * parameter results array
+ */
+static inline void replace_all_variable_references_in_parameter_results(parameter_results_array_t* parameter_results, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * Spin through all entries in the parameter result array
+	 */
+	for(int32_t i = 0; i < parameter_results->current_index; i++){
+		parameter_result_t* result = get_result_at_index(parameter_results, i);
+		switch(result->result_type){
+			/**
+			 * Constants are of no concern for this specific value
+			 */
+			case PARAM_RESULT_TYPE_CONST: {
+				break;
+			}
+
+			/**
+			 * For initailizers we can invoke the independent
+			 * helper to take care of it
+			 */
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				replace_all_variable_references_in_initializer(result->param_result.initializer_result, target, replacement);
+				break;
+			}
+
+			/**
+			 * And for variables just use the helper
+			 */
+			case PARAM_RESULT_TYPE_VAR: {
+				replace_target_variable_if_match(&(result->param_result.variable_result), target, replacement);
+				break;
+			}
+		}
+	}
+}
+
 
 /**
  * Recursively traverse this block and all of it's successors to replace all possible uses of the
@@ -1849,10 +1887,14 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 	instruction_t* cursor = block->leader_statement;
 	while(cursor != NULL){
 		switch(cursor->statement_type){
-			case THREE_ADDR_CODE_FUNC_CALL:
-			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
-				//TODO
+			case THREE_ADDR_CODE_FUNC_CALL: {
+				replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+				break;
+			}
 
+			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+				replace_target_variable_if_match(&(cursor->operands.oir.operand1), target, replacement);
+				replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
 				break;
 			}
 
