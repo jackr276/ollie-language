@@ -1773,6 +1773,24 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 
 /**
+ * Convert a trivial phi function into a three address code assignment using
+ * the provided replacement
+ */
+static inline void convert_trivial_phi_to_assigment(instruction_t* trivial_phi, three_addr_var_t* replacement){
+	/**
+	 * Update the type and operand1 value
+	 */
+	trivial_phi->statement_type = THREE_ADDR_CODE_ASSN_STMT;
+	trivial_phi->operands.oir.operand1 = replacement;
+
+	/**
+	 * Destroy the old parameter array
+	 */
+	phi_parameter_array_dealloc(&(trivial_phi->parameters.phi_parameters));
+}
+
+
+/**
  * Crawl all of the function blocks and remove any/all phi functions that
  * are determined to be trivial. This removal usually looks like replacing
  * said phi with a regular copy assignment
@@ -1807,8 +1825,7 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 			 */
 			three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(phi_cursor);
 			if(trivial_phi_replacement != NULL){
-				//TODO
-				//
+				convert_trivial_phi_to_assigment(phi_cursor, trivial_phi_replacement);
 				remediated_phi = TRUE;
 			}
 
