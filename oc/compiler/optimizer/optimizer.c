@@ -786,13 +786,6 @@ static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* e
 		 */
 		phi_parameter_array_t* phi_parameters = &(phi_cursor->parameters.phi_parameters);
 		phi_parameter_t* phi_parameter = get_phi_parameter_for_block(phi_parameters, empty_block);
-
-		//TODO REMOVEME JUST A CHECK
-		if(phi_parameter == NULL){
-			printf("NO PHI PARAMETER FOR EMPTY BLOCK .L%d IN REPLACEMENT\n\n\n", empty_block->block_id);
-			exit(1);
-		}
-
 		three_addr_var_t* empty_block_var = phi_parameter->variable;
 
 		/**
@@ -1936,8 +1929,6 @@ cfg_t* optimize(cfg_t* cfg){
 		 * remove code that is provably useless in the overall execution of the program
 		 */
 		perform_mark_and_sweep_pass(current_function_blocks, function_entry_block, function_exit_block);
-
-		print_all_cfg_blocks(cfg);
 
 		/**
 		 * PASS 2: certain common if-else assignments are good candidates for conditional moves in Ollie. We have
