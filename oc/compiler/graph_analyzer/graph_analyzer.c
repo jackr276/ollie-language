@@ -1722,48 +1722,53 @@ basic_block_t* get_nearest_marked_postdominator(basic_block_t* block){
  *  3.) There is more than one operand, and any number of operands
  *  	match the assignee
  *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
+ *
+ * This function returns the trivial phi replacement variable if the phi
+ * is trivial, and NULL if it is not
  */
-static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
+static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_function){
+	/**
+	 * Extract the parameters, initially the trivial phi replacement is NULL
+	 */
 	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+	three_addr_var_t* phi_replacement = NULL;
 
-	/**
-	 * Option 1: only one phi parameter means that we are reducible
-	 */
-	if(parameters->current_index == 1){
-		return TRUE;
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
 
-	/**
-	 * Option 2: we have more than one phi parameter but all of the parameters
-	 * are identical
-	 */
-	} else {
 		/**
-		 * Grab the first one out and then spin through all other parameters
+		 * From Case 3: if the phi parameter is equal to the assignee, then this
+		 * may be trivial *IF* all other variables are the same
 		 */
-		phi_parameter_t* original = get_phi_parameter_at_index(parameters, 0);
-		for(int32_t i = 1; i < parameters->current_index; i++){
-			phi_parameter_t* comparing_to = get_phi_parameter_at_index(parameters, i);
-
-			/**
-			 * If the block's don't match then we're done
-			 */
-			if(comparing_to->block != original->block){
-				return FALSE;
-			}
-
-			/**
-			 * If the variables aren't equal then we're also done
-			 */
-			if(variables_equal(comparing_to->variable, original->variable) == FALSE){
-				return FALSE;
-			}
+		if(variables_equal(parameter->variable, phi_function->operands.oir.assignee) == TRUE){
+			continue;
 		}
 
 		/**
-		 * If we survive to down here then they're all the same
+		 * Now if we get here and the phi replacement is still NULL, this is the
+		 * first variable that we've seen. We'll store this variable in it
 		 */
-		return TRUE;
+		if(phi_replacement == NULL){
+			phi_replacement = parameter->variable;
+			continue;
+		}
+
+		/**
+		 * From case 1/case 2: If we have a variable mismatch, then this
+		 * phi function is not trivial because we have more than one different
+		 * kind of parameter that is *NOT* the assignee. We'll return NULL to
+		 * denote this
+		 */
+		if(variables_equal(phi_replacement, parameter->variable) == FALSE){
+			return NULL;
+		}
 	}
+
+	/**
+	 * If we make it down here then the phi is trivial so give back
+	 * the replacement variable
+	 */
+	return phi_replacement;
 }
 
 
