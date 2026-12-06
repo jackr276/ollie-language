@@ -209,13 +209,11 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 
 	/**
 	 * Now that we've done the block deletion, we need to go through
-	 * and remove any/all phi functions that are now only one parameter. 
-	 * This is unfortunately a bit more complicated than just converting
-	 * them because we rely on the first functions in our block always
-	 * being phi functions, so we'll need to do some reordering after
-	 * cleaning them up
+	 * and remove all phi functions that have been made "trivial" by our
+	 * deletions. This mainly takes the form of phi functions with
+	 * one parameter or all of the same parameter
 	 */
-	remediate_invalid_phi_functions(function_blocks);
+	remove_all_trivial_phi_functions(function_blocks);
 
 	/**
 	 * Give back the boolean flag determining whether or not we deleted anything
@@ -1713,15 +1711,17 @@ basic_block_t* get_nearest_marked_postdominator(basic_block_t* block){
 
 
 /**
- * Is the given phi function reducible? There are 2 possibilities for
- * this to be the case:
- * 	1.) We have only one phi parameter. This means that the phi function
- * 		is no longer a phi function
- * 	2.) NOT CORRECT! We have more than one phi parameter, but all phi parameters
- * 		are *EXACTLY* the same. This means same block and same variable
+ * Is the given phi function trivial? Here is the list of rules
+ * that we will use to determine this:
  *
- * TODO WE NEED TO FIX THIS/UNIFY IT
- *
+ * General rule for determining trivial phis:
+ * 	1.) all operands are the same variable:
+ * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
+ *  2.) There is only one operand:
+ *  	x_5 <- PHI([x_4, .L11])
+ *  3.) There is more than one operand, and any number of operands
+ *  	match the assignee
+ *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
  */
 static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
 	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
@@ -1772,7 +1772,14 @@ static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
  * are determined to be trivial. This removal usually looks like replacing
  * said phi with a regular copy assignment
  *
- * TODO DOC MORE
+ * General rule for determining trivial phis:
+ * 	1.) all operands are the same variable:
+ * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
+ *  2.) There is only one operand:
+ *  	x_5 <- PHI([x_4, .L11])
+ *  3.) There is more than one operand, and any number of operands
+ *  	match the assignee
+ *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
  */
 void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 	/**
