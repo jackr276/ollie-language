@@ -1773,6 +1773,46 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 
 /**
+ * Recursively traverse this block and all of it's successors to replace all possible uses of the
+ * given "target" variable with the given replacement. In the event that we perform replacement
+ * inside of a phi function and that phi function becomes redundant, we will add said phi function
+ * to the worklist so that it can be removed accordingly
+ */
+static void replace_all_variable_uses_with_given(basic_block_t* block, three_addr_var_t* target, three_addr_var_t* replacement, dynamic_array_t* worklist){
+	/**
+	 * Flag that we've been to this block
+	 */
+	block->visited = TRUE;
+
+	/**
+	 * Spin through all instructions in this given block. Some
+	 * instructions require special handling
+	 */
+	instruction_t* cursor = block->leader_statement;
+	while(cursor != NULL){
+
+		cursor = cursor->next_statement;
+	}
+
+	/**
+	 * Spin through all of the successors and visit the ones that we
+	 * haven't been to already
+	 */
+	for(int32_t i = 0; i < block->successors.current_index; i++){
+		/**
+		 * Block was already visited, so 
+		 */
+		cfg_edge_t* successor = get_edge_at_index(&(block->successors), i);
+		if(successor->block->visited == TRUE){
+			continue;
+		}
+
+		replace_all_variable_uses_with_given(successor->block, target, replacement, worklist);
+	}
+}
+
+
+/**
  * Crawl all of the function blocks and remove any/all phi functions that
  * are determined to be trivial. This removal usually looks like replacing
  * said phi with a regular copy assignment
@@ -1844,7 +1884,9 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 		/**
 		 * Now that we have the replacement in hand, we are going to replace all uses
 		 * of the phi's assignee with the given value. We'll need to reset the visited
-		 * status for this to work properly
+		 * status for this to work properly. This helper function will populate the worklist
+		 * if it's reduction is able to find more redundant phi's that we need to take a
+		 * look at
 		 */
 		reset_visit_status_for_function(function_blocks);
 		replace_all_variable_uses_with_given(trivial_phi->block_contained_in,
