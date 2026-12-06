@@ -1801,7 +1801,7 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 	dynamic_array_t phi_worklist = dynamic_array_alloc();
 
 	/**
-	 * Step 1: initial worklist population using a crawl of all function
+	 * Initial worklist population using a crawl of all function
 	 * blocks. We will add phi functions that we consider to be trivial. This
 	 * step does not include any actual phi conversions
 	 */
@@ -1824,8 +1824,34 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 	}
 
 	/**
-	 * TODO
+	 * Now that we have the initial worklist populated, we will 
+	 * run through and keep removing things from the worklist
 	 */
+	while(dynamic_array_is_empty(&phi_worklist) == FALSE){
+		/**
+		 * Get the value from the back of the worklist and recompute
+		 * this value's trivial phi replacement
+		 */
+		instruction_t* trivial_phi = dynamic_array_delete_from_back(&phi_worklist);
+		three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(trivial_phi);
+
+		/**
+		 * This trivial phi is now entirely useless so we can delete it to avoid
+		 * confusion in the next step
+		 */
+		delete_statement(trivial_phi);
+
+		/**
+		 * Now that we have the replacement in hand, we are going to replace all uses
+		 * of the phi's assignee with the given value. We'll need to reset the visited
+		 * status for this to work properly
+		 */
+		reset_visit_status_for_function(function_blocks);
+		replace_all_variable_uses_with_given(trivial_phi->block_contained_in,
+												trivial_phi->operands.oir.assignee,
+												trivial_phi_replacement,
+												&phi_worklist);
+	}
 
 	/**
 	 * Worklist teardown once complete
