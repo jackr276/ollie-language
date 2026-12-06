@@ -1780,9 +1780,9 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
  */
 static inline u_int8_t replace_target_variable_if_match(three_addr_var_t** replacement_area, three_addr_var_t* target, three_addr_var_t* replacement){
 	/**
-	 * No match - do not replace
+	 * If the replacement area does not match the target then do not replace
 	 */
-	if(variables_equal(target, replacement) == FALSE){
+	if(variables_equal(*replacement_area, target) == FALSE){
 		return FALSE;
 	}
 
