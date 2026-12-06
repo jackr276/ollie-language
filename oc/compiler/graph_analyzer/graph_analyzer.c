@@ -1774,20 +1774,20 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 
 /**
- * Replace the given target with the replacement if the two variables match
+ * Replace the given replacement area if said area matches the target
  */
-static inline void replace_target_variable_if_match(three_addr_var_t** target, three_addr_var_t* replacement){
+static inline void replace_target_variable_if_match(three_addr_var_t** replacement_area, three_addr_var_t* target, three_addr_var_t* replacement){
 	/**
 	 * No match - do not replace
 	 */
-	if(variables_equal(*target, replacement) == FALSE){
+	if(variables_equal(target, replacement) == FALSE){
 		return;
 	}
 
 	/**
-	 * Otherwise overwrite the target with a distinct copy of the replacement
+	 * Otherwise overwrite the replacement area with a distinct copy of the replacement
 	 */
-	*target = emit_var_copy(replacement);
+	*replacement_area = emit_var_copy(replacement);
 }
 
 
@@ -1797,6 +1797,13 @@ static inline void replace_target_variable_if_match(three_addr_var_t** target, t
  * initializers can be defined recursively
  */
 static void replace_all_variable_references_in_initializer(three_addr_initializer_t* initializer, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * We may call this blindly in our generic case so just leave if this is NULL
+	 */
+	if(initializer == NULL){
+		return;
+	}
+
 	/**
 	 * Spin through all values in the given initializer. We only care about variables
 	 * and sub-initializers for our purposes here 
@@ -1809,7 +1816,7 @@ static void replace_all_variable_references_in_initializer(three_addr_initialize
 			}
 
 			case INITIALIZER_RESULT_TYPE_VARIABLE: {
-				replace_target_variable_if_match(&(result->value.variable_value), replacement);
+				replace_target_variable_if_match(&(result->value.variable_value), target, replacement);
 				break;
 			}
 
@@ -1844,33 +1851,29 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 		switch(cursor->statement_type){
 			case THREE_ADDR_CODE_FUNC_CALL:
 			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
-				parameter_results_array_t* parameter_results = &(cursor->call_storage.parameter_results);
-				for(int32_t i = 0; i < parameter_results->current_index; i++){
-					parameter_result_t* result = get_result_at_index(parameter_results, i);
-
-					if(result->result_type != PARAM_RESULT_TYPE_VAR){
-						continue;
-					}
-
-				}
+				//TODO
 
 				break;
 			}
 
 			case THREE_ADDR_CODE_PHI_STMT:{
+				//TODO
 
 				break;
 			}
 
-			case THREE_ADDR_CODE_INITIALIZER_STMT: {
-
-		    }
-
 			/**
-			 *
+			 * By default we're just going to try and replace every
+			 * single eligible variable that could possibly exist
 			 */
 			default: {
-
+				replace_all_variable_references_in_initializer(cursor->operands.oir.initializer_operand, target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.operand2), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.destination_address_expression.address_operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.destination_address_expression.address_operand2), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.source_address_expression.address_operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.source_address_expression.address_operand2), target, replacement);
 				break;
 		 	}
 		}
@@ -1884,13 +1887,18 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 	 */
 	for(int32_t i = 0; i < block->successors.current_index; i++){
 		/**
-		 * Block was already visited, so 
+		 * Get the successor out. If it was already visited then we can
+		 * move along
 		 */
 		cfg_edge_t* successor = get_edge_at_index(&(block->successors), i);
 		if(successor->block->visited == TRUE){
 			continue;
 		}
 
+		/**
+		 * Recursively visit the successor and all of it's successor to get a full
+		 * replacement in the CFG
+		 */
 		replace_all_variable_uses_with_given(successor->block, target, replacement, worklist);
 	}
 }
