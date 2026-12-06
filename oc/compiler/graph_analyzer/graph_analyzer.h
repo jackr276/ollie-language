@@ -44,6 +44,13 @@ void get_reverse_post_order_reverse_cfg_traversal(dynamic_array_t* function_bloc
 basic_block_t* get_nearest_marked_postdominator(basic_block_t* block);
 
 /**
+ * Crawl all of the function blocks and remove any/all phi functions that
+ * are determined to be trivial. This removal usually looks like replacing
+ * said phi with a regular copy assignment
+ */
+void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks);
+
+/**
  * We will calculate:
  *  1.) Immediate dominators using Lengauer-Tarjan
  *  2.) Dominator Trees

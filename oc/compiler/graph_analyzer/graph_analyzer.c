@@ -83,159 +83,6 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
 
 
 /**
- * Is the given phi function reducible? There are 2 possibilities for
- * this to be the case:
- * 	1.) We have only one phi parameter. This means that the phi function
- * 		is no longer a phi function
- * 	2.) NOT CORRECT! We have more than one phi parameter, but all phi parameters
- * 		are *EXACTLY* the same. This means same block and same variable
- *
- * TODO WE NEED TO FIX THIS/UNIFY IT
- *
- */
-static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
-	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
-
-	/**
-	 * Option 1: only one phi parameter means that we are reducible
-	 */
-	if(parameters->current_index == 1){
-		return TRUE;
-
-	/**
-	 * Option 2: we have more than one phi parameter but all of the parameters
-	 * are identical
-	 */
-	} else {
-		/**
-		 * Grab the first one out and then spin through all other parameters
-		 */
-		phi_parameter_t* original = get_phi_parameter_at_index(parameters, 0);
-		for(int32_t i = 1; i < parameters->current_index; i++){
-			phi_parameter_t* comparing_to = get_phi_parameter_at_index(parameters, i);
-
-			/**
-			 * If the block's don't match then we're done
-			 */
-			if(comparing_to->block != original->block){
-				return FALSE;
-			}
-
-			/**
-			 * If the variables aren't equal then we're also done
-			 */
-			if(variables_equal(comparing_to->variable, original->variable) == FALSE){
-				return FALSE;
-			}
-		}
-
-		/**
-		 * If we survive to down here then they're all the same
-		 */
-		return TRUE;
-	}
-}
-
-
-/**
- * Removing unreachable blocks can lead to some phi functions being in a reducible
- * form. This usually takes the form of a phi function only having one remaining
- * parameter like:
- * 	x_3 <- phi([x_2, .L2])
- *
- * 	TODO WE NEED TO UPDATE THIS LOGIC - MAY BE WORTH IT TO MAKE THIS A SEPARATE PASS
- * 
- * A phi function like this is no longer really a phi function, and we can convert it
- * into an assignment statement instead. This helper does just that. We must also
- * take careful consideration that, after we've converted what we can in each block,
- * we'll reorder the block so that all remaining phi functions are guaranteed to be on the
- * top. Failure to do this would ruin future passes that hunt for phi functions
- */
-static void remediate_invalid_phi_functions(dynamic_array_t* function_blocks){
-	/**
-	 * Spin through all blocks currently in our function blocks array
-	 */
-	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
-
-		/**
-		 * By default assume that we didn't have to remediate anything. If proven wrong
-		 * below then we'll need to take extra steps to keep the block layout as we expect
-		 */
-		u_int8_t remediated_phi = FALSE;
-		instruction_t* phi_cursor = current_block->leader_statement;
-		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			/**
-			 * This is what we're after. If we only have one parameter, we'll
-			 * use the helper to convert this into an assignment statement
-			 */
-			if(is_phi_function_reducible(phi_cursor) == TRUE){
-				convert_redundant_phi_to_assignment(phi_cursor);
-				remediated_phi = TRUE;
-			}
-
-			phi_cursor = phi_cursor->next_statement;
-		}
-
-		/**
-		 * If we did remediate at least one phi function, we need to ensure that all
-		 * phi functions remain at the top of the block. Say for example that
-		 * we had something like this:
-		 * 	.L1
-		 * 	 x_2 <- x_1 <-- remediated phi
-		 * 	 y_3 <- phi(y_1, y_2)
-		 * 	 z_4 <- phi(z_2, z_3)
-		 * 
-		 * We need to reorder this so that all phi functions are at
-		 * the very top of the block:
-		 * 	.L1
-		 * 	 y_3 <- phi(y_1, y_2)
-		 * 	 z_4 <- phi(z_2, z_3)
-		 * 	 x_2 <- x_1 <-- remediated phi
-		 *
-		 * The actual order of the phi functions themself isn't relevant, they just need
-		 * to be at the very top
-		 */
-		if(remediated_phi == TRUE){
-			/**
-			 * Grab a cursor to the start of the block. We will crawl
-			 * through the entire block to make sure that nothing was missed
-			 */
-			instruction_t* cursor = current_block->leader_statement; 
-			while(cursor != NULL){
-				/**
-				 * We have a phi statement. We know that the phi's here
-				 * are probably out of sequence so we'll move all of them
-				 */
-				if(cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-					/**
-					 * Hang onto the cursor, then update it. We will remove
-					 * the phi statement and readd it at the very top of
-					 * the given block
-					 */
-					instruction_t* phi_to_reorder = cursor;
-					cursor = cursor->next_statement;
-
-					/**
-					 * Unlink the phi to reorder and then reinsert it as the
-					 * very first leader statement in the block
-					 */
-					delete_statement(phi_to_reorder);
-					insert_instruction_as_leader(phi_to_reorder, current_block);
-
-				/**
-				 * Otherwise not a phi so just keep searching
-				 */
-				} else {
-					cursor = cursor->next_statement;
-				}
-			}
-		}
-	}
-}
-
-
-/**
  * Delete all blocks that are not reachable from the function entry blocks. To do this, 
  * we will perform a DFS from the function block and flag every block that can be reached. 
  * Follwoing that, if we see that there are any blocks with a value of (-1), then we delete
@@ -1862,6 +1709,152 @@ basic_block_t* get_nearest_marked_postdominator(basic_block_t* block){
 	 * is no nearest *marked* postdominator
 	 */
 	return NULL;
+}
+
+
+/**
+ * Is the given phi function reducible? There are 2 possibilities for
+ * this to be the case:
+ * 	1.) We have only one phi parameter. This means that the phi function
+ * 		is no longer a phi function
+ * 	2.) NOT CORRECT! We have more than one phi parameter, but all phi parameters
+ * 		are *EXACTLY* the same. This means same block and same variable
+ *
+ * TODO WE NEED TO FIX THIS/UNIFY IT
+ *
+ */
+static inline u_int8_t is_phi_function_reducible(instruction_t* phi_function){
+	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+
+	/**
+	 * Option 1: only one phi parameter means that we are reducible
+	 */
+	if(parameters->current_index == 1){
+		return TRUE;
+
+	/**
+	 * Option 2: we have more than one phi parameter but all of the parameters
+	 * are identical
+	 */
+	} else {
+		/**
+		 * Grab the first one out and then spin through all other parameters
+		 */
+		phi_parameter_t* original = get_phi_parameter_at_index(parameters, 0);
+		for(int32_t i = 1; i < parameters->current_index; i++){
+			phi_parameter_t* comparing_to = get_phi_parameter_at_index(parameters, i);
+
+			/**
+			 * If the block's don't match then we're done
+			 */
+			if(comparing_to->block != original->block){
+				return FALSE;
+			}
+
+			/**
+			 * If the variables aren't equal then we're also done
+			 */
+			if(variables_equal(comparing_to->variable, original->variable) == FALSE){
+				return FALSE;
+			}
+		}
+
+		/**
+		 * If we survive to down here then they're all the same
+		 */
+		return TRUE;
+	}
+}
+
+
+/**
+ * Crawl all of the function blocks and remove any/all phi functions that
+ * are determined to be trivial. This removal usually looks like replacing
+ * said phi with a regular copy assignment
+ *
+ * TODO DOC MORE
+ */
+void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
+	/**
+	 * Spin through all blocks currently in our function blocks array
+	 */
+	for(int32_t i = 0; i < function_blocks->current_index; i++){
+		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
+
+		/**
+		 * By default assume that we didn't have to remediate anything. If proven wrong
+		 * below then we'll need to take extra steps to keep the block layout as we expect
+		 */
+		u_int8_t remediated_phi = FALSE;
+		instruction_t* phi_cursor = current_block->leader_statement;
+		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			/**
+			 * This is what we're after. If we only have one parameter, we'll
+			 * use the helper to convert this into an assignment statement
+			 */
+			if(is_phi_function_reducible(phi_cursor) == TRUE){
+				convert_redundant_phi_to_assignment(phi_cursor);
+				remediated_phi = TRUE;
+			}
+
+			phi_cursor = phi_cursor->next_statement;
+		}
+
+		/**
+		 * If we did remediate at least one phi function, we need to ensure that all
+		 * phi functions remain at the top of the block. Say for example that
+		 * we had something like this:
+		 * 	.L1
+		 * 	 x_2 <- x_1 <-- remediated phi
+		 * 	 y_3 <- phi(y_1, y_2)
+		 * 	 z_4 <- phi(z_2, z_3)
+		 * 
+		 * We need to reorder this so that all phi functions are at
+		 * the very top of the block:
+		 * 	.L1
+		 * 	 y_3 <- phi(y_1, y_2)
+		 * 	 z_4 <- phi(z_2, z_3)
+		 * 	 x_2 <- x_1 <-- remediated phi
+		 *
+		 * The actual order of the phi functions themself isn't relevant, they just need
+		 * to be at the very top
+		 */
+		if(remediated_phi == TRUE){
+			/**
+			 * Grab a cursor to the start of the block. We will crawl
+			 * through the entire block to make sure that nothing was missed
+			 */
+			instruction_t* cursor = current_block->leader_statement; 
+			while(cursor != NULL){
+				/**
+				 * We have a phi statement. We know that the phi's here
+				 * are probably out of sequence so we'll move all of them
+				 */
+				if(cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+					/**
+					 * Hang onto the cursor, then update it. We will remove
+					 * the phi statement and readd it at the very top of
+					 * the given block
+					 */
+					instruction_t* phi_to_reorder = cursor;
+					cursor = cursor->next_statement;
+
+					/**
+					 * Unlink the phi to reorder and then reinsert it as the
+					 * very first leader statement in the block
+					 */
+					delete_statement(phi_to_reorder);
+					insert_instruction_as_leader(phi_to_reorder, current_block);
+
+				/**
+				 * Otherwise not a phi so just keep searching
+				 */
+				} else {
+					cursor = cursor->next_statement;
+				}
+			}
+		}
+	}
 }
 
 
