@@ -80,7 +80,7 @@ phi_parameter_t* get_phi_parameter_for_block(phi_parameter_array_t* array, void*
 		 * Once we find a match, delete it and get out
 		 */
 		if(parameter->block == block){
-			return block;
+			return parameter;
 		}
 	}
 

@@ -783,35 +783,63 @@ static void mark(dynamic_array_t* function_blocks){
  * Redirect all phi parameters in the replacement block that reference the given empty block. When
  * we get here, we know that the empty block is completely empty, and that the replacement is the
  * only successor of the given empty block
- * 
+ *
+ * General algorithm:
+ *
+ * for each phi function F in the replacement block:
+ * 		value V <- get phi value for the empty block
+ *
+ * 		for each predecessor P of the empty block:
+ * 			if F does not contain a value for P:
+ * 				add a parameter for block P with value V
+ *
+ * 		remove phi parameter for E from F
  */
 static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* empty_block, basic_block_t* replacement_block){
 	/**
-	 * Before we do anything else, we are going to need to modify all of the phi
-	 * functions in the "replacement" to no longer have parameters that reference
-	 * the given empty block. We will do this first
+	 * Extract the predecessors and grab a cursor to the phi functions
 	 */
 	edge_set_t* empty_block_predecessors = &(empty_block->predecessors);
-	instruction_t* phi_cursor = replacement->leader_statement;
+	instruction_t* phi_cursor = replacement_block->leader_statement;
+
+	/**
+	 * Run through all phi functions inside of the given replacement block. They should
+	 * all be at the very top
+	 */
 	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-		phi_parameter_t* parameter = get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), empty_block);
+		/**
+		 * Extract the parameters just for convenience. Then we will get the value V
+		 * which is the phi parameter that corresponds to our empty block
+		 */
+		phi_parameter_array_t* phi_parameters = &(phi_cursor->parameters.phi_parameters);
+		phi_parameter_t* phi_parameter = get_phi_parameter_for_block(phi_parameters, empty_block);
+
 		//TODO REMOVEME JUST A CHECK
-		if(parameter == NULL){
+		if(phi_parameter == NULL){
 			printf("NO PHI PARAMETER FOR EMPTY BLOCK .L%d IN REPLACEMENT\n\n\n", empty_block->block_id);
 			exit(1);
 		}
 
+		/**
+		 * Now for each predecessor P of the empty block we will need to apply our replacement logic
+		 */
 		for(int i = 0; i < empty_block_predecessors->current_index; i++){
 			basic_block_t* predecessor = get_edge_at_index(empty_block_predecessors, i)->block;
 
+			/**
+			 * If we do not already have a phi parameter for the predecessor block, we will add a phi
+			 * parameter using the empty block's phi variable and the predecessor as a block
+			 */
 			if(get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), predecessor) == NULL){
-				phi_parameter_t new_parameter = {parameter->variable, predecessor};
+				phi_parameter_t new_parameter = (phi_parameter_t){phi_parameter->variable, predecessor};
 				add_phi_parameter_to_parameter_array(&(phi_cursor->parameters.phi_parameters), &new_parameter);
 			}
 		}
 
+		/**
+		 * Only once we're done will we remove the now invalid phi parameter for the empty block
+		 */
 		remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), empty_block);
-
 		phi_cursor = phi_cursor->next_statement;
 	}
 }
