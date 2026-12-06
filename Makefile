@@ -679,7 +679,7 @@ parameter_result_array-CId.o: $(PARAMETER_RESULT_ARRAY_PATH)/parameter_result_ar
 phi_parameter_array-CI.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
 	$(CC) $(CFLAGS) $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_CI)/phi_parameter_array.o
 
-phi_parameter_arrayd-CId.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
+phi_parameter_array-CId.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
 	$(CC) $(CFLAGS) -g $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c -o $(OUT_CI)/phi_parameter_arrayd.o
 
 ollie_token_array-CI.o: $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c
