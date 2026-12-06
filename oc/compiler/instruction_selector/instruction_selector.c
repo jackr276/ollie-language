@@ -9003,7 +9003,6 @@ static u_int8_t global_value_number_block(value_numbering_table_t* table, basic_
 	 * 		if phi node is trivial then:
 	 * 			set the value number to be the trivial phi replacement
 	 * 			remove it
-	 * 			convert it to an assignment
 	 *
 	 * 		else:
 	 * 			set the value number as the assigned var name
