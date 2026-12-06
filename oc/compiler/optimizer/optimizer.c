@@ -1271,6 +1271,8 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 			/**
 			 * If j only has one predecessor then
 			 * 	merge i and j
+			 *
+			 * TODO THIS IS ALSO AN ISSUE FOR PHI STATEMENTS
 			 */
 			if(jumping_to_block->predecessors.current_index == 1){
 				//Delete the jump statement because it's now useless

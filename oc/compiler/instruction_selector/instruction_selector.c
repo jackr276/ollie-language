@@ -9546,6 +9546,7 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			 * to keep track of what we've done
 			 */
 			case THREE_ADDR_CODE_BRANCH_STMT: {
+				//TODO NEED TO DO PHI FUNCTION MANAGEMENT
 				elimination_occurred |= eliminate_branch_if_possible(ending_statement);
 				break;
 			}
@@ -9556,6 +9557,7 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			 * and have jump tables accompanying them
 			 */
 			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				//TODO NEED TO DO PHI FUNCTION MANAGEMENT
 				elimination_occurred |= eliminate_indirect_jump_if_possible(ending_statement);
 				break;
 			}
@@ -10628,8 +10630,6 @@ static void simplify(cfg_t* cfg){
 		 * see the most simplification action in this step
 		 */
 		run_simplifier(function_blocks, function_entry);
-
-		//TODO WE SHOULD MAKE THIS WHILE CHANGED
 
 		/**
 		 * Once we're confident that we've done all of the simplifying that we can, we 
