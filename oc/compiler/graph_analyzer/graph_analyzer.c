@@ -1801,11 +1801,14 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 		instruction_t* phi_cursor = current_block->leader_statement;
 		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 			/**
-			 * This is what we're after. If we only have one parameter, we'll
-			 * use the helper to convert this into an assignment statement
+			 * If the helper gives back a non-NULL trivial phi replacement,
+			 * then we will convert this phi function into a regular assignment
+			 * expression
 			 */
-			if(is_phi_function_reducible(phi_cursor) == TRUE){
-				convert_redundant_phi_to_assignment(phi_cursor);
+			three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(phi_cursor);
+			if(trivial_phi_replacement != NULL){
+				//TODO
+				//
 				remediated_phi = TRUE;
 			}
 

@@ -5652,31 +5652,6 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 
 
 /**
- * Convert the given phi function three address code statement with only one parameter into
- * a regular assignment statemetn
- */
-void convert_redundant_phi_to_assignment(instruction_t* phi_statement){
-	/**
-	 * Extract the phi parameters and the one and only lone parameter that
-	 * we have in here
-	 */
-	phi_parameter_array_t* parameters = &(phi_statement->parameters.phi_parameters);
-	phi_parameter_t* lone_parameter = get_phi_parameter_at_index(parameters, 0);
-
-	/**
-	 * Move the needed values over
-	 */
-	phi_statement->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	phi_statement->operands.oir.operand1 = lone_parameter->variable;
-
-	/**
-	 * The parameter array is now useless so get rid of it
-	 */
-	phi_parameter_array_dealloc(parameters);
-}
-
-
-/**
  * Emit a decrement instruction
  */
 instruction_t* emit_dec_instruction(three_addr_var_t* decrementee, u_int32_t line_number){
