@@ -1869,6 +1869,18 @@ static inline void replace_all_variable_references_in_parameter_results(paramete
 
 
 /**
+ * Replace all references of the target variable with the given replacement inside of a phi
+ * parameter array
+ */
+static inline void replace_all_variable_references_in_phi_parameters(phi_parameter_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement) {
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
+		replace_target_variable_if_match(&(parameter->variable), target, replacement);
+	}
+}
+
+
+/**
  * Recursively traverse this block and all of it's successors to replace all possible uses of the
  * given "target" variable with the given replacement. In the event that we perform replacement
  * inside of a phi function and that phi function becomes redundant, we will add said phi function
@@ -1898,8 +1910,16 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 				break;
 			}
 
+			/**
+			 * Phis are a special case. We will do our replacement, and then if we determine
+			 * that this phi has been made redundant by said replacement, we'll add it to
+			 * the worklist
+			 */
 			case THREE_ADDR_CODE_PHI_STMT:{
-				//TODO
+				replace_all_variable_references_in_phi_parameters(&(cursor->parameters.phi_parameters), target, replacement);
+				if(find_trivial_phi_replacement(cursor) != NULL){
+					dynamic_array_add(worklist, cursor); 
+				}
 
 				break;
 			}
