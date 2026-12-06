@@ -196,40 +196,6 @@ static inline void add_variable_to_def_set(three_addr_var_t* variable, basic_blo
 
 
 /**
- * Add a phi statement into the basic block. Phi statements are always added, without exception,
- * to the very front of the block
- *
- * This statement also takes care of the linking that we need to do. When we have a phi-function, we'll
- * need to link it back to whichever variables it refers to
- */
-static inline void add_phi_statement(basic_block_t* target, instruction_t* phi_statement){
-	//Counts as an instruction
-	target->number_of_instructions++;
-
-	//Mark the block that we're in
-	phi_statement->block_contained_in = target;
-
-	/**
-	 * Special case -- we're adding the head so this 
-	 * is now the head and the tail
-	 */
-	if(target->leader_statement == NULL){
-		target->leader_statement = phi_statement;
-		target->exit_statement = phi_statement;
-		return;
-
-	/**
-	 * Otherwise just do a regular insertion
-	 */
-	} else {
-		phi_statement->next_statement = target->leader_statement;
-		target->leader_statement->previous_statement = phi_statement;
-		target->leader_statement = phi_statement;
-	}
-}
-
-
-/**
  * Is a given symtab variable SSA eligible?
  * 
  * Ineligible:
@@ -977,7 +943,7 @@ static inline void pruned_phi_function_insertion(symtab_variable_record_t* varia
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			add_phi_statement(df_node, phi_stmt);
+			insert_instruction_as_leader(phi_stmt, node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
@@ -1115,7 +1081,7 @@ static inline void non_pruned_phi_function_insertion(symtab_variable_record_t* v
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			add_phi_statement(df_node, phi_stmt);
+			insert_instruction_as_leader(phi_stmt, node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
