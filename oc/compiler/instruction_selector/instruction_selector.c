@@ -8607,6 +8607,20 @@ static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t
 	phi_function->statement_type = THREE_ADDR_CODE_ASSN_STMT;
 	phi_function->operands.oir.operand1 = first_parameter;
 
+	/**
+	 * We will now also create a value number for the phi assignee
+	 * to be replaced by whatever the simplfication came out to be
+	 */
+	dynamic_string_t value_name = dynamic_string_alloc();
+
+	//Get the value name string of the assignee
+	concatenate_value_name_string(phi_function->operands.oir.assignee, &value_name);
+
+	/**
+	 * Store this in here so that every reference to the old assignee
+	 * can become the first parameter
+	 */
+	add_value_number_expression(table, first_parameter, &value_name);
 
 	//This was redundant
 	return TRUE;
@@ -8952,68 +8966,6 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 
 
 /**
- * Is the given phi function trivial? Here is the list of rules
- * that we will use to determine this:
- *
- * General rule for determining trivial phis:
- * 	1.) all operands are the same variable:
- * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
- *  2.) There is only one operand:
- *  	x_5 <- PHI([x_4, .L11])
- *  3.) There is more than one operand, and any number of operands
- *  	match the assignee
- *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
- *
- * This function returns the trivial phi replacement variable if the phi
- * is trivial, and NULL if it is not
- */
-static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_function){
-	/**
-	 * Extract the parameters, initially the trivial phi replacement is NULL
-	 */
-	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
-	three_addr_var_t* phi_replacement = NULL;
-
-	for(int32_t i = 0; i < parameters->current_index; i++){
-		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
-
-		/**
-		 * From Case 3: if the phi parameter is equal to the assignee, then this
-		 * may be trivial *IF* all other variables are the same
-		 */
-		if(variables_equal(parameter->variable, phi_function->operands.oir.assignee) == TRUE){
-			continue;
-		}
-
-		/**
-		 * Now if we get here and the phi replacement is still NULL, this is the
-		 * first variable that we've seen. We'll store this variable in it
-		 */
-		if(phi_replacement == NULL){
-			phi_replacement = parameter->variable;
-			continue;
-		}
-
-		/**
-		 * From case 1/case 2: If we have a variable mismatch, then this
-		 * phi function is not trivial because we have more than one different
-		 * kind of parameter that is *NOT* the assignee. We'll return NULL to
-		 * denote this
-		 */
-		if(variables_equal(phi_replacement, parameter->variable) == FALSE){
-			return NULL;
-		}
-	}
-
-	/**
-	 * If we make it down here then the phi is trivial so give back
-	 * the replacement variable
-	 */
-	return phi_replacement;
-}
-
-
-/**
  * Perform the value numbering algorithm for one block. This algorithm
  * naturally reproduces itself in a recursive manner by traversing the dominator tree.
  * Traversing a dominator tree will naturally traverse the function in reverse post
@@ -9023,7 +8975,7 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
  *
  * Algorithm Dominator Value Numbering Traversal(block b):
  * 	for each phi node in b:
- * 		if phi node is trivial then:
+ * 		if phi node is redundant then:
  * 			remove it
  * 			continue
  *
@@ -9049,48 +9001,49 @@ static u_int8_t global_value_number_block(value_numbering_table_t* table, basic_
 
 	/**
 	 * 	for each phi node in b:
-	 * 		if phi node is trivial then:
-	 * 			set the value number to be the trivial phi replacement
-	 * 			remove it
+	 * 		if phi node is redundant then:
 	 * 			convert it to an assignment
+	 * 			continue
 	 *
-	 * 		else:
-	 * 			set the value number as the assigned var name
-	 * 			add phi instruction to hash table
+	 * 		set the value number as the assigned var name
+	 * 		add phi instruction to hash table
 	 *
 	 * 	For a phi node to be redundant, all of the values inside of
 	 * 	it have to be the exact same
 	 */
 	instruction_t* cursor = block->leader_statement;
+
+	//TODO WANT A HELPER TO CONVERT REDUNDANT PHIS
+
+	//TODO WE NEED TO REORIENT THIS TO KEEP THE PHIS UP FRONT
+
+	//So long as we see phi functions
 	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-		/**
-		 * Attempt to find a trivial phi replacement. If this variable is not NULL, it
-		 * means that this phi function has been made trivial and can be removed
-		 */
-		three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(cursor);
-		if(trivial_phi_replacement != NULL) {
-			dynamic_string_t value_name = dynamic_string_alloc();
-			concatenate_value_name_string(cursor->operands.oir.assignee, &value_name);
-			add_value_number_expression(table, trivial_phi_replacement, &value_name);
+		//It's redundant so we continue out
+		if(convert_phi_function_if_redundant(table, cursor) == TRUE){
+			//This is a simplification
+			simplification_occured = TRUE;
 
-			/**
-			 * This phi statement is useless, so we can delete it
-			 */
-			instruction_t* temp = cursor;
+			//Onto the next one
 			cursor = cursor->next_statement;
-			delete_statement(temp);
-
-		/**
-		 * Otherwise the phi statement is not trivial, so we will need to generate a value
-		 * name for it and save the entire phi function in the table
-		 */
-		} else {
-			dynamic_string_t textual_key = dynamic_string_alloc();
-			generate_gvn_key_for_instruction(cursor, &textual_key);
-			add_value_number_expression(table, cursor->operands.oir.assignee, &textual_key);
-
-			cursor = cursor->next_statement;
+			continue;
 		}
+		
+		/**
+		 * Otherwise we will need to save this value inside of the hash table. We
+		 * will generate the value name for it and save it inside. We need to do
+		 * this so that we have a trail of where it came from
+		 */
+		dynamic_string_t textual_key = dynamic_string_alloc();
+
+		//Generate the value name like so
+		generate_gvn_key_for_instruction(cursor, &textual_key);
+		
+		//Now add this in with the key as our name, and the value as the assignee
+		add_value_number_expression(table, cursor->operands.oir.assignee, &textual_key);
+		
+		//Bump it up
+		cursor = cursor->next_statement;
 	}
 	
 	/**
@@ -9610,6 +9563,7 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			 * to keep track of what we've done
 			 */
 			case THREE_ADDR_CODE_BRANCH_STMT: {
+				//TODO NEED TO DO PHI FUNCTION MANAGEMENT
 				elimination_occurred |= eliminate_branch_if_possible(ending_statement);
 				break;
 			}
@@ -9620,6 +9574,7 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			 * and have jump tables accompanying them
 			 */
 			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				//TODO NEED TO DO PHI FUNCTION MANAGEMENT
 				elimination_occurred |= eliminate_indirect_jump_if_possible(ending_statement);
 				break;
 			}
