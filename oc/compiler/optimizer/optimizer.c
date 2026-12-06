@@ -809,7 +809,9 @@ static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* e
 	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 		/**
 		 * Extract the parameters just for convenience. Then we will get the value V
-		 * which is the phi parameter that corresponds to our empty block
+		 * which is the phi parameter that corresponds to our empty block. Get the empty
+		 * block var out now so we don't need to worry about our phi parameter being
+		 * invalidated by realloc calls
 		 */
 		phi_parameter_array_t* phi_parameters = &(phi_cursor->parameters.phi_parameters);
 		phi_parameter_t* phi_parameter = get_phi_parameter_for_block(phi_parameters, empty_block);
@@ -819,6 +821,8 @@ static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* e
 			printf("NO PHI PARAMETER FOR EMPTY BLOCK .L%d IN REPLACEMENT\n\n\n", empty_block->block_id);
 			exit(1);
 		}
+
+		three_addr_var_t* empty_block_var = phi_parameter->variable;
 
 		/**
 		 * Now for each predecessor P of the empty block we will need to apply our replacement logic
@@ -831,7 +835,7 @@ static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* e
 			 * parameter using the empty block's phi variable and the predecessor as a block
 			 */
 			if(get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), predecessor) == NULL){
-				phi_parameter_t new_parameter = (phi_parameter_t){phi_parameter->variable, predecessor};
+				phi_parameter_t new_parameter = (phi_parameter_t){empty_block_var, predecessor};
 				add_phi_parameter_to_parameter_array(&(phi_cursor->parameters.phi_parameters), &new_parameter);
 			}
 		}
