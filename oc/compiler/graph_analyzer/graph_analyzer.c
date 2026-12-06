@@ -1919,18 +1919,24 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 	while(cursor != NULL){
 		switch(cursor->statement_type){
 			case THREE_ADDR_CODE_FUNC_CALL: {
+				if(cursor->call_storage.has_been_lowered == FALSE){
+					replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+				} else {
+					replace_all_variable_references_in_parameter_array(&(cursor->parameters.function_call_parameters), target, replacement);
+				}
 
-				//TODO ACCOUNT FOR LOWERING
-
-				replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
 				break;
 			}
 
 			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
-				//TODO ACCOUNT FOR LOWERING
-
 				replace_target_variable_if_match(&(cursor->operands.oir.operand1), target, replacement);
-				replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+
+				if(cursor->call_storage.has_been_lowered == FALSE){
+					replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+				} else {
+					replace_all_variable_references_in_parameter_array(&(cursor->parameters.function_call_parameters), target, replacement);
+				}
+
 				break;
 			}
 
