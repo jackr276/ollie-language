@@ -1247,9 +1247,6 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 				 * Combine these two blocks. We intentionally pass NULL in for
 				 * the variable symtab because we no longer care about "block declared in"
 				 * updates in the symtab
-				 *
-				 * The block merger will handle all phi function updates in the successor
-				 * of our "jumping to block"
 				 */
 				merge_blocks(current, jumping_to_block, NULL, function_blocks);
 
