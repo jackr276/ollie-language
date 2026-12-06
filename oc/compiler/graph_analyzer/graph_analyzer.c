@@ -1775,19 +1775,22 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 
 /**
  * Replace the given replacement area if said area matches the target
+ *
+ * This function returns TRUE if a replacement occurred, false if now
  */
-static inline void replace_target_variable_if_match(three_addr_var_t** replacement_area, three_addr_var_t* target, three_addr_var_t* replacement){
+static inline u_int8_t replace_target_variable_if_match(three_addr_var_t** replacement_area, three_addr_var_t* target, three_addr_var_t* replacement){
 	/**
 	 * No match - do not replace
 	 */
 	if(variables_equal(target, replacement) == FALSE){
-		return;
+		return FALSE;
 	}
 
 	/**
 	 * Otherwise overwrite the replacement area with a distinct copy of the replacement
 	 */
 	*replacement_area = emit_var_copy(replacement);
+	return TRUE;
 }
 
 
@@ -1871,12 +1874,18 @@ static inline void replace_all_variable_references_in_parameter_results(paramete
 /**
  * Replace all references of the target variable with the given replacement inside of a phi
  * parameter array
+ *
+ * This function returns TRUE if a change occurred and false if not
  */
-static inline void replace_all_variable_references_in_phi_parameters(phi_parameter_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement) {
+static inline u_int8_t replace_all_variable_references_in_phi_parameters(phi_parameter_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement) {
+	u_int8_t changed = FALSE;
+
 	for(int32_t i = 0; i < parameters->current_index; i++){
 		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
-		replace_target_variable_if_match(&(parameter->variable), target, replacement);
+		changed |= replace_target_variable_if_match(&(parameter->variable), target, replacement);
 	}
+
+	return changed;
 }
 
 
@@ -1916,9 +1925,15 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 			 * the worklist
 			 */
 			case THREE_ADDR_CODE_PHI_STMT:{
-				replace_all_variable_references_in_phi_parameters(&(cursor->parameters.phi_parameters), target, replacement);
-				if(find_trivial_phi_replacement(cursor) != NULL){
-					dynamic_array_add(worklist, cursor); 
+				u_int8_t replacement_occurred = replace_all_variable_references_in_phi_parameters(&(cursor->parameters.phi_parameters), target, replacement);
+
+				/**
+				 * *IF* we did do a replacement *AND* the phi is now trivial, then we can add it to
+				 * the worklist. We don't want to blindly add trivial phi's as there may be a bunch on the
+				 * worklist already
+				 */
+				if(replacement_occurred == TRUE && find_trivial_phi_replacement(cursor) != NULL){
+					dynamic_array_add(worklist, cursor);
 				}
 
 				break;
@@ -2027,6 +2042,7 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 		 * this value's trivial phi replacement
 		 */
 		instruction_t* trivial_phi = dynamic_array_delete_from_back(&phi_worklist);
+		basic_block_t* trivial_phi_block = trivial_phi->block_contained_in;
 		three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(trivial_phi);
 
 		/**
@@ -2043,7 +2059,7 @@ void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
 		 * look at
 		 */
 		reset_visit_status_for_function(function_blocks);
-		replace_all_variable_uses_with_given(trivial_phi->block_contained_in,
+		replace_all_variable_uses_with_given(trivial_phi_block,
 												trivial_phi->operands.oir.assignee,
 												trivial_phi_replacement,
 												&phi_worklist);
