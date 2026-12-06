@@ -334,6 +334,41 @@ static inline void mark_addressing_operands(dynamic_array_t* current_function_bl
 
 
 /**
+ * Mark the given block terminator as critical. We will only do this for branches
+ * and indirect jump statements, direct jumps have no dependence info and will
+ * never be swept in OIR
+ */
+static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
+	instruction_t* exit_statement = block->exit_statement;
+
+	switch(exit_statement->statement_type){
+		/**
+		 * Indirect jumps and branches need further traversal due to their
+		 * dependencies
+		 */
+		case THREE_ADDR_CODE_INDIRECT_JUMP_STMT:
+		case THREE_ADDR_CODE_BRANCH_STMT: {
+			if(exit_statement->mark == FALSE){
+				exit_statement->mark = TRUE;
+				dynamic_array_add(worklist, exit_statement);
+				block->contains_mark = TRUE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Anythign else do nothing
+		 */
+		default: {
+			break;
+		}
+	}
+}
+
+
+
+/**
  * The mark algorithm will go through and mark every operation(three address code statement) as
  * critical or noncritical. We will then go back through and see which operations are setting
  * those critical values
@@ -513,7 +548,9 @@ static void mark(dynamic_array_t* function_blocks){
 
 		switch(stmt->statement_type){
 			/**
-			 * All phi function parameters are considered to be important
+			 * Phi statements are a special case because they encode control flow and data. Not only
+			 * do we need to mark each parameter itself through our normal data dependence, we also
+			 * need to mark the terminators of every single block in each parameter as well
 			 */
 			case THREE_ADDR_CODE_PHI_STMT: {
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
@@ -723,54 +760,8 @@ static void mark(dynamic_array_t* function_blocks){
 		 */
 		basic_block_t* block = stmt->block_contained_in;
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
-			//Grab the block out of the RDF
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
-
-			//Grab out the exit statement
-			instruction_t* exit_statement = rdf_block->exit_statement;
-
-			//We'll now go based on what the exit statement is
-			switch(exit_statement->statement_type){
-				/**
-				 * An indirect jump means that we had some kind of switch statement. This
-				 * will be marked as important
-				 */
-				case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
-					//Avoids infinite loops
-					if(exit_statement->mark == FALSE){
-						//Mark it
-						exit_statement->mark = TRUE;
-						//Add it to the worklist
-						dynamic_array_add(&worklist, exit_statement);
-						//This now has a mark
-						rdf_block->contains_mark = TRUE;
-					}
-
-					break;
-				}
-
-				/**
-				 * This is the most common case, we'll have a branch that
-				 * ends the predecessor
-				 */
-				case THREE_ADDR_CODE_BRANCH_STMT: {
-					//Avoids infinite loops
-					if(exit_statement->mark == FALSE){
-						//Mark it
-						exit_statement->mark = TRUE;
-						//Add it to the worklist
-						dynamic_array_add(&worklist, exit_statement);
-						//This now has a mark
-						rdf_block->contains_mark = TRUE;
-					}
-
-					break;
-				}
-
-				//By default just leave
-				default:
-					break;
-			}
+			mark_block_terminator(rdf_block, &worklist);
 		}
 	}
 
@@ -1271,8 +1262,6 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 			/**
 			 * If j only has one predecessor then
 			 * 	merge i and j
-			 *
-			 * TODO THIS IS ALSO AN ISSUE FOR PHI STATEMENTS
 			 */
 			if(jumping_to_block->predecessors.current_index == 1){
 				//Delete the jump statement because it's now useless
@@ -1995,6 +1984,8 @@ cfg_t* optimize(cfg_t* cfg){
 			 */
 			perform_mark_and_sweep_pass(current_function_blocks, function_entry_block, function_exit_block);
 		}
+
+		print_all_cfg_blocks(cfg);
 
 		/**
 		 * PASS 3: Branch reduction
