@@ -1833,6 +1833,16 @@ static void replace_all_variable_references_in_initializer(three_addr_initialize
 
 
 /**
+ * Run through and replace all of the variables that match the target with copies of the given replacement
+ */
+static inline void replace_all_variable_references_in_parameter_array(dynamic_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement){
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		replace_target_variable_if_match((three_addr_var_t**)&(parameters->internal_array[i]), target, replacement);
+	}
+}
+
+
+/**
  * Replace all usages of the target variable with copies of the replacement inside of the given
  * parameter results array
  */

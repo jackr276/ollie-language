@@ -8572,6 +8572,8 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
  * against all of the others. If they all match, then it is redundant
  * and we will convert it into an assignment
  *
+ * THIS NEEDS TO BE UPDATED TO BE WHAT WE HAVE FROM THE GRAPH ANALYZER
+ *
  *
  * TODO WE NEED TO UNIFY TRIVIAL PHI INSTRUCTION SIMPLIFICATION
  *
@@ -9010,6 +9012,8 @@ static u_int8_t global_value_number_block(value_numbering_table_t* table, basic_
 	 * 	it have to be the exact same
 	 */
 	instruction_t* cursor = block->leader_statement;
+
+	//TODO WANT A HELPER TO CONVERT REDUNDANT PHIS
 
 	//TODO WE NEED TO REORIENT THIS TO KEEP THE PHIS UP FRONT
 
@@ -10624,6 +10628,8 @@ static void simplify(cfg_t* cfg){
 		 * see the most simplification action in this step
 		 */
 		run_simplifier(function_blocks, function_entry);
+
+		//TODO WE SHOULD MAKE THIS WHILE CHANGED
 
 		/**
 		 * Once we're confident that we've done all of the simplifying that we can, we 
