@@ -8565,55 +8565,6 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
 
 
 /**
- * Is the given phi function redundant? A phi function is redundant
- * if *all* of the variables inside of the phi function have ended
- * up becoming the same via the GVN pass. This is easy to check
- * because we just need to compare the phi function's first parameter
- * against all of the others. If they all match, then it is redundant
- * and we will convert it into an assignment
- *
- * THIS NEEDS TO BE UPDATED TO BE WHAT WE HAVE FROM THE GRAPH ANALYZER
- *
- *
- * TODO WE NEED TO UNIFY TRIVIAL PHI INSTRUCTION SIMPLIFICATION
- *
- * Return TRUE if it was redundant, FALSE if not. If it was redundant then
- * we will have transformed this into an assignment
- */
-static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t* table, instruction_t* phi_function){
-	/**
-	 * Extract the phi parameters and hold onto the first one for later use
-	 */
-	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
-	three_addr_var_t* first_parameter = get_phi_parameter_at_index(parameters, 0)->variable;
-
-	//Now run through every other parameter and compare
-	for(int32_t i = 1; i < parameters->current_index; i++){
-		phi_parameter_t* compare_to_param = get_phi_parameter_at_index(parameters, i);
-
-		//If these aren't equal then we fail out
-		if(variables_equal(first_parameter, compare_to_param->variable) == FALSE){
-			return FALSE;
-		}
-	}
-
-	//Deallocate the parameters array
-	phi_parameter_array_dealloc(&(phi_function->parameters.phi_parameters));
-
-	/**
-	 * If we survived to down here then the phi function is redundant. We will replace
-	 * this phi function with a regular copy assignment now
-	 */
-	phi_function->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	phi_function->operands.oir.operand1 = first_parameter;
-
-
-	//This was redundant
-	return TRUE;
-}
-
-
-/**
  * Special helper that will generate the GVN key for an addressing operand set. This is standard
  * across all expressions that use addressing operands
  */
