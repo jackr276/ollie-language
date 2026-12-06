@@ -1268,38 +1268,6 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 
 
 /**
- * Remove all of the successors from a given block. This handles all of the decoupling
- * that we need, so we shouldn't need to do anythign else to the block after this function
- * runs
- *
- * This is necessary because if we were to be deleting successors as we went along in the
- * block, we would be messing with the size of the array as we went along. This could lead to
- * memory corruption or to us missing some of the successors that we meant to delete
- */
-static inline void remove_all_successors(basic_block_t* block){
-	//Extract the number of successors
-	int32_t number_of_successors = block->successors.current_index;
-
-	//We'll need a stack VLA to hold all of these successors
-	basic_block_t* successors_to_remove[number_of_successors];
-
-	//Run through everything here and populate the removal array
-	for(int32_t i = 0; i < number_of_successors; i++){
-		successors_to_remove[i] = get_edge_at_index(&(block->successors), i)->block;
-	}
-
-	//Now we'll run through the array again and do our deletion
-	for(int32_t i = 0; i < number_of_successors; i++){
-		//Extract it
-		basic_block_t* successor_to_remove = successors_to_remove[i];
-
-		//Delete it
-		delete_successor(block, successor_to_remove);
-	}
-}
-
-
-/**
  * Is the given predecessor block valid for branch assignment folding into conditional moves? 
  *
  * Our criteria for this is as follows:
