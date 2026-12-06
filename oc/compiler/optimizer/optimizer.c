@@ -334,38 +334,17 @@ static inline void mark_addressing_operands(dynamic_array_t* current_function_bl
 
 
 /**
- * Mark the given block terminator as critical. We will only do this for branches
- * and indirect jump statements, direct jumps have no dependence info and will
- * never be swept in OIR
+ * Mark the given block terminator as critical. We must do this for regular jumps, indirect
+ * jumps and branches. That physical mark is extremely important
  */
 static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
 	instruction_t* exit_statement = block->exit_statement;
-
-	switch(exit_statement->statement_type){
-		/**
-		 * Indirect jumps and branches need further traversal due to their
-		 * dependencies
-		 */
-		case THREE_ADDR_CODE_INDIRECT_JUMP_STMT:
-		case THREE_ADDR_CODE_BRANCH_STMT: {
-			if(exit_statement->mark == FALSE){
-				exit_statement->mark = TRUE;
-				dynamic_array_add(worklist, exit_statement);
-				block->contains_mark = TRUE;
-			}
-
-			break;
-		}
-
-		/**
-		 * Anythign else do nothing
-		 */
-		default: {
-			break;
-		}
+	if(exit_statement->mark == FALSE){
+		exit_statement->mark = TRUE;
+		dynamic_array_add(worklist, exit_statement);
+		block->contains_mark = TRUE;
 	}
 }
-
 
 
 /**
@@ -556,6 +535,7 @@ static void mark(dynamic_array_t* function_blocks){
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
 					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
+					mark_block_terminator(phi_parameter->block, &worklist);
 				}
 
 				break;
@@ -1957,6 +1937,8 @@ cfg_t* optimize(cfg_t* cfg){
 		 */
 		perform_mark_and_sweep_pass(current_function_blocks, function_entry_block, function_exit_block);
 
+		print_all_cfg_blocks(cfg);
+
 		/**
 		 * PASS 2: certain common if-else assignments are good candidates for conditional moves in Ollie. We have
 		 * a dedicated pass that will crawl the function once and look for them. If it is able to find them, then
@@ -1984,8 +1966,6 @@ cfg_t* optimize(cfg_t* cfg){
 			 */
 			perform_mark_and_sweep_pass(current_function_blocks, function_entry_block, function_exit_block);
 		}
-
-		print_all_cfg_blocks(cfg);
 
 		/**
 		 * PASS 3: Branch reduction
