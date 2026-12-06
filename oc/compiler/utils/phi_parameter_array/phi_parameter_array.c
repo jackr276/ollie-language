@@ -67,6 +67,31 @@ void remove_parameter_with_block(phi_parameter_array_t* array, void* target_bloc
 
 
 /**
+ * Get the phi parameter that contains the given block. If none is found, NULL is returned
+ */
+phi_parameter_t* get_phi_parameter_for_block(phi_parameter_array_t* array, void* block){
+	/**
+	 * Spin through all of the phi parameters
+	 */
+	for(int32_t i = 0; i < array->current_index; i++){
+		phi_parameter_t* parameter = &(array->parameters[i]);
+
+		/**
+		 * Once we find a match, delete it and get out
+		 */
+		if(parameter->block == block){
+			return block;
+		}
+	}
+
+	/**
+	 * If we made it here then we found nothing so give back NULL
+	 */
+	return NULL;
+}
+
+
+/**
  * Print out the phi parameter array in a stylized way
  */
 void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_printing_mode_t printing_mode){
