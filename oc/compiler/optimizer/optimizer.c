@@ -1842,12 +1842,12 @@ simplification_type_t perform_branch_reduction_pass(dynamic_array_t* function_bl
 
 	/**
 	 * If we did end up simplifying at least one branch or block, we will recompute all control flow
-	 * relations as the old ones are now likely invalid
+	 * relations as the old ones are now likely invalid. We will also need to remove all trivial
+	 * phi functions, as odds are we've updated some phi functions during the clean run
 	 */
 	if(simplification_occurred == TRUE){
 		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
-
-		//TODO I THINK WE NEED PHI RECOMPUTATION HERE
+		remove_all_trivial_phi_functions(function_blocks);
 	}
 
 	return simplification_occurred == TRUE ? SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW : NO_SIMPLIFICATION;
