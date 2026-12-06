@@ -500,20 +500,20 @@ void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block)
 	 */
 	if(block->leader_statement != NULL){
 		insertee->next_statement = block->leader_statement;
-		insertee->previous_statement = NULL;
 		block->leader_statement->previous_statement = insertee;
 
 		block->leader_statement = insertee;
 	
 	/**
 	 * Otherwise there is no existing leader, so we'll just make
-	 * this the leader
+	 * this the leader and the exit statement
 	 */
 	} else {
 		insertee->previous_statement = NULL;
 		insertee->next_statement = NULL;
 
 		block->leader_statement = insertee;
+		block->exit_statement = insertee;
 	}
 }
 

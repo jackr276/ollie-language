@@ -943,7 +943,7 @@ static inline void pruned_phi_function_insertion(symtab_variable_record_t* varia
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			insert_instruction_as_leader(phi_stmt, node);
+			insert_instruction_as_leader(phi_stmt, df_node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
@@ -1081,7 +1081,7 @@ static inline void non_pruned_phi_function_insertion(symtab_variable_record_t* v
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			insert_instruction_as_leader(phi_stmt, node);
+			insert_instruction_as_leader(phi_stmt, df_node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
