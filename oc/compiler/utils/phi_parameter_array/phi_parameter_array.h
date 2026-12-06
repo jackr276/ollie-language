@@ -69,9 +69,14 @@ void phi_parameter_array_resize_for_index(phi_parameter_array_t* array, int32_t 
 void print_phi_parameter_array(FILE* fl, phi_parameter_array_t* array, variable_printing_mode_t printing_mode);
 
 /**
- * Remove all phi parameters with the given block. 
+ * Remove the phi parameter with the given block
  */
-void remove_phi_parameters_with_block(phi_parameter_array_t* array, void* target_block);
+void remove_parameter_with_block(phi_parameter_array_t* array, void* target_block);
+
+/**
+ * Get the phi parameter that contains the given block. If none is found, NULL is returned
+ */
+phi_parameter_t* get_phi_parameter_for_block(phi_parameter_array_t* array, void* block);
 
 /**
  * Deallocate a phi parameter array

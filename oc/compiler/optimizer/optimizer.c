@@ -7,6 +7,7 @@
 #include "optimizer.h"
 #include "../utils/constants.h"
 #include "../graph_analyzer/graph_analyzer.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/select.h>
@@ -787,10 +788,22 @@ static void mark(dynamic_array_t* function_blocks){
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
 	/**
+	 * Before we do anything else, we are going to need to modify all of the phi
+	 * functions in the "replacement" to no longer have parameters that reference
+	 * the given empty block. We will do this first
+	 */
+	edge_set_t* empty_block_predecessors = &(empty_block->predecessors);
+	instruction_t* phi_cursor = replacement->leader_statement;
+	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+
+		phi_cursor = phi_cursor->next_statement;
+	}
+
+	/**
 	 * Run through a clone of the empty block's predecessors. We need the clone
 	 * because we will be mutating the original predecessor set as we go
 	 */
-	edge_set_t clone = clone_edge_set(&(empty_block->predecessors));
+	edge_set_t clone = clone_edge_set(empty_block_predecessors);
 	for(int32_t i = 0; i < clone.current_index; i++){
 		/**
 		 * Grab the given predecessor out and *REMOVE* the empty block
@@ -880,9 +893,6 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	 */
 	delete_successor(empty_block, replacement);
 	edge_set_dealloc(&clone);
-
-	/**
-	 */
 }
 
 
