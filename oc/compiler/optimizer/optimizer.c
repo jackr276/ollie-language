@@ -780,13 +780,12 @@ static void mark(dynamic_array_t* function_blocks){
 
 
 /**
- * Replace all targets that jump to "empty block" with "replacement". This is a helper 
- * function for the "Empty Block Removal" step of clean()
- *
- * NOTE: we should never be dealing with analysis edges once we get here, so we'll blindly
- * go through the edge sets as needed
+ * Redirect all phi parameters in the replacement block that reference the given empty block. When
+ * we get here, we know that the empty block is completely empty, and that the replacement is the
+ * only successor of the given empty block
+ * 
  */
-static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
+static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* empty_block, basic_block_t* replacement_block){
 	/**
 	 * Before we do anything else, we are going to need to modify all of the phi
 	 * functions in the "replacement" to no longer have parameters that reference
@@ -815,12 +814,30 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 
 		phi_cursor = phi_cursor->next_statement;
 	}
+}
+
+
+
+/**
+ * Replace all targets that jump to "empty block" with "replacement". This is a helper 
+ * function for the "Empty Block Removal" step of clean()
+ *
+ * NOTE: we should never be dealing with analysis edges once we get here, so we'll blindly
+ * go through the edge sets as needed
+ */
+static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
+	/**
+	 * Before doing anything else, we will redirect all phi parameters in the replacement
+	 * that reference the empty block to be from the empty block's predecessors. This ensures
+	 * that all phi functions remain valid after doing this
+	 */
+	redirect_all_phi_parameters_from_empty_block(empty_block, replacement);
 
 	/**
 	 * Run through a clone of the empty block's predecessors. We need the clone
 	 * because we will be mutating the original predecessor set as we go
 	 */
-	edge_set_t clone = clone_edge_set(empty_block_predecessors);
+	edge_set_t clone = clone_edge_set(&(empty_block->predecessors));
 	for(int32_t i = 0; i < clone.current_index; i++){
 		/**
 		 * Grab the given predecessor out and *REMOVE* the empty block
