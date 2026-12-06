@@ -795,6 +795,23 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	edge_set_t* empty_block_predecessors = &(empty_block->predecessors);
 	instruction_t* phi_cursor = replacement->leader_statement;
 	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+		phi_parameter_t* parameter = get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), empty_block);
+		//TODO REMOVEME JUST A CHECK
+		if(parameter == NULL){
+			printf("NO PHI PARAMETER FOR EMPTY BLOCK .L%d IN REPLACEMENT\n\n\n", empty_block->block_id);
+			exit(1);
+		}
+
+		for(int i = 0; i < empty_block_predecessors->current_index; i++){
+			basic_block_t* predecessor = get_edge_at_index(empty_block_predecessors, i)->block;
+
+			if(get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), predecessor) == NULL){
+				phi_parameter_t new_parameter = {parameter->variable, predecessor};
+				add_phi_parameter_to_parameter_array(&(phi_cursor->parameters.phi_parameters), &new_parameter);
+			}
+		}
+
+		remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), empty_block);
 
 		phi_cursor = phi_cursor->next_statement;
 	}
