@@ -1776,7 +1776,7 @@ static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_
 /**
  * Replace the given target with the replacement if the two variables match
  */
-static inline void replace_result_if_match(three_addr_var_t** target, three_addr_var_t* replacement){
+static inline void replace_target_variable_if_match(three_addr_var_t** target, three_addr_var_t* replacement){
 	/**
 	 * No match - do not replace
 	 */
@@ -1797,14 +1797,27 @@ static inline void replace_result_if_match(three_addr_var_t** target, three_addr
  * initializers can be defined recursively
  */
 static void replace_all_variable_references_in_initializer(three_addr_initializer_t* initializer, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * Spin through all values in the given initializer. We only care about variables
+	 * and sub-initializers for our purposes here 
+	 */
 	for(int32_t i = 0; i < initializer->results.results_current_index; i++){
 		initializer_result_t* result = get_intializer_result_at_index(initializer, i);
 		switch(result->result_type){
 			case INITIALIZER_RESULT_TYPE_CONSTANT: {
 				break;
 			}
-		}
 
+			case INITIALIZER_RESULT_TYPE_VARIABLE: {
+				replace_target_variable_if_match(&(result->value.variable_value), replacement);
+				break;
+			}
+
+			case INITIALIZER_RESULT_TYPE_SUB_INITIALIZER: {
+				replace_all_variable_references_in_initializer(result->value.initializer_value, target, replacement);
+				break;
+			} 
+		}
 	}
 }
 
@@ -1852,8 +1865,14 @@ static void replace_all_variable_uses_with_given(basic_block_t* block, three_add
 			case THREE_ADDR_CODE_INITIALIZER_STMT: {
 
 		    }
-			
 
+			/**
+			 *
+			 */
+			default: {
+
+				break;
+		 	}
 		}
 
 		cursor = cursor->next_statement;
