@@ -9274,6 +9274,20 @@ static u_int8_t global_value_numbering_pass(basic_block_t* function_entry_block,
 
 
 /**
+ * Remove all phi parameters for all phi functions in the target block
+ * with the given block. This will often leave trivial phi functions
+ * that need to be cleaned up by a later trivial phi removal pass
+ */
+static inline void remove_all_phi_parameters_with_given_block(basic_block_t* target, basic_block_t* given){
+	instruction_t* phi_cursor = target->leader_statement;
+	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+		remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), given);
+		phi_cursor = phi_cursor->next_statement;
+	}
+}
+
+
+/**
  * Eliminate the given branch if possible. To do this, we'll need to trace up
  * the block to find the statement that this branch "relies on". If we are able
  * to prove what flags that statement will set via a simulation, then we will
@@ -9377,6 +9391,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 	 */
 	if(result_block == if_block){
 		delete_successor(block, else_block);
+		remove_all_phi_parameters_with_given_block(else_block, block);
 
 	/**
 	 * Second option is that the result is equal to the ELSE block. This means
@@ -9385,6 +9400,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 	 */
 	} else {
 		delete_successor(block, if_block);
+		remove_all_phi_parameters_with_given_block(if_block, block);
 	}
 
 	/**
@@ -9487,6 +9503,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		 * Completely unlink these two blocks
 		 */
 		delete_successor(block, successor->block);
+		remove_all_phi_parameters_with_given_block(successor->block, block);
 	}
 
 	edge_set_dealloc(&successors);
@@ -9607,6 +9624,15 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
 		 * did any elimination upon leaving this loop
 		 */
 		elimination_occurred |= control_flow_elimination_occurred;
+
+		/**
+		 * If elimination did occur, there is a good chance that a bunch of phi functions
+		 * have been made entirely redundant. As such, we'll go through and clean up
+		 * any redundant phi functions now. This is only the first pass that does this. There
+		 * will be 2 other passes for phi function elimination in the mark and sweep pass and
+		 * the branch reduction pass
+		 */
+		remove_all_trivial_phi_functions(function_blocks);
 
 		/**
 		 * If we make it here then we were able to eliminate at least 1 control flow statement from the function CFG.
