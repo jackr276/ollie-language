@@ -7163,8 +7163,8 @@ static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast
 	 * We can emit the instruction off the bat. We know that all system call instructions assign
 	 * to a u64 variable. all parameters are also u64's
 	 */
-	three_addr_var_t* assignee = emit_temp_var(u64);
-	instruction_t* system_call_instruction = emit_system_call_instruction(emit_temp_var(u64), line_number);
+	three_addr_var_t* system_call_assignee = emit_temp_var(u64);
+	instruction_t* system_call_instruction = emit_system_call_instruction(system_call_assignee, line_number);
 	parameter_results_array_t* parameter_results = &(system_call_instruction->call_storage.parameter_results);
 
 	/**
@@ -7184,12 +7184,24 @@ static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast
 	}
 
 	/**
-	 * We can now add the system call instruction, package up the results and return
+	 * Add this statement into the block now
 	 */
 	add_statement(current_block, system_call_instruction);
+
+	/**
+	 * For interference purposes, we will emit one final assignment of the result to a new
+	 * temporary variable after the system call
+	 */
+	three_addr_var_t* final_result = emit_temp_var(u64);
+	instruction_t* result_assignment = emit_assignment_instruction(final_result, system_call_assignee, line_number);
+	add_statement(current_block, result_assignment);
+
+	/**
+	 * We can now add the system call instruction, package up the results and return
+	 */
 	results.final_block = current_block;
 	results.operation_sets_branchable_flags = FALSE;
-	results.result_value.result_var = assignee;
+	results.result_value.result_var = final_result;
 	return results;
 }
 
