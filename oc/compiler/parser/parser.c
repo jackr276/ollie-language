@@ -3249,6 +3249,21 @@ static generic_ast_node_t* function_call(ollie_token_stream_t* token_stream, sid
 
 
 /**
+ * A system call statement is a unique builtin function-call like statement in Ollie that goes
+ * directly into an assembly level system call. There are special restrictions on the parameter
+ * types and length that are different from other function calls
+ *
+ * NOTE: by the time we get here, we have already seen and consumed the syscall token
+ *
+ * BNF Rule: <system_call> ::= syscall(<system_call_number>, <syscall_param>{1:7})
+ */
+static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_type_t side){
+
+	//TODO
+}
+
+
+/**
  * Handle a sizeof statement. Sizeof statements rely on compile-time knowledge 
  * of a type size. This works great for everything *except* elaborative parameters
  * because their size varies. The specialized "paramcount" keyword is used for that. If
@@ -3852,8 +3867,13 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 			return function_call(token_stream, side);
 		}
 
-		case SYSCALL:
-
+		/**
+		 * Syscall statements are like their own specialized function call. We will
+		 * go to the dedicated rule for them
+		 */
+		case SYSCALL: {
+			return system_call(token_stream, side);
+		}
 
 		default: {
 			sprintf(info, "Expected identifier, constant or (<expression>), but got %s", lexitem_to_string(&lookahead));
