@@ -2174,7 +2174,7 @@ static void print_parameter_results_array(FILE* fl, parameter_results_array_t* a
 
 		switch(result->result_type){
 			case PARAM_RESULT_TYPE_VAR: {
-				print_variable(fl, result->param_result.variable_result, PRINTING_VAR_INLINE);
+				print_variable(fl, result->param_result.variable_result, printing_mode);
 				break;
 			}
 
@@ -2184,13 +2184,34 @@ static void print_parameter_results_array(FILE* fl, parameter_results_array_t* a
 			}
 
 			case PARAM_RESULT_TYPE_INITIALIZER: {
-				print_initializer(fl, result->param_result.initializer_result, PRINTING_VAR_INLINE);
+				print_initializer(fl, result->param_result.initializer_result, printing_mode);
 				break;
 			}
 		}
 
 		//Comma printing if appropriate
 		if(i != array->current_index - 1){
+			fprintf(fl, ", ");
+		}
+	}
+
+	fprintf(fl, ")");
+}
+
+
+/**
+ * Print out a generic three address variable parameter array. It is assumed that all entries in the
+ * dynamic array are in fact three address variable pointers
+ */
+static void print_parameter_array(FILE* fl, dynamic_array_t* parameter_array, variable_printing_mode_t printing_mode){
+	fprintf(fl, "(");
+
+	for(int32_t i = 0; i < parameter_array->current_index; i++){
+		three_addr_var_t* func_param = dynamic_array_get_at(parameter_array, i);
+		print_variable(fl, func_param, printing_mode);
+
+		//If we need to, print out a comma
+		if(i != parameter_array->current_index - 1){
 			fprintf(fl, ", ");
 		}
 	}
@@ -2844,7 +2865,7 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			}
 
 			//No matter what, we'll need to see the "call" keyword, followed by the function name
-			fprintf(fl, "call %s(", stmt->call_storage.called_function->func_name.string);
+			fprintf(fl, "call %s", stmt->call_storage.called_function->func_name.string);
 
 			/**
 			 * Function call statements may or may not have been fully lowered into OIR by the
@@ -2852,29 +2873,17 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 * keeps track of this for us
 			 */
 			if(stmt->call_storage.has_been_lowered == FALSE){
+				print_parameter_results_array(fl, &(stmt->call_storage.parameter_results), PRINTING_VAR_INLINE);
 
 			/**
 			 * If we've updated it to the point where it's using the regular parameters
 			 * array we can go through and print that out
 			 */
 			} else {
-				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
-					
-					//Print this out here
-					print_variable(fl, func_param, PRINTING_VAR_INLINE);
-
-					//If we need to, print out a comma
-					if(i != stmt->parameters.function_call_parameters.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
+				print_parameter_array(fl, &(stmt->parameters.function_call_parameters), PRINTING_VAR_INLINE);
 			}
 
-			//Now at the very end, close the whole thing out
-			fprintf(fl, ")\n");
+			fprintf(fl, "\n");
 			break;
 
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
@@ -2896,14 +2905,11 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 				fprintf(fl, " <- ");
 			}
 
-			//Print out the call here
+			/**
+			 * Print out the call and the variable
+			 */
 			fprintf(fl, "call *");
-
-			//Now we'll use the helper to print the variable name
 			print_variable(fl, stmt->operands.oir.operand1, PRINTING_VAR_INLINE);
-
-			//Now we can print the opening parenthesis
-			fprintf(fl, "(");
 
 			/**
 			 * Function call statements may or may not have been fully lowered into OIR by the
@@ -2911,49 +2917,17 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 * keeps track of this for us
 			 */
 			if(stmt->call_storage.has_been_lowered == FALSE){
-				for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-					parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-					switch(result->result_type){
-						case PARAM_RESULT_TYPE_VAR:
-							print_variable(fl, result->param_result.variable_result, PRINTING_VAR_INLINE);
-							break;
-						case PARAM_RESULT_TYPE_CONST:
-							print_three_addr_constant(fl, result->param_result.constant_result);
-							break;
-						case PARAM_RESULT_TYPE_INITIALIZER:
-							print_initializer(fl, result->param_result.initializer_result, PRINTING_VAR_INLINE);
-							break;
-					}
-
-					//Comma printing if appropriate
-					if(i != stmt->call_storage.parameter_results.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
+				print_parameter_results_array(fl, &(stmt->call_storage.parameter_results), PRINTING_VAR_INLINE);
 
 			/**
 			 * If we've updated it to the point where it's using the regular parameters
 			 * array we can go through and print that out
 			 */
 			} else {
-				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
-					
-					//Print this out here
-					print_variable(fl, func_param, PRINTING_VAR_INLINE);
-
-					//If we need to, print out a comma
-					if(i != stmt->parameters.function_call_parameters.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
+				print_parameter_array(fl, &(stmt->parameters.function_call_parameters), PRINTING_VAR_INLINE);
 			}
 
-			//Now at the very end, close the whole thing out
-			fprintf(fl, ")\n");
+			fprintf(fl, "\n");
 			break;
 
 		case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT:
