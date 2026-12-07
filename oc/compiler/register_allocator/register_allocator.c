@@ -782,8 +782,8 @@ static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_
 	/**
 	 * There may be function params. If there are just spin through and handle them
 	 */
-	for(int32_t i = 0; i < instruction->parameters.current_index; i++){
-		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters), i);
+	for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
 		assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, parameter);
 	}
 }
@@ -874,8 +874,8 @@ static void construct_live_ranges_in_block(basic_block_t* basic_block, dynamic_a
 			 */
 			case CALL:
 				//Do all of the parameters first
-				for(int32_t i = 0; i < current->parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters), i);
+				for(int32_t i = 0; i < current->parameters.function_call_parameters.current_index; i++){
+					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters.function_call_parameters), i);
 
 					//This should never be null so we don't need to check
 					add_live_range_to_use_set(parameter->associated_live_range, basic_block);
@@ -903,8 +903,8 @@ static void construct_live_ranges_in_block(basic_block_t* basic_block, dynamic_a
 				add_live_range_to_use_set(current->operands.x86.source_register1->associated_live_range, basic_block);
 
 				//Do all of the parameters first
-				for(int32_t i = 0; i < current->parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters), i);
+				for(int32_t i = 0; i < current->parameters.function_call_parameters.current_index; i++){
+					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters.function_call_parameters), i);
 
 					//This should never be null so we don't need to check
 					add_live_range_to_use_set(parameter->associated_live_range, basic_block);
@@ -1210,9 +1210,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	 */
 	dynamic_array_t live_after = clone_dynamic_array(&(block->live_out));
 
-	//For later use
-	dynamic_array_t operation_function_parameters;
-	
 	//We will crawl our way up backwards through the CFG
 	instruction_t* operation = block->exit_statement;
 
@@ -1307,20 +1304,21 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 */
 		switch(operation->instruction_type){
 			case CALL:
-			case INDIRECT_CALL:
+			case INDIRECT_CALL: {
 				//Grab it out
-				operation_function_parameters = operation->parameters;
+				dynamic_array_t* operation_function_parameters = &(operation->parameters.function_call_parameters);
 
 				//Let's go through all of these and add them to LIVE_NOW
-				for(u_int16_t i = 0; i < operation_function_parameters.current_index; i++){
+				for(int32_t i = 0; i < operation_function_parameters->current_index; i++){
 					//Extract the variable
-					three_addr_var_t* variable = dynamic_array_get_at(&operation_function_parameters, i);
+					three_addr_var_t* variable = dynamic_array_get_at(operation_function_parameters, i);
 
 					//Add it to live_now
 					add_live_now_live_range(variable->associated_live_range, &live_after);
 				}
 
 				break;
+			}
 
 			//By default do nothing
 			default:
@@ -1568,9 +1566,9 @@ static void calculate_all_interference_in_block(basic_block_t* block){
 			case CALL:
 			case INDIRECT_CALL:
 				//Let's go through all of these and add them to LIVE_NOW
-				for(u_int16_t i = 0; i < operation->parameters.current_index; i++){
+				for(int32_t i = 0; i < operation->parameters.function_call_parameters.current_index; i++){
 					//Extract the variable
-					three_addr_var_t* variable = dynamic_array_get_at(&(operation->parameters), i);
+					three_addr_var_t* variable = dynamic_array_get_at(&(operation->parameters.function_call_parameters), i);
 
 					//Add it to live_now for the appropriate set
 					if(variable->associated_live_range->live_range_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
@@ -1763,9 +1761,9 @@ static void calculate_target_interference_in_block(basic_block_t* block, live_ra
 			case CALL:
 			case INDIRECT_CALL:
 				//Let's go through all of these and add them to LIVE_NOW
-				for(u_int16_t i = 0; i < operation->parameters.current_index; i++){
+				for(int32_t i = 0; i < operation->parameters.function_call_parameters.current_index; i++){
 					//Extract the variable
-					three_addr_var_t* variable = dynamic_array_get_at(&(operation->parameters), i);
+					three_addr_var_t* variable = dynamic_array_get_at(&(operation->parameters.function_call_parameters), i);
 
 					//Add it to live_now for the appropriate set
 					if(variable->associated_live_range->live_range_class == target_class){
@@ -2011,15 +2009,15 @@ static void precolor_instruction(instruction_t* instruction){
 			 */
 
 			//Grab the parameters out
-			dynamic_array_t function_params = instruction->parameters;
+			dynamic_array_t* function_params = &(instruction->parameters.function_call_parameters);
 
 			int32_t general_purpose_parameter_order = 0;
 			int32_t sse_parameter_order = 0;
 
 			//Run thorugh all of the params and precolor
-			for(int32_t i = 0; i < function_params.current_index; i++){
+			for(int32_t i = 0; i < function_params->current_index; i++){
 				//Grab it out
-				three_addr_var_t* param = dynamic_array_get_at(&function_params, i);
+				three_addr_var_t* param = dynamic_array_get_at(function_params, i);
 
 				//Now that we have it, we'll grab it's live range
 				live_range_t* param_live_range = param->associated_live_range;
@@ -2160,8 +2158,8 @@ static void compute_block_level_used_and_assigned_sets(basic_block_t* block){
 			 */
 			case CALL:
 				//Do all of the parameters first
-				for(int32_t i = 0; i < cursor->parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters), i);
+				for(int32_t i = 0; i < cursor->parameters.function_call_parameters.current_index; i++){
+					three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters.function_call_parameters), i);
 
 					//This should never be null so we don't need to check
 					add_live_range_to_use_set(parameter->associated_live_range, block);
@@ -2189,8 +2187,8 @@ static void compute_block_level_used_and_assigned_sets(basic_block_t* block){
 				add_live_range_to_use_set(cursor->operands.x86.source_register1->associated_live_range, block);
 
 				//Do all of the parameters first
-				for(int32_t i = 0; i < cursor->parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters), i);
+				for(int32_t i = 0; i < cursor->parameters.function_call_parameters.current_index; i++){
+					three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters.function_call_parameters), i);
 
 					//This should never be null so we don't need to check
 					add_live_range_to_use_set(parameter->associated_live_range, block);
@@ -2987,12 +2985,12 @@ static instruction_t* handle_instruction_level_spilling(symtab_function_record_t
 	//Run through all function parameters
 	if(instruction->instruction_type != PHI_FUNCTION){
 		//Extract it
-		dynamic_array_t parameters = instruction->parameters;
+		dynamic_array_t* parameters = &(instruction->parameters.function_call_parameters);
 
 		//Run through and check them all
-		for(u_int16_t i = 0; i < parameters.current_index; i++){
+		for(u_int16_t i = 0; i < parameters->current_index; i++){
 			//Extract it
-			three_addr_var_t* parameter = dynamic_array_get_at(&parameters, i);
+			three_addr_var_t* parameter = dynamic_array_get_at(parameters, i);
 
 			//Invoke the helper
 			handle_source_spill(function, live_ranges, parameter, spill_range, currently_spilled, instruction, spill_region->function_local_base_address);

@@ -1393,7 +1393,7 @@ static inline instruction_t* handle_return_by_copy_parameter(instruction_t* call
 	/**
 	 * The region variable goes into the parameter array
 	 */
-	dynamic_array_add(&(call_statement->parameters), region_variable);
+	dynamic_array_add(&(call_statement->parameters.function_call_parameters), region_variable);
 
 	/**
 	 * Give back the parameter assignment that has the return region memory address
@@ -2055,7 +2055,7 @@ static inline void store_gp_parameter(instruction_t* call_statement, generic_typ
 		}
 
 		//Once done we can add this to the list of parameters
-		dynamic_array_add(&(call_statement->parameters), parameter_variable);
+		dynamic_array_add(&(call_statement->parameters.function_call_parameters), parameter_variable);
 
 	} else {
 		/**
@@ -2159,7 +2159,7 @@ static inline void store_sse_parameter(instruction_t* call_statement, generic_ty
 		}
 
 		//Once done we can add this to the list of parameters
-		dynamic_array_add(&(call_statement->parameters), parameter_variable);
+		dynamic_array_add(&(call_statement->parameters.function_call_parameters), parameter_variable);
 
 	} else {
 		//Create a stack region for this type and get a variable for it
@@ -2441,7 +2441,7 @@ static void lower_call_statement(instruction_t* call_statement){
 	 * the hassle) so we can allocate now
 	 */
 	if(non_elaborative_param_count > 0 || called_function_signature->returns_by_copy == TRUE){
-		call_statement->parameters = dynamic_array_alloc();
+		call_statement->parameters.function_call_parameters = dynamic_array_alloc();
 	}
 
 	/**
@@ -2679,8 +2679,8 @@ static inline void populate_use_counts_for_function(dynamic_array_t* function_bl
 			increment_use_counts_for_intializer_members(instruction_cursor->operands.oir.initializer_operand);
 
 			//If we have function parameters be sure to include those as well
-			for(int32_t j = 0; j < instruction_cursor->parameters.current_index; j++){
-				increment_use_count_for_variable(dynamic_array_get_at(&(instruction_cursor->parameters), j));
+			for(int32_t j = 0; j < instruction_cursor->parameters.function_call_parameters.current_index; j++){
+				increment_use_count_for_variable(dynamic_array_get_at(&(instruction_cursor->parameters.function_call_parameters), j));
 			}
 
 			instruction_cursor = instruction_cursor->next_statement;
@@ -8565,64 +8565,6 @@ static void concatenate_integer_to_value_name_string(int64_t integer, dynamic_st
 
 
 /**
- * Is the given phi function redundant? A phi function is redundant
- * if *all* of the variables inside of the phi function have ended
- * up becoming the same via the GVN pass. This is easy to check
- * because we just need to compare the phi function's first parameter
- * against all of the others. If they all match, then it is redundant
- * and we will convert it into an assignment
- *
- * Return TRUE if it was redundant, FALSE if not. If it was redundant then
- * we will have transformed this into an assignment
- */
-static inline u_int8_t convert_phi_function_if_redundant(value_numbering_table_t* table, instruction_t* phi_function){
-	//Extract the parameters
-	dynamic_array_t* parameters = &(phi_function->parameters);
-
-	//Grab the first parameter
-	three_addr_var_t* first_parameter = dynamic_array_get_at(parameters, 0);
-
-	//Now run through every other parameter and compare
-	for(int32_t i = 1; i < parameters->current_index; i++){
-		three_addr_var_t* compare_to_param = dynamic_array_get_at(parameters, i);
-
-		//If these aren't equal then we fail out
-		if(variables_equal(first_parameter, compare_to_param) == FALSE){
-			return FALSE;
-		}
-	}
-
-	//Deallocate the parameters array
-	dynamic_array_dealloc(&(phi_function->parameters));
-
-	/**
-	 * If we survived to down here then the phi function is redundant. We will replace
-	 * this phi function with a regular copy assignment now
-	 */
-	phi_function->statement_type = THREE_ADDR_CODE_ASSN_STMT;
-	phi_function->operands.oir.operand1 = first_parameter;
-
-	/**
-	 * We will now also create a value number for the phi assignee
-	 * to be replaced by whatever the simplfication came out to be
-	 */
-	dynamic_string_t value_name = dynamic_string_alloc();
-
-	//Get the value name string of the assignee
-	concatenate_value_name_string(phi_function->operands.oir.assignee, &value_name);
-
-	/**
-	 * Store this in here so that every reference to the old assignee
-	 * can become the first parameter
-	 */
-	add_value_number_expression(table, first_parameter, &value_name);
-
-	//This was redundant
-	return TRUE;
-}
-
-
-/**
  * Special helper that will generate the GVN key for an addressing operand set. This is standard
  * across all expressions that use addressing operands
  */
@@ -8739,12 +8681,12 @@ static inline void generate_gvn_key_for_instruction(instruction_t* instruction, 
 			dynamic_string_concatenate(textual_key, "PHI");
 
 			//Concatenate the variable name of each of the parameters onto the end
-			for(int32_t i = 0; i < instruction->parameters.current_index; i++){
-				//Extract the var
-				three_addr_var_t* variable = dynamic_array_get_at(&(instruction->parameters), i);
+			for(int32_t i = 0; i < instruction->parameters.phi_parameters.current_index; i++){
+				//Get the value out
+				phi_parameter_t* parameter = get_phi_parameter_at_index(&(instruction->parameters.phi_parameters), i);
 
 				//Grab it's value name
-				concatenate_value_name_string(variable, textual_key);
+				concatenate_value_name_string(parameter->variable, textual_key);
 			}
 
 			break;
@@ -8914,18 +8856,111 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 	gvn_equivalent = get_gvn_equivalent_variable(table, instruction->operands.oir.destination_address_expression.address_operand2);
 	substitution_occured |= replace_rhs_variable(&(instruction->operands.oir.destination_address_expression.address_operand2), gvn_equivalent);
 
-	for(int32_t i = 0; i < instruction->parameters.current_index; i++){
-		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters), i);
+	/**
+	 * Some statements have special parameter areas that need to be accounted for
+	 */
+	switch(instruction->statement_type){
+		case THREE_ADDR_CODE_FUNC_CALL:
+		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+			dynamic_array_t* parameters = &(instruction->parameters.function_call_parameters);
+			for(int32_t i = 0; i < parameters->current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(parameters, i);
 
-		//Only replace if they're different
-		gvn_equivalent = get_gvn_equivalent_variable(table, parameter);
-		if(parameter != gvn_equivalent){
-			dynamic_array_set_at(&(instruction->parameters), gvn_equivalent, i);
-			substitution_occured = TRUE;
+				//Only replace if they're different
+				gvn_equivalent = get_gvn_equivalent_variable(table, parameter);
+				if(parameter != gvn_equivalent){
+					dynamic_array_set_at(parameters, gvn_equivalent, i);
+					substitution_occured = TRUE;
+				}
+			}
+
+			break;
 		}
+
+		case THREE_ADDR_CODE_PHI_STMT: {
+			phi_parameter_array_t* phi_parameters = &(instruction->parameters.phi_parameters);
+			for(int32_t i = 0; i < phi_parameters->current_index; i++){
+				phi_parameter_t* parameter = get_phi_parameter_at_index(phi_parameters, i);
+
+				//Only replace if they're different
+				gvn_equivalent = get_gvn_equivalent_variable(table, parameter->variable);
+				if(parameter->variable != gvn_equivalent){
+					parameter->variable = gvn_equivalent;
+					substitution_occured = TRUE;
+				}
+			}
+
+			break;
+	    }
+
+		default: {
+			break;
+	 	}
 	}
 
 	return substitution_occured;
+}
+
+
+/**
+ * Is the given phi function trivial? Here is the list of rules
+ * that we will use to determine this:
+ *
+ * General rule for determining trivial phis:
+ * 	1.) all operands are the same variable:
+ * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
+ *  2.) There is only one operand:
+ *  	x_5 <- PHI([x_4, .L11])
+ *  3.) There is more than one operand, and any number of operands
+ *  	match the assignee
+ *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
+ *
+ * This function returns the trivial phi replacement variable if the phi
+ * is trivial, and NULL if it is not
+ */
+static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_function){
+	/**
+	 * Extract the parameters, initially the trivial phi replacement is NULL
+	 */
+	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+	three_addr_var_t* phi_replacement = NULL;
+
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
+
+		/**
+		 * From Case 3: if the phi parameter is equal to the assignee, then this
+		 * may be trivial *IF* all other variables are the same
+		 */
+		if(variables_equal(parameter->variable, phi_function->operands.oir.assignee) == TRUE){
+			continue;
+		}
+
+		/**
+		 * Now if we get here and the phi replacement is still NULL, this is the
+		 * first variable that we've seen. We'll store this variable in it
+		 */
+		if(phi_replacement == NULL){
+			phi_replacement = parameter->variable;
+			continue;
+		}
+
+		/**
+		 * From case 1/case 2: If we have a variable mismatch, then this
+		 * phi function is not trivial because we have more than one different
+		 * kind of parameter that is *NOT* the assignee. We'll return NULL to
+		 * denote this
+		 */
+		if(variables_equal(phi_replacement, parameter->variable) == FALSE){
+			return NULL;
+		}
+	}
+
+	/**
+	 * If we make it down here then the phi is trivial so give back
+	 * the replacement variable
+	 */
+	return phi_replacement;
 }
 
 
@@ -8939,7 +8974,7 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
  *
  * Algorithm Dominator Value Numbering Traversal(block b):
  * 	for each phi node in b:
- * 		if phi node is redundant then:
+ * 		if phi node is trivial then:
  * 			remove it
  * 			continue
  *
@@ -8965,45 +9000,47 @@ static u_int8_t global_value_number_block(value_numbering_table_t* table, basic_
 
 	/**
 	 * 	for each phi node in b:
-	 * 		if phi node is redundant then:
-	 * 			convert it to an assignment
-	 * 			continue
+	 * 		if phi node is trivial then:
+	 * 			set the value number to be the trivial phi replacement
+	 * 			remove it
 	 *
-	 * 		set the value number as the assigned var name
-	 * 		add phi instruction to hash table
+	 * 		else:
+	 * 			set the value number as the assigned var name
+	 * 			add phi instruction to hash table
 	 *
 	 * 	For a phi node to be redundant, all of the values inside of
 	 * 	it have to be the exact same
 	 */
 	instruction_t* cursor = block->leader_statement;
-
-	//So long as we see phi functions
 	while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-		//It's redundant so we continue out
-		if(convert_phi_function_if_redundant(table, cursor) == TRUE){
-			//This is a simplification
-			simplification_occured = TRUE;
-
-			//Onto the next one
-			cursor = cursor->next_statement;
-			continue;
-		}
-		
 		/**
-		 * Otherwise we will need to save this value inside of the hash table. We
-		 * will generate the value name for it and save it inside. We need to do
-		 * this so that we have a trail of where it came from
+		 * Attempt to find a trivial phi replacement. If this variable is not NULL, it
+		 * means that this phi function has been made trivial and can be removed
 		 */
-		dynamic_string_t textual_key = dynamic_string_alloc();
+		three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(cursor);
+		if(trivial_phi_replacement != NULL) {
+			dynamic_string_t value_name = dynamic_string_alloc();
+			concatenate_value_name_string(cursor->operands.oir.assignee, &value_name);
+			add_value_number_expression(table, trivial_phi_replacement, &value_name);
 
-		//Generate the value name like so
-		generate_gvn_key_for_instruction(cursor, &textual_key);
-		
-		//Now add this in with the key as our name, and the value as the assignee
-		add_value_number_expression(table, cursor->operands.oir.assignee, &textual_key);
-		
-		//Bump it up
-		cursor = cursor->next_statement;
+			/**
+			 * This phi statement is useless, so we can delete it
+			 */
+			instruction_t* temp = cursor;
+			cursor = cursor->next_statement;
+			delete_statement(temp);
+
+		/**
+		 * Otherwise the phi statement is not trivial, so we will need to generate a value
+		 * name for it and save the entire phi function in the table
+		 */
+		} else {
+			dynamic_string_t textual_key = dynamic_string_alloc();
+			generate_gvn_key_for_instruction(cursor, &textual_key);
+			add_value_number_expression(table, cursor->operands.oir.assignee, &textual_key);
+
+			cursor = cursor->next_statement;
+		}
 	}
 	
 	/**
@@ -9234,6 +9271,20 @@ static u_int8_t global_value_numbering_pass(basic_block_t* function_entry_block,
 
 
 /**
+ * Remove all phi parameters for all phi functions in the target block
+ * with the given block. This will often leave trivial phi functions
+ * that need to be cleaned up by a later trivial phi removal pass
+ */
+static inline void remove_all_phi_parameters_with_given_block(basic_block_t* target, basic_block_t* given){
+	instruction_t* phi_cursor = target->leader_statement;
+	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+		remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), given);
+		phi_cursor = phi_cursor->next_statement;
+	}
+}
+
+
+/**
  * Eliminate the given branch if possible. To do this, we'll need to trace up
  * the block to find the statement that this branch "relies on". If we are able
  * to prove what flags that statement will set via a simulation, then we will
@@ -9337,6 +9388,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 	 */
 	if(result_block == if_block){
 		delete_successor(block, else_block);
+		remove_all_phi_parameters_with_given_block(else_block, block);
 
 	/**
 	 * Second option is that the result is equal to the ELSE block. This means
@@ -9345,6 +9397,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 	 */
 	} else {
 		delete_successor(block, if_block);
+		remove_all_phi_parameters_with_given_block(if_block, block);
 	}
 
 	/**
@@ -9447,6 +9500,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 		 * Completely unlink these two blocks
 		 */
 		delete_successor(block, successor->block);
+		remove_all_phi_parameters_with_given_block(successor->block, block);
 	}
 
 	edge_set_dealloc(&successors);
@@ -9565,6 +9619,15 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
 		 * did any elimination upon leaving this loop
 		 */
 		elimination_occurred |= control_flow_elimination_occurred;
+
+		/**
+		 * If elimination did occur, there is a good chance that a bunch of phi functions
+		 * have been made entirely redundant. As such, we'll go through and clean up
+		 * any redundant phi functions now. This is only the first pass that does this. There
+		 * will be 2 other passes for phi function elimination in the mark and sweep pass and
+		 * the branch reduction pass
+		 */
+		remove_all_trivial_phi_functions(function_blocks);
 
 		/**
 		 * If we make it here then we were able to eliminate at least 1 control flow statement from the function CFG.

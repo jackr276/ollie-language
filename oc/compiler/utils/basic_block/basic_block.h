@@ -411,6 +411,29 @@ static inline void print_cfg_edge_no_stylization(FILE* fl, cfg_edge_t* edge){
 
 
 /**
+ * Does the given block have the given variable inside of it's assigned set? This does
+ * a simple crawl of the assigned array to find out
+ */
+static inline u_int8_t does_block_assign_variable(basic_block_t* block, three_addr_var_t* variable){
+	for(int32_t i = 0; i < block->assigned_variables.current_index; i++){
+		three_addr_var_t* assigned_variable = (three_addr_var_t*)dynamic_array_get_at(&(block->assigned_variables), i);
+
+		/**
+		 * These variables must be fully equal in an SSA sense, generation and all
+		 */
+		if(variables_equal(assigned_variable, variable) == TRUE){
+			return TRUE;
+		}
+	}
+
+	/**
+	 * If we made it here then we found nothing
+	 */
+	return FALSE;
+}
+
+
+/**
  * Deallocate a CFG edge set
  */
 void edge_set_dealloc(edge_set_t* edge_set);
@@ -643,12 +666,26 @@ void add_statement(basic_block_t* basic_block, instruction_t* statement);
 void delete_statement(instruction_t* statement);
 
 /**
+ * Insert an instruction in a block before the given instruction
+ */
+void insert_instruction_before_given(instruction_t* insertee, instruction_t* given);
+
+/**
+ * Insert an instruction in a block after the given instruction
+ */
+void insert_instruction_after_given(instruction_t* insertee, instruction_t* given);
+
+/**
+ * Insert the given instruction as the block's leader statement
+ */
+void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block);
+
+/**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *
  * IMPORTANT NOTE: ONCE BLOCKS ARE MERGED, BLOCK B IS GONE
  */
 basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_t* variable_symtab, dynamic_array_t* function_blocks);
-
 
 /**
  * Utility for deallocating a basic block

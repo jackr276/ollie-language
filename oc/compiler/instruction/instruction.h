@@ -23,23 +23,10 @@
 #include "../utils/x86_genpurpose_registers.h"
 #include "../utils/x86_sse_registers.h"
 #include "../utils/stack_management_structs.h"
+#include "../utils/printing_utilities.h"
 #include "../utils/ollie_instruction.h"
 #include <stdint.h>
 #include <sys/types.h>
-
-/**
- * For variable printing, where we're printing
- * matters. The user must specify if it's
- * block or inline mode
- */
-typedef enum{
-	PRINTING_VAR_INLINE,
-	PRINTING_VAR_BLOCK_HEADER,
-	PRINTING_VAR_IN_INSTRUCTION,
-	PRINTING_LIVE_RANGES,
-	PRINTING_REGISTERS, //Use the allocate registers for this
-} variable_printing_mode_t;
-
 
 /**
  * A helper function that converts a variable type to a string for debugging
@@ -65,16 +52,6 @@ int32_t get_current_variable_id();
  * A helper function that will create a global variable for us
  */
 global_variable_t* create_global_variable(symtab_variable_record_t* variable, three_addr_const_t* value);
-
-/**
- * Insert an instruction in a block before the given instruction
- */
-void insert_instruction_before_given(instruction_t* insertee, instruction_t* given);
-
-/**
- * Insert an instruction in a block after the given instruction
- */
-void insert_instruction_after_given(instruction_t* insertee, instruction_t* given);
 
 /**
  * Helper function to determine if an operator is a relational operator

@@ -140,73 +140,6 @@ global_variable_t* create_global_variable(symtab_variable_record_t* variable, th
 
 
 /**
- * Insert an instruction in a block before the given instruction
- */
-void insert_instruction_before_given(instruction_t* insertee, instruction_t* given){
-	//Let's first grab out which block we've got
-	basic_block_t* block = given->block_contained_in;
-	//Mark this while we're here
-	insertee->block_contained_in = block;
-
-	//Increment our number here
-	block->number_of_instructions++;
-
-	//Grab out what's before the given
-	instruction_t* before_given = given->previous_statement;
-
-	//This one's previous statement is always the before given
-	insertee->previous_statement = before_given;
-
-	//If this isn't the leader, it will have a before
-	if(before_given != NULL){
-		//Next statement here is the insertee
-		before_given->next_statement = insertee;
-	//Otherwise this now is the leader
-	} else {
-		block->leader_statement = insertee;
-	}
-
-	//The insertee is before the given, so its next is the given
-	insertee->next_statement = given;
-	given->previous_statement = insertee;
-}
-
-
-/**
- * Insert an instruction in a block after the given instruction
- */
-void insert_instruction_after_given(instruction_t* insertee, instruction_t* given){
-	//Let's first grab out which block we've got
-	basic_block_t* block = given->block_contained_in;
-	//Mark this while we're here
-	insertee->block_contained_in = block;
-	
-	//Increment our number here
-	block->number_of_instructions++;
-
-	//Whatever comes after given
-	instruction_t* after_given = given->next_statement;
-
-	//Tie the insertee in
-	insertee->next_statement = after_given;
-	insertee->previous_statement = given;
-
-	//We know that given's next statement will be the insertee
-	given->next_statement = insertee;
-
-	//Most common case here
-	if(after_given != NULL){
-		//Tie this in as the previous
-		after_given->previous_statement = insertee;
-
-	//Otherwise this is the exit statement
-	} else {
-		block->exit_statement = insertee;
-	}
-}
-
-
-/**
  * A simple helper function to determine if an operator is a comparison operator
  */
 u_int8_t is_operator_relational_operator(ollie_token_t op){
@@ -2909,15 +2842,15 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 */
 			} else {
 				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
+				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
 					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters), i);
+					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
 					
 					//Print this out here
 					print_variable(fl, func_param, PRINTING_VAR_INLINE);
 
 					//If we need to, print out a comma
-					if(i != stmt->parameters.current_index - 1){
+					if(i != stmt->parameters.function_call_parameters.current_index - 1){
 						fprintf(fl, ", ");
 					}
 				}
@@ -2988,15 +2921,15 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 */
 			} else {
 				//Now we can go through and print out all of our parameters here
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
+				for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
 					//Grab it out
-					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters), i);
+					three_addr_var_t* func_param = dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i);
 					
 					//Print this out here
 					print_variable(fl, func_param, PRINTING_VAR_INLINE);
 
 					//If we need to, print out a comma
-					if(i != stmt->parameters.current_index - 1){
+					if(i != stmt->parameters.function_call_parameters.current_index - 1){
 						fprintf(fl, ", ");
 					}
 				}
@@ -3135,28 +3068,12 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			fprintf(fl, "\n");
 			break;
 
+
 		case THREE_ADDR_CODE_PHI_STMT:
-			//Print it in block header mode
 			print_variable(fl, stmt->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI(");
-
-			//For convenience
-			dynamic_array_t phi_func_params = stmt->parameters;
-
-			//Now run through all of the parameters if we have any
-			if(phi_func_params.internal_array != NULL){
-				for(u_int16_t _ = 0; _ < phi_func_params.current_index; _++){
-					//Print out the variable
-					print_variable(fl, dynamic_array_get_at(&phi_func_params, _), PRINTING_VAR_BLOCK_HEADER);
-
-					//If it isn't the very last one, add a comma space
-					if(_ != phi_func_params.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
-			}
-
-			fprintf(fl, ")\n");
+			fprintf(fl, " <- PHI");
+			print_phi_parameter_array(fl, &(stmt->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
+			fprintf(fl, "\n");
 			break;
 
 		/**
@@ -5566,30 +5483,16 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 
 			break;
 
-		//PHI functions are printed in the exact same manner they are for instructions. These
-		//will be dealt with after we perform register allocation
+		/**
+		 * PHI functions are printed in the exact same manner they are for instructions. These
+		 * will be dealt with after we perform register allocation
+		 */
 		case PHI_FUNCTION:
 			//Print it in block header mode
 			print_variable(fl, instruction->operands.oir.assignee, PRINTING_VAR_BLOCK_HEADER);
-			fprintf(fl, " <- PHI(");
-
-			//For convenience
-			dynamic_array_t phi_func_params = instruction->parameters;
-
-			//Now run through all of the parameters if we have any
-			if(phi_func_params.internal_array != NULL){
-				for(u_int16_t _ = 0; _ < phi_func_params.current_index; _++){
-					//Print out the variable
-					print_variable(fl, dynamic_array_get_at(&phi_func_params, _), PRINTING_VAR_BLOCK_HEADER);
-
-					//If it isn't the very last one, add a comma space
-					if(_ != phi_func_params.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
-			}
-
-			fprintf(fl, ")\n");
+			fprintf(fl, " <- PHI");
+			print_phi_parameter_array(fl, &(instruction->parameters.phi_parameters), PRINTING_VAR_BLOCK_HEADER);
+			fprintf(fl, "\n");
 			break;
 
 		/**
@@ -10003,11 +9906,6 @@ void instruction_dealloc(instruction_t* stmt){
 		return;
 	}
 
-	//If we have a phi function, deallocate the dynamic array
-	if(stmt->parameters.internal_array != NULL){
-		dynamic_array_dealloc(&(stmt->parameters));
-	}
-	
 	//Free the overall stmt -- variables handled elsewhere
 	free(stmt);
 }

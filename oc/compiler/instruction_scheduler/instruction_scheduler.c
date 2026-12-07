@@ -112,10 +112,6 @@ static void update_dependence_for_variable(data_dependency_graph_t* graph, instr
  * Build the dependency graph inside of a block. We're also given our instruction list here for reference
  */
 static void build_dependency_graph_for_block(data_dependency_graph_t* graph, basic_block_t* block, instruction_t** instructions){
-	//Predeclare for any/all function parameter lists due to
-	//the nature of the switch
-	dynamic_array_t function_parameters;
-
 	/**
 	 * Run through the instruction list backwards. Logically speaking, we're going to
 	 * find the instruction with the maximum number of dependencies later on down in the block
@@ -172,36 +168,34 @@ static void build_dependency_graph_for_block(data_dependency_graph_t* graph, bas
 			 * 	1.) The source register
 			 * 	2.) The parameters
 			 */
-			case INDIRECT_CALL:
+			case INDIRECT_CALL: {
 				//Update the dependence for the source var
 				update_dependence_for_variable(graph, current, instructions, current->operands.x86.source_register1, i - 1);
 
-				//Really just acts as a cleaner cast
-				function_parameters = current->parameters;
-
-				//Otherwise, we update all of the parameters
-				for(u_int16_t j = 0; j < function_parameters.current_index; j++){
+				//Update all of the parameters
+				dynamic_array_t* function_parameters = &(current->parameters.function_call_parameters);
+				for(int32_t j = 0; j < function_parameters->current_index; j++){
 					//Invoke the helper for each given parameter
-					update_dependence_for_variable(graph, current, instructions, dynamic_array_get_at(&function_parameters, j), i - 1);
+					update_dependence_for_variable(graph, current, instructions, dynamic_array_get_at(function_parameters, j), i - 1);
 				}
 
 				break;
+			}
 
 			/**
 			 * For a direct call, all that we
 			 * need to consider are the parameters
 			 */
-			case CALL:
-				//Really just acts as a cleaner cast
-				function_parameters = current->parameters;
-
-				//Otherwise, we update all of the parameters
-				for(u_int16_t j = 0; j < function_parameters.current_index; j++){
+			case CALL: {
+				//Update all of the parameters
+				dynamic_array_t* function_parameters = &(current->parameters.function_call_parameters);
+				for(int32_t j = 0; j < function_parameters->current_index; j++){
 					//Invoke the helper for each given parameter
-					update_dependence_for_variable(graph, current, instructions, dynamic_array_get_at(&function_parameters, j), i - 1);
+					update_dependence_for_variable(graph, current, instructions, dynamic_array_get_at(function_parameters, j), i - 1);
 				}
 
 				break;
+			}
 				
 			default:
 				/**

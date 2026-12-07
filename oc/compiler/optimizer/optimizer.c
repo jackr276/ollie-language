@@ -7,6 +7,7 @@
 #include "optimizer.h"
 #include "../utils/constants.h"
 #include "../graph_analyzer/graph_analyzer.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/select.h>
@@ -333,6 +334,20 @@ static inline void mark_addressing_operands(dynamic_array_t* current_function_bl
 
 
 /**
+ * Mark the given block terminator as critical. We must do this for regular jumps, indirect
+ * jumps and branches. That physical mark is extremely important
+ */
+static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
+	instruction_t* exit_statement = block->exit_statement;
+	if(exit_statement->mark == FALSE){
+		exit_statement->mark = TRUE;
+		dynamic_array_add(worklist, exit_statement);
+		block->contains_mark = TRUE;
+	}
+}
+
+
+/**
  * The mark algorithm will go through and mark every operation(three address code statement) as
  * critical or noncritical. We will then go back through and see which operations are setting
  * those critical values
@@ -512,11 +527,15 @@ static void mark(dynamic_array_t* function_blocks){
 
 		switch(stmt->statement_type){
 			/**
-			 * All phi function parameters are considered to be important
+			 * Phi statements are a special case because they encode control flow and data. Not only
+			 * do we need to mark each parameter itself through our normal data dependence, we also
+			 * need to mark the terminators of every single block in each parameter as well
 			 */
 			case THREE_ADDR_CODE_PHI_STMT: {
-				for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-					mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
+					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
+					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
+					mark_block_terminator(phi_parameter->block, &worklist);
 				}
 
 				break;
@@ -553,8 +572,8 @@ static void mark(dynamic_array_t* function_blocks){
 				 * only ever contain variables
 				 */
 				} else {
-					for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -597,8 +616,8 @@ static void mark(dynamic_array_t* function_blocks){
 				 * only ever contain variables
 				 */
 				} else {
-					for(int32_t i = 0; i < stmt->parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters), i), &worklist);
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -721,60 +740,78 @@ static void mark(dynamic_array_t* function_blocks){
 		 */
 		basic_block_t* block = stmt->block_contained_in;
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
-			//Grab the block out of the RDF
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
-
-			//Grab out the exit statement
-			instruction_t* exit_statement = rdf_block->exit_statement;
-
-			//We'll now go based on what the exit statement is
-			switch(exit_statement->statement_type){
-				/**
-				 * An indirect jump means that we had some kind of switch statement. This
-				 * will be marked as important
-				 */
-				case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
-					//Avoids infinite loops
-					if(exit_statement->mark == FALSE){
-						//Mark it
-						exit_statement->mark = TRUE;
-						//Add it to the worklist
-						dynamic_array_add(&worklist, exit_statement);
-						//This now has a mark
-						rdf_block->contains_mark = TRUE;
-					}
-
-					break;
-				}
-
-				/**
-				 * This is the most common case, we'll have a branch that
-				 * ends the predecessor
-				 */
-				case THREE_ADDR_CODE_BRANCH_STMT: {
-					//Avoids infinite loops
-					if(exit_statement->mark == FALSE){
-						//Mark it
-						exit_statement->mark = TRUE;
-						//Add it to the worklist
-						dynamic_array_add(&worklist, exit_statement);
-						//This now has a mark
-						rdf_block->contains_mark = TRUE;
-					}
-
-					break;
-				}
-
-				//By default just leave
-				default:
-					break;
-			}
+			mark_block_terminator(rdf_block, &worklist);
 		}
 	}
 
 	//And get rid of the worklist
 	dynamic_array_dealloc(&worklist);
 }
+
+
+/**
+ * Redirect all phi parameters in the replacement block that reference the given empty block. When
+ * we get here, we know that the empty block is completely empty, and that the replacement is the
+ * only successor of the given empty block
+ *
+ * General algorithm:
+ *
+ * for each phi function F in the replacement block:
+ * 		value V <- get phi value for the empty block
+ *
+ * 		for each predecessor P of the empty block:
+ * 			if F does not contain a value for P:
+ * 				add a parameter for block P with value V
+ *
+ * 		remove phi parameter for E from F
+ */
+static inline void redirect_all_phi_parameters_from_empty_block(basic_block_t* empty_block, basic_block_t* replacement_block){
+	/**
+	 * Extract the predecessors and grab a cursor to the phi functions
+	 */
+	edge_set_t* empty_block_predecessors = &(empty_block->predecessors);
+	instruction_t* phi_cursor = replacement_block->leader_statement;
+
+	/**
+	 * Run through all phi functions inside of the given replacement block. They should
+	 * all be at the very top
+	 */
+	while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+		/**
+		 * Extract the parameters just for convenience. Then we will get the value V
+		 * which is the phi parameter that corresponds to our empty block. Get the empty
+		 * block var out now so we don't need to worry about our phi parameter being
+		 * invalidated by realloc calls
+		 */
+		phi_parameter_array_t* phi_parameters = &(phi_cursor->parameters.phi_parameters);
+		phi_parameter_t* phi_parameter = get_phi_parameter_for_block(phi_parameters, empty_block);
+		three_addr_var_t* empty_block_var = phi_parameter->variable;
+
+		/**
+		 * Now for each predecessor P of the empty block we will need to apply our replacement logic
+		 */
+		for(int i = 0; i < empty_block_predecessors->current_index; i++){
+			basic_block_t* predecessor = get_edge_at_index(empty_block_predecessors, i)->block;
+
+			/**
+			 * If we do not already have a phi parameter for the predecessor block, we will add a phi
+			 * parameter using the empty block's phi variable and the predecessor as a block
+			 */
+			if(get_phi_parameter_for_block(&(phi_cursor->parameters.phi_parameters), predecessor) == NULL){
+				phi_parameter_t new_parameter = (phi_parameter_t){empty_block_var, predecessor};
+				add_phi_parameter_to_parameter_array(&(phi_cursor->parameters.phi_parameters), &new_parameter);
+			}
+		}
+
+		/**
+		 * Only once we're done will we remove the now invalid phi parameter for the empty block
+		 */
+		remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), empty_block);
+		phi_cursor = phi_cursor->next_statement;
+	}
+}
+
 
 
 /**
@@ -785,88 +822,106 @@ static void mark(dynamic_array_t* function_blocks){
  * go through the edge sets as needed
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
-	//Use a clone since we are mutating
+	/**
+	 * Before doing anything else, we will redirect all phi parameters in the replacement
+	 * that reference the empty block to be from the empty block's predecessors. This ensures
+	 * that all phi functions remain valid after doing this
+	 */
+	redirect_all_phi_parameters_from_empty_block(empty_block, replacement);
+
+	/**
+	 * Run through a clone of the empty block's predecessors. We need the clone
+	 * because we will be mutating the original predecessor set as we go
+	 */
 	edge_set_t clone = clone_edge_set(&(empty_block->predecessors));
-
-	//For everything in the predecessor set of the empty block
 	for(int32_t i = 0; i < clone.current_index; i++){
-		//Grab a given predecessor out
-		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
-
-		//The empty block is no longer a successor of this predecessor
-		delete_successor(predecessor, empty_block);
-		
 		/**
-		 * Run through the jump table and replace all of those targets as well. Most of the time,
-		 * we won't hit this because num_nodes will be 0. In the times that we do though, this is
-		 * what will ensure that switch statements are not corrupted by the optimization process 
+		 * Grab the given predecessor out and *REMOVE* the empty block
+		 * as its successor
 		 */
-		if(predecessor->jump_table != NULL){
-			for(int32_t jump_table_index = 0; jump_table_index < predecessor->jump_table->num_nodes; jump_table_index++){
-				//If this equals the other node, we'll need to replace it
-				if(dynamic_array_get_at(&(predecessor->jump_table->nodes), jump_table_index) == empty_block){
-					//This now points to the replacement
-					dynamic_array_set_at(&(predecessor->jump_table->nodes), replacement, jump_table_index);
+		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
+		delete_successor(predecessor, empty_block);
 
-					//The replacement is now a successor of this predecessor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-			}
-		}
-
-		//We always will be starting at the exit statement. Branches/jumps
-		//can only happen at the end
+		/**
+		 * Extract the exit statement. Branches/jumps can only exist at the
+		 * very end so this is what we'll go based off of
+		 */
 		instruction_t* exit_statement = predecessor->exit_statement;
-
-		//This can happen - and if it's the case, we move along
-		if(exit_statement == NULL){
-			continue;
-		}
-
-		//Go based on the type
 		switch(exit_statement->statement_type){
-			//One type of block exit
+			/**
+			 * Case 1: we have a jump statement. We know that this *HAS* to be
+			 * the right target, so we'll replace the if block field and update
+			 * the successor info
+			 */
 			case THREE_ADDR_CODE_JUMP_STMT: {
-				//If this is the right target, then replace it
-				if(exit_statement->branch_info.if_block == empty_block){
-					exit_statement->branch_info.if_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-
+				exit_statement->branch_info.if_block = replacement;
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				break;
 			}
 
-			//Other type of block exit
+			/**
+			 * Case 2: we have a branch statement. This means that we're either
+			 * replacing the if or else block field
+			 */
 			case THREE_ADDR_CODE_BRANCH_STMT: {
-				//If this is the right target, then replace it
 				if(exit_statement->branch_info.if_block == empty_block){
 					exit_statement->branch_info.if_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
-				}
-
-				//Same for the else block
-				if(exit_statement->branch_info.else_block == empty_block){
+				} else {
 					exit_statement->branch_info.else_block = replacement;
-					//Counts as a successor
-					add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				}
 
+				/**
+				 * Regardless of what branch path it is this is now a successor
+				 */
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
 				break;
 			}
 
-			//By default do nothing
-			default:
-				break;
-		}
+			/**
+			 * Case 3: we have an indirect jump statement. This always
+			 * means that we're dealing with a switch/in/handles statement's
+			 * jump table
+			 */
+			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+				/**
+				 * Extract the jump table from the hijacked if block field
+				 */
+				jump_table_t* jump_table = exit_statement->branch_info.if_block;
 
+				/**
+				 * Spin through all of the jump table nodes looking for the one that we're after
+				 */
+				for(int32_t jump_table_index = 0; jump_table_index < jump_table->num_nodes; jump_table_index++){
+					/**
+					 * Replace all jump table node entries where the jump table has the empty block
+					 */
+					if(dynamic_array_get_at(&(jump_table->nodes), jump_table_index) == empty_block){
+						dynamic_array_set_at(&(jump_table->nodes), replacement, jump_table_index);
+					}
+				}
+
+				/**
+				 * We'll only add the replacement as a successor once
+				 */
+				add_successor(predecessor, replacement, EDGE_TYPE_REAL);
+				break;
+			}
+
+			/**
+			 * By default do nothing
+			 */
+			default: {
+				break;
+			}
+		}
 	}
 
-	//The empty block now no longer has the replacement as a successor
+	/**
+	 * Unlink the replacement as a successor of the empty block and scrap
+	 * the cloned edge set. The empty block will be picked up and cleaned
+	 * by the unreachable block deletion algorithm
+	 */
 	delete_successor(empty_block, replacement);
-
-	//Destroy the clone array
 	edge_set_dealloc(&clone);
 }
 
@@ -1064,26 +1119,6 @@ static inline u_int8_t are_blocks_eligible_for_branch_hoisting(basic_block_t* de
 	return TRUE;
 }
 
-/**
- * Does a given block define a non-temporary variable? If so, we'll find out here by searching
- * through the block's "assigned" sets
- */
-static inline u_int8_t does_block_assign_variable(basic_block_t* block, three_addr_var_t* variable){
-	//Run through every assigned variable
-	for(int32_t i = 0; i < block->assigned_variables.current_index; i++){
-		//Extract it
-		three_addr_var_t* candidate = dynamic_array_get_at(&(block->assigned_variables), i);
-
-		//If they're equal then get out
-		if(variables_equal(variable, candidate) == TRUE){
-			return TRUE;
-		}
-	}
-
-	//Otherwise they're not so 
-	return FALSE;
-}
-
 
 /**
  * Clone a constant. This will create separate memory so we maintain
@@ -1186,9 +1221,7 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 			 * If i is empty then
 			 * 	replace transfers to i with transfers to j
 			 */
-			if(current->exit_statement == current->leader_statement
-				&& current->block_type != BLOCK_TYPE_FUNC_ENTRY){
-
+			if(current->exit_statement == current->leader_statement && current->block_type != BLOCK_TYPE_FUNC_ENTRY){
 				//Replace all jumps to the current block with those to the jumping block
 				replace_all_branch_targets(current, jumping_to_block);
 
@@ -1228,38 +1261,6 @@ static u_int8_t branch_reduce(dynamic_array_t* function_blocks, dynamic_array_t*
 
 	//Give back whether or not we changed
 	return changed;
-}
-
-
-/**
- * Remove all of the successors from a given block. This handles all of the decoupling
- * that we need, so we shouldn't need to do anythign else to the block after this function
- * runs
- *
- * This is necessary because if we were to be deleting successors as we went along in the
- * block, we would be messing with the size of the array as we went along. This could lead to
- * memory corruption or to us missing some of the successors that we meant to delete
- */
-static inline void remove_all_successors(basic_block_t* block){
-	//Extract the number of successors
-	int32_t number_of_successors = block->successors.current_index;
-
-	//We'll need a stack VLA to hold all of these successors
-	basic_block_t* successors_to_remove[number_of_successors];
-
-	//Run through everything here and populate the removal array
-	for(int32_t i = 0; i < number_of_successors; i++){
-		successors_to_remove[i] = get_edge_at_index(&(block->successors), i)->block;
-	}
-
-	//Now we'll run through the array again and do our deletion
-	for(int32_t i = 0; i < number_of_successors; i++){
-		//Extract it
-		basic_block_t* successor_to_remove = successors_to_remove[i];
-
-		//Delete it
-		delete_successor(block, successor_to_remove);
-	}
 }
 
 
@@ -1846,10 +1847,12 @@ simplification_type_t perform_branch_reduction_pass(dynamic_array_t* function_bl
 
 	/**
 	 * If we did end up simplifying at least one branch or block, we will recompute all control flow
-	 * relations as the old ones are now likely invalid
+	 * relations as the old ones are now likely invalid. We will also need to remove all trivial
+	 * phi functions, as odds are we've updated some phi functions during the clean run
 	 */
 	if(simplification_occurred == TRUE){
 		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
+		remove_all_trivial_phi_functions(function_blocks);
 	}
 
 	return simplification_occurred == TRUE ? SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW : NO_SIMPLIFICATION;

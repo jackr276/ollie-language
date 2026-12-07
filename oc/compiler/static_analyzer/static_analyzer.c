@@ -129,7 +129,7 @@ static inline u_int8_t does_variable_dynamic_array_contain_symtab_variable(dynam
 /**
  * Does the block assign this variable? We'll do a simple linear scan to find out
  */
-static inline u_int8_t does_block_assign_variable(basic_block_t* block, symtab_variable_record_t* variable){
+static inline u_int8_t does_block_assign_symtab_variable(basic_block_t* block, symtab_variable_record_t* variable){
 	/**
 	 * If the linked variable to this var is ours, we do assign
 	 */
@@ -192,40 +192,6 @@ static inline void add_variable_to_def_set(three_addr_var_t* variable, basic_blo
 
 	//If we make it all of the way down here, then we can add it
 	dynamic_array_add(def_set, variable);
-}
-
-
-/**
- * Add a phi statement into the basic block. Phi statements are always added, without exception,
- * to the very front of the block
- *
- * This statement also takes care of the linking that we need to do. When we have a phi-function, we'll
- * need to link it back to whichever variables it refers to
- */
-static inline void add_phi_statement(basic_block_t* target, instruction_t* phi_statement){
-	//Counts as an instruction
-	target->number_of_instructions++;
-
-	//Mark the block that we're in
-	phi_statement->block_contained_in = target;
-
-	/**
-	 * Special case -- we're adding the head so this 
-	 * is now the head and the tail
-	 */
-	if(target->leader_statement == NULL){
-		target->leader_statement = phi_statement;
-		target->exit_statement = phi_statement;
-		return;
-
-	/**
-	 * Otherwise just do a regular insertion
-	 */
-	} else {
-		phi_statement->next_statement = target->leader_statement;
-		target->leader_statement->previous_statement = phi_statement;
-		target->leader_statement = phi_statement;
-	}
 }
 
 
@@ -825,8 +791,8 @@ static instruction_t* emit_phi_function(symtab_variable_record_t* variable){
 	//We'll just store the assignee here, no need for anything else
 	stmt->operands.oir.assignee = emit_var(variable);
 
-	//Create our parameter array
-	stmt->parameters = dynamic_array_alloc();
+	//Create our phi parameter array
+	stmt->parameters.phi_parameters = phi_parameter_array_alloc();
 
 	//Note what kind of node this is
 	stmt->statement_type = THREE_ADDR_CODE_PHI_STMT;
@@ -936,7 +902,7 @@ static inline void pruned_phi_function_insertion(symtab_variable_record_t* varia
 		 * Enqueue to our worklist if the block assigns this variable. Also flag
 		 * the visited tag on the block so that we don't end up reprocessing this
 		 */
-		if(does_block_assign_variable(block, variable) == TRUE){
+		if(does_block_assign_symtab_variable(block, variable) == TRUE){
 			dynamic_array_add(worklist, block);
 
 			//Visited acts as our "Ever on worklist" flag
@@ -977,7 +943,7 @@ static inline void pruned_phi_function_insertion(symtab_variable_record_t* varia
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			add_phi_statement(df_node, phi_stmt);
+			insert_instruction_as_leader(phi_stmt, df_node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
@@ -1075,7 +1041,7 @@ static inline void non_pruned_phi_function_insertion(symtab_variable_record_t* v
 		 * Enqueue to our worklist if the block assigns this variable. Also flag
 		 * the visited tag on the block so that we don't end up reprocessing this
 		 */
-		if(does_block_assign_variable(block, variable) == TRUE){
+		if(does_block_assign_symtab_variable(block, variable) == TRUE){
 			dynamic_array_add(worklist, block);
 
 			//Visited acts as our "Ever on worklist" flag
@@ -1115,7 +1081,7 @@ static inline void non_pruned_phi_function_insertion(symtab_variable_record_t* v
 
 			//Add the phi statement into the block	
 			instruction_t* phi_stmt = emit_phi_function(variable);
-			add_phi_statement(df_node, phi_stmt);
+			insert_instruction_as_leader(phi_stmt, df_node);
 
 			//Flag that this now already has a phi function
 			df_node->already_has_phi_func = TRUE;
@@ -1501,21 +1467,24 @@ static void rename_block(basic_block_t* entry){
 	while((successor = get_next_real_successor(entry, &i)) != NULL){
 		/**
 		 * Crawl through every phi function in the successor(they're all at the top) and
-		 * for each one generate a new variable and add it in
+		 * for each one generate a new variable and add it into the phi function
 		 */
 		instruction_t* succ_cursor = successor->leader_statement;
 		while(succ_cursor != NULL && succ_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			//We have a phi function, so what are we assigning to it?
+			/**
+			 * Get the symtab record for this phi function out and emit a new RHS named variable
+			 * for it. The RHS name that we get will have come from this block
+			 */
 			symtab_variable_record_t* phi_func_assignee = succ_cursor->operands.oir.assignee->linked_var;
-
-			//Emit a new variable for this one
 			three_addr_var_t* phi_func_param = emit_var(phi_func_assignee);
-
-			//Emit the name for this variable
 			rhs_new_name(phi_func_param);
 
-			//Add this as a parameter
-			dynamic_array_add(&(succ_cursor->parameters), phi_func_param);
+			/**
+			 * Now add this as a parameter to our phi function. We will store the
+			 * current block alongside this variable in the phi array
+			 */
+			phi_parameter_t phi_parameter = {phi_func_param, entry};
+			add_phi_parameter_to_parameter_array(&(succ_cursor->parameters.phi_parameters), &phi_parameter);
 
 			succ_cursor = succ_cursor->next_statement;
 		}
@@ -1781,14 +1750,14 @@ static inline u_int8_t update_initialization_states_in_block(basic_block_t* bloc
 		 * of all the phi function parameters. If we see any one that is uninitialized or maybe
 		 * uninitialized, then the phi function's assignee is maybe uninitialized
 		 */
-		for(int32_t i = 0; i < cursor->parameters.current_index; i++){
-			three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters), i);
+		for(int32_t i = 0; i < cursor->parameters.phi_parameters.current_index; i++){
+			phi_parameter_t* parameter = get_phi_parameter_at_index(&(cursor->parameters.phi_parameters), i);
 
 			/**
 			 * If we see at least one that is not definitely initialized, then this whole
 			 * thing goes to a state of maybe initialized
 			 */
-			if(get_variable_initialization_state(parameter) != VARIABLE_STATE_DEFINITELY_INITIALIZED){
+			if(get_variable_initialization_state(parameter->variable) != VARIABLE_STATE_DEFINITELY_INITIALIZED){
 				new_init_state = VARIABLE_STATE_MAYBE_INITIALIZED;
 				break;
 			}

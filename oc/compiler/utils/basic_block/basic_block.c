@@ -4,6 +4,7 @@
  */
 
 #include "basic_block.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -270,6 +271,26 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 		}
 	}
 
+	/**
+	 * Since block B is going to be combined with block A, we'll need to update
+	 * all phi functions in *EVERY* successor of block B to have edges point
+	 * back to block A. If we were to leave phi edges with block B, we would have
+	 * invalid references after we free block b
+	 */
+	for(int32_t i = 0; i < a->successors.current_index; i++){
+		cfg_edge_t* successor = get_edge_at_index(&(a->successors), i);
+
+		/**
+		 * Run through the starting areas of each successor(that is where all phi
+		 * functions will be) and update the phi references to block B to now point
+		 * to block a
+		 */
+		instruction_t* block_cursor = successor->block->leader_statement;
+		while(block_cursor != NULL && block_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			replace_all_phi_references_with_given_block(&(block_cursor->parameters.phi_parameters), b, a);
+			block_cursor = block_cursor->next_statement;
+		}
+	}
 	
 	//IMPORTANT--wipe b's statements out
 	b->leader_statement = NULL;
@@ -380,6 +401,120 @@ void delete_statement(instruction_t* statement){
 	statement->previous_statement = NULL;
 	statement->next_statement = NULL;
 	statement->block_contained_in = NULL;
+}
+
+
+/**
+ * Insert an instruction in a block before the given instruction
+ */
+void insert_instruction_before_given(instruction_t* insertee, instruction_t* given){
+	/**
+	 * Grab out the block that we're in and update the given to be that block as well.
+	 * Also bump our instruction count while we're here
+	 */
+	basic_block_t* block = given->block_contained_in;
+	insertee->block_contained_in = block;
+	block->number_of_instructions++;
+
+	/**
+	 * Grab out what's before the given statement and 
+	 * make that our previous for the insertee
+	 */
+	instruction_t* before_given = given->previous_statement;
+	insertee->previous_statement = before_given;
+
+	/**
+	 * If this isn't the leader, it will have a before
+	 */
+	if(before_given != NULL){
+		before_given->next_statement = insertee;
+
+	/**
+	 * Otherwise this now is the leader statement
+	 */
+	} else {
+		block->leader_statement = insertee;
+	}
+
+	/**
+	 * The insertee is before the given, so its next is the given
+	 */
+	insertee->next_statement = given;
+	given->previous_statement = insertee;
+}
+
+
+/**
+ * Insert an instruction in a block after the given instruction
+ */
+void insert_instruction_after_given(instruction_t* insertee, instruction_t* given){
+	/**
+	 * Grab the block out, update the insertee's block to be
+	 * this block, and bump the instruction count
+	 */
+	basic_block_t* block = given->block_contained_in;
+	insertee->block_contained_in = block;
+	block->number_of_instructions++;
+
+	/**
+	 * Get what comes after the given. The insertee will now
+	 * have this after instruction after it
+	 */
+	instruction_t* after_given = given->next_statement;
+	insertee->next_statement = after_given;
+	insertee->previous_statement = given;
+	given->next_statement = insertee;
+
+	/**
+	 * If we're insertting in the middle we'll make
+	 * the after instruction's previous statement the
+	 * insertee
+	 */
+	if(after_given != NULL){
+		after_given->previous_statement = insertee;
+
+	/**
+	 * Otherwise we're at the end so the insertee is
+	 * our exit statement
+	 */
+	} else {
+		block->exit_statement = insertee;
+	}
+}
+
+
+/**
+ * Insert the given instruction as the block's leader statement
+ */
+void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block){
+	/**
+	 * Flag that the insertee is in this given block
+	 * and update our instruction count
+	 */
+	insertee->block_contained_in = block;
+	(block->number_of_instructions)++;
+
+	/**
+	 * If the block already has a leader statement, we'll just
+	 * update this insertee to chain into it
+	 */
+	if(block->leader_statement != NULL){
+		insertee->next_statement = block->leader_statement;
+		block->leader_statement->previous_statement = insertee;
+
+		block->leader_statement = insertee;
+	
+	/**
+	 * Otherwise there is no existing leader, so we'll just make
+	 * this the leader and the exit statement
+	 */
+	} else {
+		insertee->previous_statement = NULL;
+		insertee->next_statement = NULL;
+
+		block->leader_statement = insertee;
+		block->exit_statement = insertee;
+	}
 }
 
 

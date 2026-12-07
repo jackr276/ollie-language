@@ -5,6 +5,7 @@
  */
 
 #include "graph_analyzer.h"
+#include <stdint.h>
 #include <sys/types.h>
 
 /**
@@ -98,6 +99,7 @@ static void dfs_flag_block_reachability_rec(basic_block_t* block){
  *
  * 	for each block B in the function:
  * 		if B is not flagged as reachable then:
+ * 			perform phi function management
  * 			delete B
  *
  * This function returns TRUE if there was at least one unreachable block found
@@ -170,10 +172,29 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 
 		/**
 		 * For each successor of the target, remove the target 
-		 * as a predecessor
+		 * as a predecessor. This will also involve removing all 
+		 * reference to the target in any phi functions that exist in
+		 * the successor
 		 */
 		for(int32_t j = 0; j < target->successors.current_index; j++){
 			basic_block_t* successor = target->successors.edges[j].block;
+
+			/**
+			 * Crawl the successor and remove all phi function parameters
+			 * that reference this old successor
+			 */
+			instruction_t* phi_cursor = successor->leader_statement;
+			while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+				/**
+				 * Invoke the helper to delete any/all phi parameters with this given block
+				 */
+				remove_parameter_with_block(&(phi_cursor->parameters.phi_parameters), target);
+				phi_cursor = phi_cursor->next_statement;
+			}
+
+			/**
+			 * Now we can delete the predecessor entirely
+			 */
 			delete_predecessor_only(successor, target);
 		}
 
@@ -186,6 +207,14 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 			dynamic_array_delete(function_blocks, target);
 		}
 	}
+
+	/**
+	 * Now that we've done the block deletion, we need to go through
+	 * and remove all phi functions that have been made "trivial" by our
+	 * deletions. This mainly takes the form of phi functions with
+	 * one parameter or all of the same parameter
+	 */
+	remove_all_trivial_phi_functions(function_blocks);
 
 	/**
 	 * Give back the boolean flag determining whether or not we deleted anything
@@ -1679,6 +1708,388 @@ basic_block_t* get_nearest_marked_postdominator(basic_block_t* block){
 	 * is no nearest *marked* postdominator
 	 */
 	return NULL;
+}
+
+
+/**
+ * Is the given phi function trivial? Here is the list of rules
+ * that we will use to determine this:
+ *
+ * General rule for determining trivial phis:
+ * 	1.) all operands are the same variable:
+ * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
+ *  2.) There is only one operand:
+ *  	x_5 <- PHI([x_4, .L11])
+ *  3.) There is more than one operand, and any number of operands
+ *  	match the assignee
+ *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
+ *
+ * This function returns the trivial phi replacement variable if the phi
+ * is trivial, and NULL if it is not
+ */
+static inline three_addr_var_t* find_trivial_phi_replacement(instruction_t* phi_function){
+	/**
+	 * Extract the parameters, initially the trivial phi replacement is NULL
+	 */
+	phi_parameter_array_t* parameters = &(phi_function->parameters.phi_parameters);
+	three_addr_var_t* phi_replacement = NULL;
+
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
+
+		/**
+		 * From Case 3: if the phi parameter is equal to the assignee, then this
+		 * may be trivial *IF* all other variables are the same
+		 */
+		if(variables_equal(parameter->variable, phi_function->operands.oir.assignee) == TRUE){
+			continue;
+		}
+
+		/**
+		 * Now if we get here and the phi replacement is still NULL, this is the
+		 * first variable that we've seen. We'll store this variable in it
+		 */
+		if(phi_replacement == NULL){
+			phi_replacement = parameter->variable;
+			continue;
+		}
+
+		/**
+		 * From case 1/case 2: If we have a variable mismatch, then this
+		 * phi function is not trivial because we have more than one different
+		 * kind of parameter that is *NOT* the assignee. We'll return NULL to
+		 * denote this
+		 */
+		if(variables_equal(phi_replacement, parameter->variable) == FALSE){
+			return NULL;
+		}
+	}
+
+	/**
+	 * If we make it down here then the phi is trivial so give back
+	 * the replacement variable
+	 */
+	return phi_replacement;
+}
+
+
+/**
+ * Replace the given replacement area if said area matches the target
+ *
+ * This function returns TRUE if a replacement occurred, false if now
+ */
+static inline u_int8_t replace_target_variable_if_match(three_addr_var_t** replacement_area, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * If the replacement area does not match the target then do not replace
+	 */
+	if(variables_equal(*replacement_area, target) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Otherwise overwrite the replacement area with a distinct copy of the replacement
+	 */
+	*replacement_area = emit_var_copy(replacement);
+	return TRUE;
+}
+
+
+/**
+ * Recursively crawl an initializer and replace all of the references to target
+ * in the initializer with the replacement. This has to be recursive because
+ * initializers can be defined recursively
+ */
+static void replace_all_variable_references_in_initializer(three_addr_initializer_t* initializer, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * We may call this blindly in our generic case so just leave if this is NULL
+	 */
+	if(initializer == NULL){
+		return;
+	}
+
+	/**
+	 * Spin through all values in the given initializer. We only care about variables
+	 * and sub-initializers for our purposes here 
+	 */
+	for(int32_t i = 0; i < initializer->results.results_current_index; i++){
+		initializer_result_t* result = get_intializer_result_at_index(initializer, i);
+		switch(result->result_type){
+			case INITIALIZER_RESULT_TYPE_CONSTANT: {
+				break;
+			}
+
+			case INITIALIZER_RESULT_TYPE_VARIABLE: {
+				replace_target_variable_if_match(&(result->value.variable_value), target, replacement);
+				break;
+			}
+
+			case INITIALIZER_RESULT_TYPE_SUB_INITIALIZER: {
+				replace_all_variable_references_in_initializer(result->value.initializer_value, target, replacement);
+				break;
+			} 
+		}
+	}
+}
+
+
+/**
+ * Run through and replace all of the variables that match the target with copies of the given replacement
+ */
+static inline void replace_all_variable_references_in_parameter_array(dynamic_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement){
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		replace_target_variable_if_match((three_addr_var_t**)&(parameters->internal_array[i]), target, replacement);
+	}
+}
+
+
+/**
+ * Replace all usages of the target variable with copies of the replacement inside of the given
+ * parameter results array
+ */
+static inline void replace_all_variable_references_in_parameter_results(parameter_results_array_t* parameter_results, three_addr_var_t* target, three_addr_var_t* replacement){
+	/**
+	 * Spin through all entries in the parameter result array
+	 */
+	for(int32_t i = 0; i < parameter_results->current_index; i++){
+		parameter_result_t* result = get_result_at_index(parameter_results, i);
+		switch(result->result_type){
+			/**
+			 * Constants are of no concern for this specific value
+			 */
+			case PARAM_RESULT_TYPE_CONST: {
+				break;
+			}
+
+			/**
+			 * For initailizers we can invoke the independent
+			 * helper to take care of it
+			 */
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				replace_all_variable_references_in_initializer(result->param_result.initializer_result, target, replacement);
+				break;
+			}
+
+			/**
+			 * And for variables just use the helper
+			 */
+			case PARAM_RESULT_TYPE_VAR: {
+				replace_target_variable_if_match(&(result->param_result.variable_result), target, replacement);
+				break;
+			}
+		}
+	}
+}
+
+
+/**
+ * Replace all references of the target variable with the given replacement inside of a phi
+ * parameter array
+ *
+ * This function returns TRUE if a change occurred and false if not
+ */
+static inline u_int8_t replace_all_variable_references_in_phi_parameters(phi_parameter_array_t* parameters, three_addr_var_t* target, three_addr_var_t* replacement) {
+	u_int8_t changed = FALSE;
+
+	for(int32_t i = 0; i < parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(parameters, i);
+		changed |= replace_target_variable_if_match(&(parameter->variable), target, replacement);
+	}
+
+	return changed;
+}
+
+
+/**
+ * Recursively traverse this block and all of it's successors to replace all possible uses of the
+ * given "target" variable with the given replacement. In the event that we perform replacement
+ * inside of a phi function and that phi function becomes redundant, we will add said phi function
+ * to the worklist so that it can be removed accordingly
+ */
+static void replace_all_variable_uses_with_given(basic_block_t* block, three_addr_var_t* target, three_addr_var_t* replacement, dynamic_array_t* worklist){
+	/**
+	 * Flag that we've been to this block
+	 */
+	block->visited = TRUE;
+
+	/**
+	 * Spin through all instructions in this given block. Some
+	 * instructions require special handling
+	 */
+	instruction_t* cursor = block->leader_statement;
+	while(cursor != NULL){
+		switch(cursor->statement_type){
+			case THREE_ADDR_CODE_FUNC_CALL: {
+				if(cursor->call_storage.has_been_lowered == FALSE){
+					replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+				} else {
+					replace_all_variable_references_in_parameter_array(&(cursor->parameters.function_call_parameters), target, replacement);
+				}
+
+				break;
+			}
+
+			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+				replace_target_variable_if_match(&(cursor->operands.oir.operand1), target, replacement);
+
+				if(cursor->call_storage.has_been_lowered == FALSE){
+					replace_all_variable_references_in_parameter_results(&(cursor->call_storage.parameter_results), target, replacement);
+				} else {
+					replace_all_variable_references_in_parameter_array(&(cursor->parameters.function_call_parameters), target, replacement);
+				}
+
+				break;
+			}
+
+			/**
+			 * Phis are a special case. We will do our replacement, and then if we determine
+			 * that this phi has been made redundant by said replacement, we'll add it to
+			 * the worklist
+			 */
+			case THREE_ADDR_CODE_PHI_STMT:{
+				u_int8_t replacement_occurred = replace_all_variable_references_in_phi_parameters(&(cursor->parameters.phi_parameters), target, replacement);
+
+				/**
+				 * *IF* we did do a replacement *AND* the phi is now trivial, then we can add it to
+				 * the worklist. We don't want to blindly add trivial phi's as there may be a bunch on the
+				 * worklist already
+				 */
+				if(replacement_occurred == TRUE && find_trivial_phi_replacement(cursor) != NULL){
+					dynamic_array_add(worklist, cursor);
+				}
+
+				break;
+			}
+
+			/**
+			 * By default we're just going to try and replace every
+			 * single eligible variable that could possibly exist
+			 */
+			default: {
+				replace_all_variable_references_in_initializer(cursor->operands.oir.initializer_operand, target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.operand2), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.destination_address_expression.address_operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.destination_address_expression.address_operand2), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.source_address_expression.address_operand1), target, replacement);
+				replace_target_variable_if_match(&(cursor->operands.oir.source_address_expression.address_operand2), target, replacement);
+				break;
+		 	}
+		}
+
+		cursor = cursor->next_statement;
+	}
+
+	/**
+	 * Spin through all of the successors and visit the ones that we
+	 * haven't been to already
+	 */
+	for(int32_t i = 0; i < block->successors.current_index; i++){
+		/**
+		 * Get the successor out. If it was already visited then we can
+		 * move along
+		 */
+		cfg_edge_t* successor = get_edge_at_index(&(block->successors), i);
+		if(successor->block->visited == TRUE){
+			continue;
+		}
+
+		/**
+		 * Recursively visit the successor and all of it's successor to get a full
+		 * replacement in the CFG
+		 */
+		replace_all_variable_uses_with_given(successor->block, target, replacement, worklist);
+	}
+}
+
+
+/**
+ * Crawl all of the function blocks and remove any/all phi functions that
+ * are determined to be trivial. This removal usually looks like replacing
+ * said phi with a regular copy assignment
+ *
+ * General rule for determining trivial phis:
+ * 	1.) all operands are the same variable:
+ * 		x_5 <- PHI([x_1, .L2], [x_1, .L3], [x_1, .L4]) 
+ *  2.) There is only one operand:
+ *  	x_5 <- PHI([x_4, .L11])
+ *  3.) There is more than one operand, and any number of operands
+ *  	match the assignee
+ *  	x_5 <- phi([x_5, .L12], [x_6, .L11], [x_6, .L7], [x_5, .L17])
+ *
+ * If a phi function is determined to be trival, all uses of its assignee
+ * can be replaced with the single distinct remaining phi operand, and the
+ * phi function can be removed entirely
+ *
+ * This will be done using a worklist algorithm because phi reductions can have
+ * a cascading effect, where making one phi redundant can make others that
+ * use that phi's result redundant as well
+ */
+void remove_all_trivial_phi_functions(dynamic_array_t* function_blocks){
+	/**
+	 * A simple dynamic array will do for the worklist
+	 */
+	dynamic_array_t phi_worklist = dynamic_array_alloc();
+
+	/**
+	 * Initial worklist population using a crawl of all function
+	 * blocks. We will add phi functions that we consider to be trivial. This
+	 * step does not include any actual phi conversions
+	 */
+	for(int32_t i = 0; i < function_blocks->current_index; i++){
+		basic_block_t* current_block = dynamic_array_get_at(function_blocks, i);
+
+		instruction_t* phi_cursor = current_block->leader_statement;
+		while(phi_cursor != NULL && phi_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			/**
+			 * If the helper returns a non-NULL value, then this phi is trivial. We
+			 * will add it to the worklist accordingly
+			 */
+			three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(phi_cursor);
+			if(trivial_phi_replacement != NULL){
+				dynamic_array_add(&phi_worklist, phi_cursor);
+			}
+
+			phi_cursor = phi_cursor->next_statement;
+		}
+	}
+
+	/**
+	 * Now that we have the initial worklist populated, we will 
+	 * run through and keep removing things from the worklist
+	 */
+	while(dynamic_array_is_empty(&phi_worklist) == FALSE){
+		/**
+		 * Get the value from the back of the worklist and recompute
+		 * this value's trivial phi replacement
+		 */
+		instruction_t* trivial_phi = dynamic_array_delete_from_back(&phi_worklist);
+		basic_block_t* trivial_phi_block = trivial_phi->block_contained_in;
+		three_addr_var_t* trivial_phi_replacement = find_trivial_phi_replacement(trivial_phi);
+
+		/**
+		 * This trivial phi is now entirely useless so we can delete it to avoid
+		 * confusion in the next step
+		 */
+		delete_statement(trivial_phi);
+
+		/**
+		 * Now that we have the replacement in hand, we are going to replace all uses
+		 * of the phi's assignee with the given value. We'll need to reset the visited
+		 * status for this to work properly. This helper function will populate the worklist
+		 * if it's reduction is able to find more redundant phi's that we need to take a
+		 * look at
+		 */
+		reset_visit_status_for_function(function_blocks);
+		replace_all_variable_uses_with_given(trivial_phi_block,
+												trivial_phi->operands.oir.assignee,
+												trivial_phi_replacement,
+												&phi_worklist);
+	}
+
+	/**
+	 * Worklist teardown once complete
+	 */
+	dynamic_array_dealloc(&phi_worklist);
 }
 
 
