@@ -3282,26 +3282,6 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 	u_int32_t parameter_count = 0;
 	while(TRUE) {
 		/**
-		 * Refresh the lookahead token. We may see a comma or an
-		 * R_PAREN HERE
-		 */
-		lookahead = get_next_token(token_stream, &parser_line_num);
-
-		/**
-		 * No more parameters for us to parse so we exit out
-		 */
-		if(lookahead.tok == R_PAREN){
-			break;
-		}
-
-		/**
-		 * Otherwise this has to be a comma, anything else we fail out
-		 */
-		if(lookahead.tok != COMMA){
-			return print_and_return_error("Comma or closing parenthesis expected after parameter in system call statement", parser_line_num);
-		}
-
-		/**
 		 * Attempt to parse our parameter out. If this fails then the whole thing fails
 		 */
 		generic_ast_node_t* parameter_expression = initializer_expression(token_stream, side);
@@ -3324,6 +3304,19 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 		 */
 		add_child_node(system_call_node, parameter_expression);
 		parameter_count++;
+
+		/**
+		 * Refresh the lookahead token. We may see a comma or an
+		 * R_PAREN here. Anything else is an error
+		 */
+		lookahead = get_next_token(token_stream, &parser_line_num);
+		if(lookahead.tok == R_PAREN){
+			break;
+		} else if(lookahead.tok == COMMA){
+			continue;
+		} else {
+			return print_and_return_error("Comma or closing parenthesis expected after parameter in system call statement", parser_line_num);
+		}
 	}
 
 	/**
