@@ -3288,6 +3288,56 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 	 */
 	add_child_node(system_call_node, system_call_number);
 
+	/**
+	 * We now can see between 0 and 6 additional parameters for this
+	 * system call statement. We will parse these similar to
+	 * function call parameters
+	 */
+	u_int32_t parameter_count = 1;
+	while(TRUE) {
+		/**
+		 * Refresh the lookahead token. We may see a comma or an
+		 * R_PAREN HERE
+		 */
+		lookahead = get_next_token(token_stream, &parser_line_num);
+
+		/**
+		 * No more parameters for us to parse so we exit out
+		 */
+		if(lookahead.tok == R_PAREN){
+			break;
+		}
+
+		/**
+		 * Otherwise this has to be a comma, anything else we fail out
+		 */
+		if(lookahead.tok != COMMA){
+			return print_and_return_error("Comma or closing parenthesis expected after parameter in system call statement", parser_line_num);
+		}
+
+		/**
+		 * Attempt to parse our parameter out. If this fails then the whole thing fails
+		 */
+		generic_ast_node_t* parameter_expression = initializer_expression(token_stream, side);
+		if(parameter_expression->ast_node_type == AST_NODE_TYPE_ERR_NODE){
+			return parameter_expression;
+		}
+
+		/**
+		 * If this parameter cannot be assigned to a u64, then it will not work for a system call.
+		 * All system call parameters are u64's
+		 */
+		if(is_ast_node_assignable_to_destination_type(immut_u64, parameter_expression) == NULL){
+			sprintf(info, "System call expects a parameter of type \"u64\", but was given an incompatible input of type \"%s\".",
+					get_full_type_name_from_ast_node(parameter_expression));
+			return print_and_return_error(info, parser_line_num);
+		}
+
+
+
+
+	}
+
 
 
 	return system_call_node;
