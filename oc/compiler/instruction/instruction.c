@@ -2930,6 +2930,18 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			fprintf(fl, "\n");
 			break;
 
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+			fprintf(fl, "system call");
+			if(stmt->call_storage.has_been_lowered == FALSE){
+				print_parameter_results_array(fl, &(stmt->call_storage.parameter_results), PRINTING_VAR_INLINE);
+			} else {
+				print_parameter_array(fl, &(stmt->parameters.function_call_parameters), PRINTING_VAR_INLINE);
+			}
+
+			fprintf(fl, "\n");
+			break;
+		}
+
 		case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT:
 			print_variable(fl, stmt->operands.oir.assignee, PRINTING_VAR_INLINE);
 
