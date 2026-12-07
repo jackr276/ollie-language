@@ -214,6 +214,7 @@ static cfg_result_package_t emit_expression_chain(basic_block_t* basic_block, ge
 static cfg_result_package_t emit_binary_expression(basic_block_t* basic_block, generic_ast_node_t* logical_or_expr);
 static cfg_result_package_t emit_ternary_expression(basic_block_t* basic_block, generic_ast_node_t* ternary_operation);
 static cfg_result_package_t emit_in_expression(basic_block_t* basic_block, generic_ast_node_t* in_operation);
+static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast_node_t* function_call_node);
 static cfg_result_package_t emit_function_call(basic_block_t* basic_block, generic_ast_node_t* function_call_node);
 static cfg_result_package_t emit_unary_expression(basic_block_t* basic_block, generic_ast_node_t* unary_expression);
 static cfg_result_package_t emit_expression(basic_block_t* basic_block, generic_ast_node_t* expr_node);
@@ -3069,6 +3070,10 @@ static inline cfg_result_package_t emit_primary_expr_code(basic_block_t* basic_b
 		case AST_NODE_TYPE_FUNCTION_CALL:
 		case AST_NODE_TYPE_INDIRECT_FUNCTION_CALL: {
 			return emit_function_call(basic_block, primary_parent);
+		}
+
+		case AST_NODE_TYPE_SYSTEM_CALL: {
+			return emit_syscall(basic_block, primary_parent);
 		}
 
 		case AST_NODE_TYPE_STRING_INITIALIZER: {
@@ -7138,6 +7143,18 @@ static cfg_result_package_t emit_function_call(basic_block_t* basic_block, gener
 
 	//Give back the result package regardless of path
 	return result_package;
+}
+
+
+/**
+ * Emit a system call three address code statement. Internally, a system call shares a lot of similarities
+ * with a barebones function call. System calls will always have between 1 and 7 register parameters. There
+ * is no stack passing, pass by copy, return by copy, or error handling for system calls
+ */
+static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast_node_t* syscall_node){
+	u_int32_t line_number = syscall_node->line_number;
+	//TODO
+
 }
 
 
