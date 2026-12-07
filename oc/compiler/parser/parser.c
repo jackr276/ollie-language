@@ -3251,15 +3251,46 @@ static generic_ast_node_t* function_call(ollie_token_stream_t* token_stream, sid
 /**
  * A system call statement is a unique builtin function-call like statement in Ollie that goes
  * directly into an assembly level system call. There are special restrictions on the parameter
- * types and length that are different from other function calls
+ * types and length that are different from other function calls. In a system call, all parameters
+ * are of type U64
  *
  * NOTE: by the time we get here, we have already seen and consumed the syscall token
  *
  * BNF Rule: <system_call> ::= syscall(<system_call_number>, <syscall_param>{1:7})
  */
 static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_type_t side){
+	/**
+	 * The first thing that we must see is a set of opening parenthesis
+	 */
+	lexitem_t lookahead = get_next_token(token_stream, &parser_line_num);
+	if(lookahead.tok != L_PAREN){
+		return print_and_return_error("Opening parenthesis expected after syscall keyword", parser_line_num);
+	}
 
-	//TODO
+	/**
+	 * Push this onto the grouping stack for matching. We're now
+	 * safe to allocate our system call node
+	 */
+	push_token(&grouping_stack, lookahead);
+	generic_ast_node_t* system_call_node = ast_node_alloc(AST_NODE_TYPE_SYSTEM_CALL, side);
+
+	/**
+	 * We must now see the "system call number". This must be an integer constant that 
+	 * can be coerced to be a U64 type.
+	 */
+	generic_ast_node_t* system_call_number = constant(token_stream, side);
+	if(system_call_node->ast_node_type == AST_NODE_TYPE_ERR_NODE){
+		return print_and_return_error("Invalid constant given as system call number", parser_line_num);
+	}
+
+	/**
+	 * Otherwise add this in as a child
+	 */
+	add_child_node(system_call_node, system_call_number);
+
+
+
+	return system_call_node;
 }
 
 
