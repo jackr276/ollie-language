@@ -3275,25 +3275,11 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 	generic_ast_node_t* system_call_node = ast_node_alloc(AST_NODE_TYPE_SYSTEM_CALL, side);
 
 	/**
-	 * We must now see the "system call number". This must be an integer constant that 
-	 * can be coerced to be a U64 type.
-	 */
-	generic_ast_node_t* system_call_number = constant(token_stream, side);
-	if(system_call_node->ast_node_type == AST_NODE_TYPE_ERR_NODE){
-		return print_and_return_error("Invalid constant given as system call number", parser_line_num);
-	}
-
-	/**
-	 * Otherwise add this in as a child
-	 */
-	add_child_node(system_call_node, system_call_number);
-
-	/**
-	 * We now can see between 0 and 6 additional parameters for this
+	 * We now can see between 1 and 7 syscall parameters for this
 	 * system call statement. We will parse these similar to
 	 * function call parameters
 	 */
-	u_int32_t parameter_count = 1;
+	u_int32_t parameter_count = 0;
 	while(TRUE) {
 		/**
 		 * Refresh the lookahead token. We may see a comma or an
@@ -3333,11 +3319,19 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 			return print_and_return_error(info, parser_line_num);
 		}
 
-
-
-
+		/**
+		 * If we made it here then we're good to keep going onto the next one
+		 */
+		add_child_node(system_call_node, parameter_expression);
+		parameter_count++;
 	}
 
+	/**
+	 * System calls must have between 1 and 7 parameters
+	 */
+	if(parameter_count == 7){
+		return print_and_return_error("System call expects between 1 and 7 parameters", parser_line_num);
+	}
 
 
 	return system_call_node;
