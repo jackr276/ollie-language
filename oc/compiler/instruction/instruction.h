@@ -531,6 +531,11 @@ instruction_t* emit_function_call_instruction(symtab_function_record_t* func_rec
 instruction_t* emit_indirect_function_call_instruction(three_addr_var_t* function_pointer, three_addr_var_t* assigned_to, u_int32_t line_number);
 
 /**
+ * Emit an OIR syscall instruction
+ */
+instruction_t* emit_system_call_instruction(three_addr_var_t* assigned_to, u_int32_t line_number);
+
+/**
  * Emit an assembly inline statement. Once emitted, these statements are final and are ignored
  * by any future optimizations
  */

@@ -113,6 +113,8 @@ typedef enum {
 	THREE_ADDR_CODE_FUNC_CALL,
 	//And indirect function call statement
 	THREE_ADDR_CODE_INDIRECT_FUNC_CALL,
+	//An OIR representation of a syscall
+	THREE_ADDR_CODE_SYSTEM_CALL_STMT,
 	//An idle statement(nop)
 	THREE_ADDR_CODE_IDLE_STMT,
 	//A negation statement

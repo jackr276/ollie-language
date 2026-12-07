@@ -5,6 +5,7 @@
 */
 
 #include "instruction.h"
+#include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -6570,6 +6571,29 @@ instruction_t* emit_indirect_function_call_instruction(three_addr_var_t* functio
 
 	//Initially we are not fully lowered
 	stmt->call_storage.has_been_lowered = FALSE;
+
+	stmt->line_number = line_number;
+	return stmt;
+}
+
+
+/**
+ * Emit an OIR syscall instruction
+ */
+instruction_t* emit_system_call_instruction(three_addr_var_t* assigned_to, u_int32_t line_number){
+	instruction_t* stmt = calloc(1, sizeof(instruction_t));
+
+	/**
+	 * Store the statement type. As of now it has not been lowered
+	 */
+	stmt->statement_type = THREE_ADDR_CODE_SYSTEM_CALL_STMT;
+	stmt->call_storage.has_been_lowered = FALSE;
+
+	/**
+	 * We know that all system calls will have parameters so allocate them now
+	 */
+	stmt->call_storage.parameter_results = parameter_results_array_alloc_default_size();
+	stmt->operands.oir.assignee = assigned_to;
 
 	stmt->line_number = line_number;
 	return stmt;
