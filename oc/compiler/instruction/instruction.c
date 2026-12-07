@@ -2077,6 +2077,129 @@ void print_variable(FILE* fl, three_addr_var_t* variable, variable_printing_mode
 
 
 /**
+ * Print a constant. This is a helper method to avoid excessive code duplication
+ */
+static void print_three_addr_constant(FILE* fl, three_addr_const_t* constant){
+	switch(constant->const_type){
+		case BYTE_CONST:
+			fprintf(fl, "%d", constant->constant_value.signed_byte_constant);
+			break;
+
+		case BYTE_CONST_FORCE_U:
+			fprintf(fl, "%d", constant->constant_value.unsigned_byte_constant);
+			break;
+
+		case SHORT_CONST:
+			fprintf(fl, "%d", constant->constant_value.signed_short_constant);
+			break;
+
+		case SHORT_CONST_FORCE_U:
+			fprintf(fl, "%d", constant->constant_value.unsigned_short_constant);
+			break;
+
+		case INT_CONST:
+			fprintf(fl, "%d", constant->constant_value.signed_integer_constant);
+			break;
+
+		case INT_CONST_FORCE_U:
+			fprintf(fl, "%d", constant->constant_value.unsigned_integer_constant);
+			break;
+
+		case LONG_CONST:
+			fprintf(fl, "%ld", constant->constant_value.signed_long_constant);
+			break;
+
+		case LONG_CONST_FORCE_U:
+			fprintf(fl, "%ld", constant->constant_value.unsigned_long_constant);
+			break;
+
+		case FLOAT_CONST:
+			fprintf(fl, "%f", constant->constant_value.float_constant);
+			break;
+
+		case DOUBLE_CONST:
+			fprintf(fl, "%f", constant->constant_value.double_constant);
+			break;
+
+		case CHAR_CONST:
+			//Special case here to for display reasons
+			if(constant->constant_value.char_constant == 0){
+				fprintf(fl, "'\\0'");
+			} else {
+				fprintf(fl, "'%c'", constant->constant_value.char_constant);
+			}
+			break;
+
+		case STR_CONST:
+			fprintf(fl, "\"%s\"", constant->constant_value.string_constant.string);
+			break;
+
+		case FUNC_CONST:
+			fprintf(fl, "%s", constant->constant_value.function_constant->func_name.string);
+			break;
+
+		/**
+		 * This special kind of constant value is going to survive until after
+		 * we do register allocation. We will print it out symbolically until then
+		 */
+		case STACK_PASSED_PARAM_OFFSET:
+			fprintf(fl, "<Stack Passed Offset Region %d", constant->constant_value.parameter_passed_stack_region->stack_region_id);
+
+			//We're able to have adjustments in here. If we do, print that out too
+			if(constant->constant_adjustment != 0){
+				fprintf(fl, " adjusted by %ld", constant->constant_adjustment);
+			}
+
+			//Now the ending
+			fprintf(fl, ">");
+
+			break;
+
+		//To stop compiler warnings
+		default:
+			printf("Fatal Internal Compiler Error: Attempt to print unrecognized function type");
+			exit(1);
+	}
+}
+
+
+/**
+ * Print the parameter results array to the given buffer
+ */
+static void print_parameter_results_array(FILE* fl, parameter_results_array_t* array, variable_printing_mode_t printing_mode){
+	fprintf(fl, "(");
+
+	for(int32_t i = 0; i < array->current_index; i++){
+		parameter_result_t* result = get_result_at_index(array, i);
+
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR: {
+				print_variable(fl, result->param_result.variable_result, PRINTING_VAR_INLINE);
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_CONST: {
+				print_three_addr_constant(fl, result->param_result.constant_result);
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				print_initializer(fl, result->param_result.initializer_result, PRINTING_VAR_INLINE);
+				break;
+			}
+		}
+
+		//Comma printing if appropriate
+		if(i != array->current_index - 1){
+			fprintf(fl, ", ");
+		}
+	}
+
+	fprintf(fl, ")");
+}
+
+
+/**
  * Print out a global variable string constant. All that this does is point to the internal
  * constant and print it
  */
@@ -2273,93 +2396,6 @@ void print_all_global_variables(FILE* fl, dynamic_array_t* global_variables){
  */
 void print_live_range(FILE* fl, live_range_t* live_range){
 	fprintf(fl, "LR%d", live_range->live_range_id);
-}
-
-
-/**
- * Print a constant. This is a helper method to avoid excessive code duplication
- */
-static void print_three_addr_constant(FILE* fl, three_addr_const_t* constant){
-	switch(constant->const_type){
-		case BYTE_CONST:
-			fprintf(fl, "%d", constant->constant_value.signed_byte_constant);
-			break;
-
-		case BYTE_CONST_FORCE_U:
-			fprintf(fl, "%d", constant->constant_value.unsigned_byte_constant);
-			break;
-
-		case SHORT_CONST:
-			fprintf(fl, "%d", constant->constant_value.signed_short_constant);
-			break;
-
-		case SHORT_CONST_FORCE_U:
-			fprintf(fl, "%d", constant->constant_value.unsigned_short_constant);
-			break;
-
-		case INT_CONST:
-			fprintf(fl, "%d", constant->constant_value.signed_integer_constant);
-			break;
-
-		case INT_CONST_FORCE_U:
-			fprintf(fl, "%d", constant->constant_value.unsigned_integer_constant);
-			break;
-
-		case LONG_CONST:
-			fprintf(fl, "%ld", constant->constant_value.signed_long_constant);
-			break;
-
-		case LONG_CONST_FORCE_U:
-			fprintf(fl, "%ld", constant->constant_value.unsigned_long_constant);
-			break;
-
-		case FLOAT_CONST:
-			fprintf(fl, "%f", constant->constant_value.float_constant);
-			break;
-
-		case DOUBLE_CONST:
-			fprintf(fl, "%f", constant->constant_value.double_constant);
-			break;
-
-		case CHAR_CONST:
-			//Special case here to for display reasons
-			if(constant->constant_value.char_constant == 0){
-				fprintf(fl, "'\\0'");
-			} else {
-				fprintf(fl, "'%c'", constant->constant_value.char_constant);
-			}
-			break;
-
-		case STR_CONST:
-			fprintf(fl, "\"%s\"", constant->constant_value.string_constant.string);
-			break;
-
-		case FUNC_CONST:
-			fprintf(fl, "%s", constant->constant_value.function_constant->func_name.string);
-			break;
-
-		/**
-		 * This special kind of constant value is going to survive until after
-		 * we do register allocation. We will print it out symbolically until then
-		 */
-		case STACK_PASSED_PARAM_OFFSET:
-			fprintf(fl, "<Stack Passed Offset Region %d", constant->constant_value.parameter_passed_stack_region->stack_region_id);
-
-			//We're able to have adjustments in here. If we do, print that out too
-			if(constant->constant_adjustment != 0){
-				fprintf(fl, " adjusted by %ld", constant->constant_adjustment);
-			}
-
-			//Now the ending
-			fprintf(fl, ">");
-
-			break;
-
-		//To stop compiler warnings
-		default:
-			printf("Fatal Internal Compiler Error: Attempt to print unrecognized function type");
-			exit(1);
-	}
 }
 
 
@@ -2816,26 +2852,6 @@ void print_three_addr_code_stmt(FILE* fl, instruction_t* stmt){
 			 * keeps track of this for us
 			 */
 			if(stmt->call_storage.has_been_lowered == FALSE){
-				for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-					parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-					switch(result->result_type){
-						case PARAM_RESULT_TYPE_VAR:
-							print_variable(fl, result->param_result.variable_result, PRINTING_VAR_INLINE);
-							break;
-						case PARAM_RESULT_TYPE_CONST:
-							print_three_addr_constant(fl, result->param_result.constant_result);
-							break;
-						case PARAM_RESULT_TYPE_INITIALIZER:
-							print_initializer(fl, result->param_result.initializer_result, PRINTING_VAR_INLINE);
-							break;
-					}
-
-					//Comma printing if appropriate
-					if(i != stmt->call_storage.parameter_results.current_index - 1){
-						fprintf(fl, ", ");
-					}
-				}
 
 			/**
 			 * If we've updated it to the point where it's using the regular parameters
