@@ -3752,6 +3752,7 @@ static inline generic_ast_node_t* identifier(ollie_token_stream_t* token_stream,
  * 									| typesize(<type-name>)
  * 									| paramcount(<identifier>)
  * 									| <function-call>
+ * 									| <system-call>
  * 									| <array-initializer>
  * 									| <struct-initializer>
  */
@@ -3765,14 +3766,11 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		 * Handle an identifier. This could mean one of so many different things that
 		 * we have a separate rule to process all of it
 		 */
-		case IDENT:
-			//Push it back
+		case IDENT: {
 			push_back_token(token_stream, &parser_line_num);
-
-			//Let the identifier rule handle it
 			return identifier(token_stream, side);
+		}
 
-		//If we see any constant
 		case INT_CONST:
 		case STR_CONST:
 		case FLOAT_CONST:
@@ -3784,20 +3782,19 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		case SHORT_CONST_FORCE_U:
 		case LONG_CONST:
 		case INT_CONST_FORCE_U:
-		case LONG_CONST_FORCE_U:
-			//Again put the token back
+		case LONG_CONST_FORCE_U: {
 			push_back_token(token_stream, &parser_line_num);
-
-			//Call the constant rule to grab the constant node
 			return constant(token_stream, side);
+		}
 		
 		/**
 		 * Sizeof is known at compile time with the exception of a variable
 		 * that is an elaborative parameter. This is variable and as such sizeof
 		 * will error out if we try it
 		 */
-		case SIZEOF:
+		case SIZEOF: {
 			return sizeof_statement(token_stream, side);
+		}
 
 		/**
 		 * If we see the typesize keyword, we are locked in to the typesize rule
@@ -3805,37 +3802,41 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		 * valid types at compile-time, we will be able to return an INT-CONST node with the
 		 * size here
 		 */
-		case TYPESIZE:
+		case TYPESIZE: {
 			return typesize_statement(token_stream, side);
+		}
 
 		/**
 		 * The paramcount is used specifically to determine the number of parameters inside
 		 * of an elaborative stack param. The count of the parameters of a given type will
 		 * be stored as a 4-byte integer at the base of the elaborative param on the stack
 		 */
-		case PARAMCOUNT:
+		case PARAMCOUNT: {
 			return paramcount_statement(token_stream, side);
+		}
 
-		//We could see a case where we have a parenthesis in an expression
-		case L_PAREN:
+		/**
+		 * Parenthesis are like a gateway to another expression
+		 */
+		case L_PAREN: {
 			//We'll push it up to the stack for matching
 			push_token(&grouping_stack, lookahead);
 
-			//We are now required to see a valid assignment expression
+			/**
+			 * We need to see an assignment expression. If it doesn't work
+			 * then we fail out
+			 */
 			generic_ast_node_t* expr = assignment_expression(token_stream);
-
-			//If it's an error, just give the node back
 			if(expr->ast_node_type == AST_NODE_TYPE_ERR_NODE){
 				return expr;
 			}
 
-			//Otherwise it worked, but we're still not done. We now must see the R_PAREN and
-			//match it with the accompanying L_PAREN
+			/**
+			 * Otherwise it worked, but we're still not done. We now must see the R_PAREN and
+			 * match it with the accompanying L_PAREN
+			 */
 			lookahead = get_next_token(token_stream, &parser_line_num);
-
-			//Fail case here
 			if(lookahead.tok != R_PAREN){
-				//Create and return an error node
 				return print_and_return_error("Right parenthesis expected after expression", parser_line_num);
 			}
 
@@ -3844,17 +3845,20 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 				return print_and_return_error("Unmatched parenthesis detected", parser_line_num);
 			}
 
-			//Return the expression node
 			return expr;
+		}
 
-		//We could see a function call
-		case AT:
+		case AT: {
 			return function_call(token_stream, side);
+		}
 
-		//If we get here we fail
-		default:
+		case SYSCALL:
+
+
+		default: {
 			sprintf(info, "Expected identifier, constant or (<expression>), but got %s", lexitem_to_string(&lookahead));
 			return print_and_return_error(info, parser_line_num);
+		}
 	}
 }
 
