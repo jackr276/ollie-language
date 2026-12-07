@@ -5,7 +5,8 @@
 
 
 pub fn get_pid() -> u64 {
-	ret syscall(39);
+	let syscall_number:i32 = 39;
+	ret syscall(syscall_number);
 }
 
 
