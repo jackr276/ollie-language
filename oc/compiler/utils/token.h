@@ -11,7 +11,7 @@
 #include "dynamic_string/dynamic_string.h"
 
 //Total number of keywords in ollie
-#define KEYWORD_COUNT 65
+#define KEYWORD_COUNT 66
 
 //Forward declare the lexitem struct
 typedef struct lexitem_t lexitem_t;
@@ -141,6 +141,7 @@ typedef enum {
 	F32,
 	F64,
 	F128, //A 128 bit type that allows us to copy 16 bytes at a time
+	SYSCALL,
 	CHAR,
 	PUB,
 	RAISE, //Error raising
