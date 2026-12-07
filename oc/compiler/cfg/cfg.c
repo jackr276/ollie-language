@@ -7152,9 +7152,45 @@ static cfg_result_package_t emit_function_call(basic_block_t* basic_block, gener
  * is no stack passing, pass by copy, return by copy, or error handling for system calls
  */
 static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast_node_t* syscall_node){
+	/**
+	 * Initialize the results and cache our line number for now
+	 */
+	cfg_result_package_t results = INITIALIZE_CFG_RESULT_WITH_BLOCK(basic_block);
 	u_int32_t line_number = syscall_node->line_number;
-	//TODO
+	basic_block_t* current_block = basic_block;
 
+	/**
+	 * We can emit the instruction off the bat. We know that all system call instructions assign
+	 * to a u64 variable. all parameters are also u64's
+	 */
+	three_addr_var_t* assignee = emit_temp_var(u64);
+	instruction_t* system_call_instruction = emit_system_call_instruction(emit_temp_var(u64), line_number);
+	parameter_results_array_t* parameter_results = &(system_call_instruction->call_storage.parameter_results);
+
+	/**
+	 * Now we can crawl through all of the parameters in the syscall node and emit
+	 * them one by one
+	 */
+	generic_ast_node_t* parameter_cursor = syscall_node->first_child;
+	while(parameter_cursor != NULL){
+		/**
+		 * Emit the parameter results using the helper. This will add the appropriate result to the results array. Also
+		 * bump the current block
+		 */
+		cfg_result_package_t parameter_expr_results = emit_parameter_expression(current_block, parameter_cursor, parameter_results);
+		current_block = parameter_expr_results.final_block;
+
+		parameter_cursor = parameter_cursor->next_sibling;
+	}
+
+	/**
+	 * We can now add the system call instruction, package up the results and return
+	 */
+	add_statement(current_block, system_call_instruction);
+	results.final_block = current_block;
+	results.operation_sets_branchable_flags = FALSE;
+	results.result_value.result_var = assignee;
+	return results;
 }
 
 
