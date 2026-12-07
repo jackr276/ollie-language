@@ -3269,10 +3269,13 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 
 	/**
 	 * Push this onto the grouping stack for matching. We're now
-	 * safe to allocate our system call node
+	 * safe to allocate our system call node. We'll give it our
+	 * line number and the inferred type of an immut_u64
 	 */
 	push_token(&grouping_stack, lookahead);
 	generic_ast_node_t* system_call_node = ast_node_alloc(AST_NODE_TYPE_SYSTEM_CALL, side);
+	system_call_node->line_number = parser_line_num;
+	system_call_node->inferred_type = immut_u64;
 
 	/**
 	 * We now can see between 1 and 7 syscall parameters for this
@@ -3320,13 +3323,22 @@ static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_
 	}
 
 	/**
+	 * Verify that we have matching parens
+	 */
+	if(pop_token(&grouping_stack).tok != L_PAREN){
+		return print_and_return_error("Mismatched parenthesis detected in syscall statement", parser_line_num);
+	}
+
+	/**
 	 * System calls must have between 1 and 7 parameters
 	 */
-	if(parameter_count == 7){
+	if(parameter_count < 1 || parameter_count > 7){
 		return print_and_return_error("System call expects between 1 and 7 parameters", parser_line_num);
 	}
 
-
+	/**
+	 * We're all set to give it back now
+	 */
 	return system_call_node;
 }
 
