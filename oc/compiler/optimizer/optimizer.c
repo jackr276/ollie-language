@@ -174,13 +174,33 @@ static inline u_int8_t does_statement_have_block_external_side_effects(instructi
 
 
 /**
- * Mark definitions(assignment) of a three address variable within a given
- * function. The current_function parameter is an optimization step designed to help
- * us weed out useless blocks. Note that the variable passed in may be null. If it is,
- * we just leave immediately
+ * This recursive helper will attempt to find and mark the definition in the given block. If we find
+ * the definition in this block, then we will return TRUE. Failing that, we will recursively search all
+ * predecessors of this block in a depth first manner, attempting to mark the definition inside of them
+ *
+ * NOTE: we assume that the variable given is valid for definition marking by the time that we get here
  */
-static void mark_and_add_definition(dynamic_array_t* current_function_blocks, three_addr_var_t* variable, dynamic_array_t* worklist){
-	//If the variable is NULL, we leave
+static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var_t* variable, dynamic_array_t* worklist){
+	
+}
+
+
+/**
+ * Mark and add the definition for the given variable. This function requires a "search start" which
+ * is the block where we will start searching from. We will search starting at this block, and then
+ * recursively search the predecessors of this block. Since the CFG should be in SSA form, we should
+ * only ever have one assignment per variable, so once an assignment is found and marked, the process
+ * is done and we will lave
+ *
+ * NOTE: this function may be passed a NULL variable. In the event that this happens, we will just leave
+ *
+ * NOTE: this function may be passed a variable that never gets assigned. In the event that this happens, we
+ * will also just leave
+ */
+static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_t* variable, dynamic_array_t* worklist){
+	/**
+	 * We may call this with a NULL variable. If we do then just leave
+	 */
 	if(variable == NULL){
 		return;
 	}
@@ -191,12 +211,11 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 	 */
 	if(variable == stack_pointer_variable || variable == instruction_pointer_variable){
 		return;
-
 	}
 
 	/**
-	 * Same with any of these kind of variables. We will never find an assignment
-	 * spot for them so don't even bother
+	 * These variables will never have a dedicated assignment, so searching for them is useless
+	 * We will skip out on this in this instance
 	 */
 	switch(variable->variable_type){
 		case VARIABLE_TYPE_LOCAL_CONSTANT:
