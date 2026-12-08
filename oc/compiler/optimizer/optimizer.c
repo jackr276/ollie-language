@@ -338,10 +338,8 @@ static inline void mark_addressing_operands(dynamic_array_t* current_function_bl
 /**
  * Mark the given block terminator as critical. We must do this for regular jumps, indirect
  * jumps and branches. That physical mark is extremely important
- *
- * TODO FIX THIS UP
  */
-static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
+static inline void mark_and_add_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
 	instruction_t* exit_statement = block->exit_statement;
 	if(exit_statement->mark == FALSE){
 		exit_statement->mark = TRUE;
@@ -375,12 +373,6 @@ static inline void mark_parameter_results(parameter_results_array_t* array, dyna
 		}
 	}
 }
-
-
-static inline void mark_parameter_array(dynamic_array_t* array, dynamic_array_t* worklist){
-
-}
-
 
 
 /**
@@ -580,7 +572,7 @@ static void mark(dynamic_array_t* function_blocks){
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
 					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
-					mark_block_terminator(phi_parameter->block, &worklist);
+					mark_and_add_block_terminator(phi_parameter->block, &worklist);
 				}
 
 				break;
@@ -592,9 +584,25 @@ static void mark(dynamic_array_t* function_blocks){
 			 * statements
 			 */
 			case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+				/**
+				 * If this has not been lowered we will need to use the parameter results array, which
+				 * can contain variables, constants and initializers as potential values
+				 */
+				if(stmt->call_storage.has_been_lowered == FALSE){
+					mark_parameter_results(&(stmt->call_storage.parameter_results), &worklist, function_blocks);
 
+				/**
+				 * If it has been lowered, we will need to use the regular parameter array which will
+				 * only ever contain variables
+				 */
+				} else {
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+					}
+				}
+
+				break;
 			}
-
 
 			/**
 			 * All componenets of a function call are important. Note that function calls
@@ -770,7 +778,7 @@ static void mark(dynamic_array_t* function_blocks){
 		basic_block_t* block = stmt->block_contained_in;
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
-			mark_block_terminator(rdf_block, &worklist);
+			mark_and_add_block_terminator(rdf_block, &worklist);
 		}
 	}
 
