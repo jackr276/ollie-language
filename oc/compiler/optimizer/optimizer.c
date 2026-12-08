@@ -192,6 +192,17 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 	 */
 	instruction_t* cursor = block->exit_statement;
 	while(cursor != NULL){
+		/**
+		 * HIT - the assignee matches our desired variable, so we have found the
+		 * definition. We will mark it, add it to the worklist, mark the block that
+		 * we're currently in, and return success
+		 */
+		if(variables_equal(cursor->operands.oir.assignee, variable) == TRUE){
+			cursor->mark = TRUE;
+			dynamic_array_add(worklist, cursor);
+			block->contains_mark = TRUE;
+			return TRUE;
+		}
 
 		cursor = cursor->previous_statement;
 	}
@@ -262,85 +273,6 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 */
 	reset_visit_status_for_function(&(search_start->function_defined_in->function_blocks));
 	mark_and_add_definition_rec(search_start, variable, worklist);
-
-	//Run through everything here
-	for(int32_t _ = 0; _ < current_function_blocks->current_index; _++){
-		//Grab the block out
-		basic_block_t* block = dynamic_array_get_at(current_function_blocks, _);
-
-		//This is always where we start
-		instruction_t* stmt = block->exit_statement;
-
-
-		//Our logic is based on the variable type
-		switch(variable->variable_type){
-			case VARIABLE_TYPE_NON_TEMP:
-			case VARIABLE_TYPE_MEMORY_ADDRESS:
-				stmt = block->exit_statement;
-
-				//So long as this isn't NULL
-				while(stmt != NULL){
-					//Extract the assignee as we'll be needing it
-					three_addr_var_t* assignee = stmt->operands.oir.assignee;
-
-					//If it's marked we're out of here
-					if(stmt->mark == TRUE || assignee == NULL){
-						stmt = stmt->previous_statement;
-						continue;
-					}
-
-					//Is the assignee our variable AND it's unmarked?
-					if(assignee->linked_var == variable->linked_var
-						&& assignee->ssa_generation == variable->ssa_generation){
-						//Add this in
-						dynamic_array_add(worklist, stmt);
-						//Mark it
-						stmt->mark = TRUE;
-						//Mark it
-						block->contains_mark = TRUE;
-						return;
-					}
-
-					//Advance the statement
-					stmt = stmt->previous_statement;
-				}
-
-				break;
-
-			case VARIABLE_TYPE_TEMP:
-				//So long as this isn't NULL
-				while(stmt != NULL){
-					//Extract the assignee as we'll be needing it
-					three_addr_var_t* assignee = stmt->operands.oir.assignee;
-
-					//If this is the case, we'll just go onto the next one
-					if(stmt->mark == TRUE || assignee == NULL){
-						stmt = stmt->previous_statement;
-						continue;
-					}
-
-					//Is the assignee our variable AND it's unmarked?
-					if(assignee->variable_id == variable->variable_id){
-						//Add this in
-						dynamic_array_add(worklist, stmt);
-						//Mark it
-						stmt->mark = TRUE;
-						//Mark the block
-						block->contains_mark = TRUE;
-						return;
-					}
-
-					//Advance the statement
-					stmt = stmt->previous_statement;
-				}
-
-				break;
-
-			default:
-				printf("Fatal internal compiler error: attempting to mark invalid variable type: %s\n", variable_type_to_string(variable->variable_type));
-				exit(1);
-		}
-	}
 }
 
 
