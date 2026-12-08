@@ -43,13 +43,9 @@ static cfg_t* cfg_reference;
  * every single one. We assume that the caller knows what they are doing, and
  * that the blocks inside of the array are really the correct blocks
  */
-static inline void reset_visit_status_for_function(dynamic_array_t* function_blocks){
-	//Run through all of the blocks
+static inline void reset_visited_status_for_function(dynamic_array_t* function_blocks){
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		//Extract the current block
 		basic_block_t* current = dynamic_array_get_at(function_blocks, i);
-
-		//Flag it as false
 		current->visited = FALSE;
 	}
 }
@@ -198,9 +194,20 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 		 * we're currently in, and return success
 		 */
 		if(variables_equal(cursor->operands.oir.assignee, variable) == TRUE){
-			cursor->mark = TRUE;
-			dynamic_array_add(worklist, cursor);
-			block->contains_mark = TRUE;
+			/**
+			 * To avoid looping infinitely, do not re-mark and add something
+			 * that has already been marked and added
+			 */
+			if(cursor->mark == FALSE){
+				cursor->mark = TRUE;
+				dynamic_array_add(worklist, cursor);
+				block->contains_mark = TRUE;
+			}
+
+			/**
+			 * Whether we were the first to mark this or not, it is marked now, so
+			 * we are set for this specific variable
+			 */
 			return TRUE;
 		}
 
@@ -294,7 +301,7 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 * for a definition to mark. We will need to reset the visited status before
 	 * doing this each time
 	 */
-	reset_visit_status_for_function(&(search_start->function_defined_in->function_blocks));
+	reset_visited_status_for_function(&(search_start->function_defined_in->function_blocks));
 	mark_and_add_definition_rec(search_start, variable, worklist);
 }
 
@@ -1803,7 +1810,7 @@ simplification_type_t perform_mark_and_sweep_pass(dynamic_array_t* function_bloc
 	/**
 	 * Step 1: reset the visited status for the entire function
 	 */
-	reset_visit_status_for_function(function_blocks);
+	reset_visited_status_for_function(function_blocks);
 
 	/**
 	 * Step 2: reset the marks for all instructions and blocks
