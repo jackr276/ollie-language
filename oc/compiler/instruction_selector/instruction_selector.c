@@ -3407,6 +3407,10 @@ static inline instruction_t* emit_setne_code(three_addr_var_t* assignee, three_a
  * We consider both cases to be valid and we handle both of them accordingly
  *
  * NOTE: We assume that instruction1 is the one we are dealing with here
+ *
+ *
+ * TODO THIS IS WRONG, WE ARE VIOLATING STATIC SINGLE ASSIGNMENT RULES WITH THE
+ * VARIABLES HERE. SHOULD BE EASY FIX
  */
 static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 	//Extract the mod instruction
