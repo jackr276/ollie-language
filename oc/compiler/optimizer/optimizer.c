@@ -176,12 +176,32 @@ static inline u_int8_t does_statement_have_block_external_side_effects(instructi
 /**
  * This recursive helper will attempt to find and mark the definition in the given block. If we find
  * the definition in this block, then we will return TRUE. Failing that, we will recursively search all
- * predecessors of this block in a depth first manner, attempting to mark the definition inside of them
+ * predecessors of this block in a depth first manner, attempting to mark the definition inside of them. 
+ * If one of the predecessors returns a hit, then we will return TRUE up the chain
  *
  * NOTE: we assume that the variable given is valid for definition marking by the time that we get here
  */
 static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var_t* variable, dynamic_array_t* worklist){
-	
+	/**
+	 * Flag that we have visited this block
+	 */
+	block->visited = TRUE;
+
+	/**
+	 * Start scanning the block, beginning at the exit statement
+	 */
+	instruction_t* cursor = block->exit_statement;
+	while(cursor != NULL){
+
+		cursor = cursor->previous_statement;
+	}
+
+
+	/**
+	 * If we made it to down here, then we found nothing so
+	 * return FALSE
+	 */
+	return FALSE;
 }
 
 
@@ -234,6 +254,14 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	if(variable->associated_memory_region.stack_region != NULL){
 		mark_stack_region(variable->associated_memory_region.stack_region);
 	}
+
+	/**
+	 * Invoke the recursive helper to scan the tree and all of it's predecessors looking
+	 * for a definition to mark. We will need to reset the visited status before
+	 * doing this each time
+	 */
+	reset_visit_status_for_function(&(search_start->function_defined_in->function_blocks));
+	mark_and_add_definition_rec(search_start, variable, worklist);
 
 	//Run through everything here
 	for(int32_t _ = 0; _ < current_function_blocks->current_index; _++){
