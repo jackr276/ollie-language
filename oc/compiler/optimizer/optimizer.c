@@ -193,7 +193,6 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 	 */
 	if(variable == stack_pointer_variable || variable == instruction_pointer_variable){
 		return;
-
 	}
 
 	/**
@@ -208,6 +207,10 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 		default:
 			break;
 	}
+
+	//TODO WE CAN IMPROVE THIS TO USE PREDECESSORS IN ITS CRAWL, INSTEAD OF
+	//BLINDLY SCANNING THE WHOLE CFG
+
 
 	/**
 	 * If this variable has a stack region, then we will be marking
@@ -228,6 +231,9 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 
 
 		//Our logic is based on the variable type
+		/**
+		 * Why is it based on variable type???? Just use the whole thing
+		 */
 		switch(variable->variable_type){
 			case VARIABLE_TYPE_NON_TEMP:
 			case VARIABLE_TYPE_MEMORY_ADDRESS:
