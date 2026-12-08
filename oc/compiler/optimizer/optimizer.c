@@ -189,26 +189,67 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 	instruction_t* cursor = block->exit_statement;
 	while(cursor != NULL){
 		/**
-		 * HIT - the assignee matches our desired variable, so we have found the
-		 * definition. We will mark it, add it to the worklist, mark the block that
-		 * we're currently in, and return success
+		 * Get the assignee out. If we don't have one then move along
 		 */
-		if(variables_equal(cursor->operands.oir.assignee, variable) == TRUE){
+		three_addr_var_t* assignee = cursor->operands.oir.assignee;
+		if(assignee == NULL){
+			cursor = cursor->previous_statement;
+			continue;
+		}
+
+		/**
+		 * Memory address variables and non memory address variables need
+		 * to be treated differently. For memory address variables, we need
+		 * to check if they are equal irregardless of variable type
+		 */
+		if(assignee->variable_type != VARIABLE_TYPE_MEMORY_ADDRESS){
 			/**
-			 * To avoid looping infinitely, do not re-mark and add something
-			 * that has already been marked and added
+			 * For all non-memory address variables, we can default to the regular
+			 * variables_equal utility to compare
 			 */
-			if(cursor->mark == FALSE){
-				cursor->mark = TRUE;
-				dynamic_array_add(worklist, cursor);
-				block->contains_mark = TRUE;
+			if(variables_equal(assignee, variable) == TRUE){
+				/**
+				 * To avoid looping infinitely, do not re-mark and add something
+				 * that has already been marked and added
+				 */
+				if(cursor->mark == FALSE){
+					cursor->mark = TRUE;
+					dynamic_array_add(worklist, cursor);
+					block->contains_mark = TRUE;
+				}
+
+				/**
+				 * Whether we were the first to mark this or not, it is marked now, so
+				 * we are set for this specific variable
+				 */
+				return TRUE;
 			}
 
+		} else {
 			/**
-			 * Whether we were the first to mark this or not, it is marked now, so
-			 * we are set for this specific variable
+			 * For memory address variables, the originating assignee will *NEVER* itself
+			 * be a memory address variable. They will all be regular variables. As such,
+			 * we need to compare the underlying linked variable and SSA generation to tell
+			 * if these are "equal" from a mark and sweep perspective
 			 */
-			return TRUE;
+			if((assignee->linked_var == variable->linked_var)
+				&& (assignee->ssa_generation == variable->ssa_generation)){
+				/**
+				 * To avoid looping infinitely, do not re-mark and add something
+				 * that has already been marked and added
+				 */
+				if(cursor->mark == FALSE){
+					cursor->mark = TRUE;
+					dynamic_array_add(worklist, cursor);
+					block->contains_mark = TRUE;
+				}
+
+				/**
+				 * Whether we were the first to mark this or not, it is marked now, so
+				 * we are set for this specific variable
+				 */
+				return TRUE;
+			}
 		}
 
 		cursor = cursor->previous_statement;
