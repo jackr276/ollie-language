@@ -207,6 +207,29 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 		cursor = cursor->previous_statement;
 	}
 
+	/**
+	 * If we got here, then we found nothing. So, we'll continue this search
+	 * by recursively crawling this block's unvisited predecessors
+	 */
+	for(int32_t i = 0; i < block->predecessors.current_index; i++){
+		cfg_edge_t* predecessor_edge = get_edge_at_index(&(block->predecessors), i);
+		basic_block_t* predecessor_block = predecessor_edge->block;
+
+		/**
+		 * Do not revisit blocks that we've seen before
+		 */
+		if(predecessor_block->visited == TRUE){
+			continue;
+		}
+
+		/**
+		 * Recursively visit the predecessor. In the event that the predecessor had the definition,
+		 * we need to return TRUE and stop the recursive crawl
+		 */
+		if(mark_and_add_definition_rec(predecessor_block, variable, worklist) == TRUE){
+			return TRUE;
+		}
+	}
 
 	/**
 	 * If we made it to down here, then we found nothing so
