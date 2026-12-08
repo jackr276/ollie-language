@@ -150,7 +150,9 @@ static inline void reset_all_marks(dynamic_array_t* function_blocks){
 static inline u_int8_t does_statement_have_block_external_side_effects(instruction_t* statement){
 	switch(statement->statement_type){
 		//These all do by default
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 		case THREE_ADDR_CODE_FUNC_CALL:
+		case THREE_ADDR_CODE_INDIRECT_JUMP_STMT:
 		case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
 		case THREE_ADDR_CODE_STORE_STATEMENT:
 		case THREE_ADDR_CODE_LOAD_STATEMENT:
@@ -347,6 +349,17 @@ static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* 
 }
 
 
+static inline void mark_parameter_results(parameter_results_array_t* array, dynamic_array_t* worklist){
+
+}
+
+
+static inline void mark_parameter_array(dynamic_array_t* array, dynamic_array_t* worklist){
+
+}
+
+
+
 /**
  * The mark algorithm will go through and mark every operation(three address code statement) as
  * critical or noncritical. We will then go back through and see which operations are setting
@@ -426,6 +439,15 @@ static void mark(dynamic_array_t* function_blocks){
 				 * their direct code will be executed
 				 */
 				case THREE_ADDR_CODE_ASM_INLINE_STMT:
+					current_stmt->mark = TRUE;
+					dynamic_array_add(&worklist, current_stmt);
+					current->contains_mark = TRUE;
+					break;
+
+				/**
+				 * TODO DOC
+				 */
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 					current_stmt->mark = TRUE;
 					dynamic_array_add(&worklist, current_stmt);
 					current->contains_mark = TRUE;
@@ -540,6 +562,16 @@ static void mark(dynamic_array_t* function_blocks){
 
 				break;
 			}
+
+			/**
+			 * System call statements contain parameter results or a dynamic array of parameters
+			 * depending on whether or not they've been lowered, in a similar way to function call
+			 * statements
+			 */
+			case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+
+			}
+
 
 			/**
 			 * All componenets of a function call are important. Note that function calls
