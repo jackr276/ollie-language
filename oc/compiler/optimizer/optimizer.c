@@ -338,6 +338,8 @@ static inline void mark_addressing_operands(dynamic_array_t* current_function_bl
 /**
  * Mark the given block terminator as critical. We must do this for regular jumps, indirect
  * jumps and branches. That physical mark is extremely important
+ *
+ * TODO FIX THIS UP
  */
 static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
 	instruction_t* exit_statement = block->exit_statement;
@@ -349,8 +351,29 @@ static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* 
 }
 
 
-static inline void mark_parameter_results(parameter_results_array_t* array, dynamic_array_t* worklist){
+/**
+ * Crawl through an entire parameter results array and mark all of it's members
+ */
+static inline void mark_parameter_results(parameter_results_array_t* array, dynamic_array_t* worklist, dynamic_array_t* current_function_blocks){
+	for(int32_t i = 0; i < array->current_index; i++){
+		parameter_result_t* result = get_result_at_index(array, i);
 
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR: {
+				mark_and_add_definition(current_function_blocks, result->param_result.variable_result, worklist);
+				break;
+	  		}
+
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				mark_initializer_values(result->param_result.initializer_result, current_function_blocks, worklist);
+				break;
+	  		}
+
+			case PARAM_RESULT_TYPE_CONST: {
+				break;
+	  		}
+		}
+	}
 }
 
 
@@ -584,20 +607,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(&(stmt->call_storage.parameter_results), &worklist, function_blocks);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
@@ -628,20 +638,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(&(stmt->call_storage.parameter_results), &worklist, function_blocks);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
