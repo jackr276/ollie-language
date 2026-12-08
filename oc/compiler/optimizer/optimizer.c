@@ -304,18 +304,18 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
  * this helper can be called recursively because initializers themselves can
  * be recursive
  */
-static void mark_initializer_values(three_addr_initializer_t* initializer, dynamic_array_t* function_blocks, dynamic_array_t* worklist){
+static void mark_initializer_values(basic_block_t* search_start, three_addr_initializer_t* initializer, dynamic_array_t* worklist){
 	//Run through every single initializer result
 	for(int32_t i = 0; i < initializer->results.results_current_index; i++){
 		initializer_result_t* result = get_intializer_result_at_index(initializer, i);
 
 		switch(result->result_type){
 			case INITIALIZER_RESULT_TYPE_VARIABLE:
-				mark_and_add_definition(function_blocks, result->value.variable_value, worklist);
+				mark_and_add_definition(search_start, result->value.variable_value, worklist);
 				break;
 
 			case INITIALIZER_RESULT_TYPE_SUB_INITIALIZER:
-				mark_initializer_values(result->value.initializer_value, function_blocks, worklist);
+				mark_initializer_values(search_start, result->value.initializer_value, worklist);
 				break;
 
 			//Constants don't need to be marked at all
@@ -329,9 +329,9 @@ static void mark_initializer_values(three_addr_initializer_t* initializer, dynam
 /**
  * Mark and add the definition for all of our given address operands
  */
-static inline void mark_addressing_operands(dynamic_array_t* current_function_blocks, dynamic_array_t* worklist, addressing_operands_t* address_operands){
-	mark_and_add_definition(current_function_blocks, address_operands->address_operand1, worklist);
-	mark_and_add_definition(current_function_blocks, address_operands->address_operand2, worklist);
+static inline void mark_addressing_operands(basic_block_t* search_start, addressing_operands_t* address_operands, dynamic_array_t* worklist){
+	mark_and_add_definition(search_start, address_operands->address_operand1, worklist);
+	mark_and_add_definition(search_start, address_operands->address_operand2, worklist);
 }
 
 
@@ -524,8 +524,11 @@ static void mark(dynamic_array_t* function_blocks){
 	 * these values back through the code
 	 */
 	while(dynamic_array_is_empty(&worklist) == FALSE){
-		//Grab out the operation from the worklist(delete from back-most efficient)
+		/**
+		 * Get the operation and the block that contains the operation
+		 */
 		instruction_t* stmt = dynamic_array_delete_from_back(&worklist);
+		basic_block_t* block = stmt->block_contained_in;
 
 		switch(stmt->statement_type){
 			/**
@@ -536,7 +539,7 @@ static void mark(dynamic_array_t* function_blocks){
 			case THREE_ADDR_CODE_PHI_STMT: {
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
-					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
+					mark_and_add_definition(block, phi_parameter->variable, &worklist);
 					mark_block_terminator(phi_parameter->block, &worklist);
 				}
 
@@ -559,10 +562,10 @@ static void mark(dynamic_array_t* function_blocks){
 
 						switch(result->result_type){
 							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
+								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
+								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_CONST:
 								break;
@@ -575,7 +578,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 */
 				} else {
 					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -591,7 +594,7 @@ static void mark(dynamic_array_t* function_blocks){
 				/**
 				 * The function that we're calling out to is always important
 				 */
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
 
 				/**
 				 * If this has not been lowered we will need to use the parameter results array, which
@@ -603,10 +606,10 @@ static void mark(dynamic_array_t* function_blocks){
 
 						switch(result->result_type){
 							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
+								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
+								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_CONST:
 								break;
@@ -619,7 +622,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 */
 				} else {
 					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -632,10 +635,10 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_INITIALIZER_STMT:  {
 				//Mark the destination address
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
 
 				//Now let the recursive helper mark all of our initializer values
-				mark_initializer_values(stmt->operands.oir.initializer_operand, function_blocks, &worklist);
+				mark_initializer_values(block, stmt->operands.oir.initializer_operand, &worklist);
 				break;
 			}
 
@@ -643,7 +646,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Leas have a source address that needs to be marked
 			 */
 			case THREE_ADDR_CODE_LEA_STMT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -651,7 +654,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Loads have a source address that needs to be marked
 			 */
 			case THREE_ADDR_CODE_LOAD_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -659,9 +662,9 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Stores have a destination address that needs to be marked as well as the operands
 			 */
 			case THREE_ADDR_CODE_STORE_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 		    }
 
@@ -670,8 +673,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * both sets of those addressing operands
 			 */
 			case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -679,8 +682,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Indirect jump statements do contain address operands but we will mark them differently
 			 */
 			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
 				break;
 		    }
 
@@ -690,7 +693,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_BRANCH_STMT:
 			case THREE_ADDR_CODE_SETNE_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
 				break;
 			}
 
@@ -699,9 +702,9 @@ static void mark(dynamic_array_t* function_blocks){
 			 * as well as the two actual operands
 			 */
 			case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 
@@ -711,11 +714,11 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_BIN_OP_STMT: {
 				if(stmt->memory_access_type == READ_FROM_MEMORY){
-					mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+					mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				}
 
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 
@@ -724,8 +727,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * will ignore
 			 */
 			default: {
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 		}
@@ -740,7 +743,6 @@ static void mark(dynamic_array_t* function_blocks){
 		 * 		mark j
 		 * 		add j to worklist
 		 */
-		basic_block_t* block = stmt->block_contained_in;
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
 			mark_block_terminator(rdf_block, &worklist);
