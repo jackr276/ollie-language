@@ -202,7 +202,7 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 		 * to be treated differently. For memory address variables, we need
 		 * to check if they are equal irregardless of variable type
 		 */
-		if(assignee->variable_type != VARIABLE_TYPE_MEMORY_ADDRESS){
+		if(variable->variable_type != VARIABLE_TYPE_MEMORY_ADDRESS){
 			/**
 			 * For all non-memory address variables, we can default to the regular
 			 * variables_equal utility to compare
