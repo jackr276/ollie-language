@@ -198,6 +198,12 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 	 */
 	instruction_t* cursor = block->exit_statement;
 	while(cursor != NULL){
+		printf("CHECKING STATEMENT:");
+		print_three_addr_code_stmt(stdout, cursor);
+		printf("FOR VARIABLE: ");
+		print_variable(stdout, variable, PRINTING_VAR_INLINE);
+		printf("\n");
+
 		/**
 		 * Get the assignee out. If we don't have one then move along
 		 */
@@ -338,6 +344,19 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 			break;
 	}
 
+	symtab_variable_record_t* linked_variable = variable->linked_var;
+	if(linked_variable != NULL){
+		switch(linked_variable->membership){
+			case STATIC_VARIABLE:
+			case GLOBAL_VARIABLE:
+			case FUNCTION_PARAMETER:
+				return;
+			default:
+				break;
+		}
+	}
+
+
 	/**
 	 * If this variable has a stack region, then we will be marking
 	 * said stack region. We know that this discriminating union is a stack
@@ -360,6 +379,9 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 * not ever pass static analysis, but if it does then we need to know about it
 	 */
 	if(marked_definition == FALSE){
+		printf("BAD VARIABLE\n");
+		print_variable(stdout, variable, PRINTING_VAR_INLINE);
+		printf("\n");
 		trigger_ice_panic("Variable with no definition was found during mark and sweep run");
 	}
 }
