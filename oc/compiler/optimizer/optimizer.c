@@ -21,6 +21,16 @@ static three_addr_var_t* instruction_pointer_variable;
 static cfg_t* cfg_reference;
 
 /**
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
+ */
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
+
+/**
  * Add an item to the current stack worklist
  */
 #define ADD_TO_STACK_WORKLIST(insertee, worklist, current_index)\
@@ -343,7 +353,15 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 * doing this each time
 	 */
 	reset_visited_status_for_function(&(search_start->function_defined_in->function_blocks));
-	mark_and_add_definition_rec(search_start, variable, worklist);
+	u_int8_t marked_definition = mark_and_add_definition_rec(search_start, variable, worklist);
+
+	/**
+	 * If we somehow never found the definition, then we have a big problem. Stuff like this should
+	 * not ever pass static analysis, but if it does then we need to know about it
+	 */
+	if(marked_definition == FALSE){
+		trigger_ice_panic("Variable with no definition was found during mark and sweep run");
+	}
 }
 
 
