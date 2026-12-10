@@ -416,6 +416,9 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 * 2.) Function parameters are assigned when the function is called. Since
 	 *	   this is not something that we're able to see, they will also not have 
 	 *	   an assignment for us to grab
+	 * 3.) Return by copy parameters are a special kind of function parameter. Just
+	 *	   like regular parameters though, they will never have a true assignment
+	 *	   in the function as they are assigned by the function call
 	 *
 	 * We rule these out now because looking for them would just be a waste of time.
 	 * Doing this saves us cycles on each mark and sweep run.
@@ -427,6 +430,7 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 			case GLOBAL_VARIABLE:
 			case FUNCTION_PARAMETER:
 			case STACK_PASSED_FUNCTION_PARAMETER:
+			case RETURN_BY_COPY_PARAMETER:
 				return;
 			default:
 				break;
