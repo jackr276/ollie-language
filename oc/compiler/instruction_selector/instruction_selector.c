@@ -430,62 +430,6 @@ static inline u_int8_t is_pass_by_copy_type(generic_type_t* type){
 
 
 /**
- * Is this a function or system call statement or not?
- */
-static inline u_int8_t is_call_statement(instruction_t* statement){
-	//Just for sanity
-	if(statement == NULL){
-		return FALSE;
-	}
-
-	switch(statement->statement_type){
-		case THREE_ADDR_CODE_FUNC_CALL:
-		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
-		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
- * Is a basic type an integer type? We will use the basic type token to determine this
- */
-static inline u_int8_t is_basic_type_integer_type(generic_type_t* type){
-	switch(type->basic_type_token){
-		case BOOL:
-		case CHAR:
-		case I8:
-		case U8:
-		case U16:
-		case I16:
-		case I32:
-		case U32:
-		case I64:
-		case U64:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
- * If a basic type a floating point type? We will use the basic type token to determine this
- */
-static inline u_int8_t is_basic_type_float_type(generic_type_t* type){
-	switch(type->basic_type_token){
-		case F32:
-		case F64:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Does the given addressing mode make use of the address mulitplier field? This quick helper
  * will let us find out
  */
@@ -2408,15 +2352,18 @@ static inline void adjust_memory_addresses_after_stack_allocation(instruction_t*
  * 		allocation
  */
 static void lower_function_call_statement(instruction_t* function_call){
-	//Extract the block and function blocks
+	/**
+	 * Extract the block that we're in and the statement directly
+	 * before the function call for any insertions
+	 */
 	basic_block_t* block_contained_in = function_call->block_contained_in;
+	instruction_t* before_call = function_call->previous_statement;
 
-	//Counters for the function parameter order
+	/**
+	 * Function parameter order counters *START AT 1*
+	 */
 	int32_t current_gp_parameter_order = 1;
 	int32_t current_sse_paramter_order = 1;
-
-	//Keep track of what originally came before our call statement
-	instruction_t* before_call = function_call->previous_statement;
 
 	/**
 	 * Maintain an index to the actual parameter type in the 
@@ -2425,15 +2372,20 @@ static void lower_function_call_statement(instruction_t* function_call){
 	int32_t signature_params_index = 0;
 	int32_t parameter_result_index = 0;
 
-	//Let's extract the signature of what it is that we're calling
-	function_type_t* called_function_signature;
+	/**
+	 * We'll need the signature of the function that we're calling. This
+	 * is derived from different areas based on type
+	 */
+	function_type_t* called_function_signature = NULL;
 	if(function_call->statement_type == THREE_ADDR_CODE_FUNC_CALL){
 		called_function_signature = function_call->call_storage.called_function->signature->internal_types.function_type;
 	} else {
 		called_function_signature = function_call->operands.oir.operand1->type->internal_types.function_type;
 	}
 
-	//Get the total number of non-elaborative parameters and whether or not we have stack params
+	/**
+	 * Get the total number of non-elaborative parameters and whether or not we have stack params
+	 */
 	int32_t non_elaborative_param_count = get_non_elaborative_parameter_count(called_function_signature);
 	u_int8_t has_stack_params = called_function_signature->contains_stack_params;
 
@@ -2581,11 +2533,10 @@ static void lower_function_call_statement(instruction_t* function_call){
 		//First thing we do is align it
 		align_stack_data_area(stack_passed_param_region);
 
-		//We'll need separate constants for the alloc and dealloc statements
+		/**
+		 * Create the stack allocation for our stack passed parameter region
+		 */
 		three_addr_const_t* stack_allocation_constant = emit_direct_integer_or_char_constant(stack_passed_param_region->total_size, u64);
-		three_addr_const_t* stack_deallocation_constant = emit_direct_integer_or_char_constant(stack_passed_param_region->total_size, u64);
-
-		//Emit and insert our stack allocation statement
 		instruction_t* stack_allocation = emit_stack_allocation_ir_statement(stack_allocation_constant);
 
 		/**
@@ -2609,16 +2560,20 @@ static void lower_function_call_statement(instruction_t* function_call){
 		 */
 		adjust_memory_addresses_after_stack_allocation(stack_allocation, function_call, stack_passed_param_region->total_size);
 
-		//Emit and insert our stack deallocation statement - this always goes immediately after the call
+		/**
+		 * Emit and insert our stack deallocation statement - this always goes immediately after the call
+		 */
+		three_addr_const_t* stack_deallocation_constant = emit_direct_integer_or_char_constant(stack_passed_param_region->total_size, u64);
 		instruction_t* stack_deallocation = emit_stack_deallocation_ir_statement(stack_deallocation_constant);
 		insert_instruction_after_given(stack_deallocation, function_call);
 	}
 
-	//This is no longer of use
-	parameter_results_array_dealloc(&(function_call->call_storage.parameter_results));
-
-	//Once we've fully lowered this call statement flag it as fully lowered
+	/**
+	 * Flag that this function call has been lowered. Once that flag is set, we will never
+	 * look at the parameter results array again, so we can scrap it
+	 */
 	function_call->call_storage.has_been_lowered = TRUE;
+	parameter_results_array_dealloc(&(function_call->call_storage.parameter_results));
 }
 
 
@@ -2640,9 +2595,18 @@ static inline void perform_call_lowering_in_function(dynamic_array_t* function_b
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block_to_process = dynamic_array_get_at(function_blocks, i);
 
-		//Now run through every single instruction and process all of them
+		/**
+		 * Run through every single instruction and process all of them. Instruction
+		 * order should not be modified by lowering so we can do this
+		 */
 		instruction_t* instruction_cursor = block_to_process->leader_statement;
 		while(instruction_cursor != NULL){
+			/**
+			 * Function calls and system calls are similar at a surface level only. As
+			 * such, we split the processing by type to allow for the nuances of each
+			 * to be fully captured without having to have a messy function that handles
+			 * both
+			 */
 			switch(instruction_cursor->statement_type){
 				case THREE_ADDR_CODE_FUNC_CALL:
 				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
