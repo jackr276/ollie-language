@@ -64,40 +64,6 @@ static inline u_int8_t is_type_conditional_move_compatible(generic_type_t* type)
 
 
 /**
- * Reset all of the marked instructions for a given block
- */
-static inline void reset_marks_for_block(basic_block_t* block){
-	//Start at the top
-	instruction_t* cursor = block->leader_statement;
-
-	//Crawl through the block
-	while(cursor != NULL){
-		//Unmark it
-		cursor->mark = FALSE;
-
-		//Go down the block by one
-		cursor = cursor->next_statement;
-	}
-
-	//Remove that this has a mark
-	block->contains_mark = FALSE;
-}
-
-
-/**
- * Run through and reset all of the marks on every instruction in a given
- * function. This is done in anticipation of us using the mark/sweep algorithm
- * again after branch optimizations
- */
-static inline void reset_all_marks(dynamic_array_t* function_blocks){
-	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		basic_block_t* current = dynamic_array_get_at(function_blocks, i);
-		reset_marks_for_block(current);
-	}
-}
-
-
-/**
  * Are two variables equal in the mark and sweep sense of variable equality. This is slightly
  * different than our normal sense of variables_equal. The main difference is in memory address variables.
  * This difference exists because when we are looking for the definition of a memory address variable, that
@@ -1913,28 +1879,18 @@ static inline void recompute_all_control_flow_relations_for_function(dynamic_arr
  */
 simplification_type_t perform_mark_and_sweep_pass(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
 	/**
-	 * Step 1: reset the visited status for the entire function
-	 */
-	reset_visited_status_for_function(function_blocks);
-
-	/**
-	 * Step 2: reset the marks for all instructions and blocks
-	 */
-	reset_all_marks(function_blocks);
-
-	/**
-	 * Step 3: run the mark algorithm to mark all instructions that we consider to be important
+	 * Step 1: run the mark algorithm to mark all instructions that we consider to be important
 	 */
 	mark(function_blocks);
 
 	/**
-	 * Step 4: after everything has been marked we can run sweep. Sweep will return a simplification
+	 * Step 2: after everything has been marked we can run sweep. Sweep will return a simplification
 	 * type that tells us what level of simplification occurred in the sweep pass
 	 */
 	simplification_type_t sweep_result = sweep(function_blocks, function_entry);
 
 	/**
-	 * Step 5(optional): in the event that we had a control flow simplification, we will go through and
+	 * Step 3(optional): in the event that we had a control flow simplification, we will go through and
 	 * recompute all of the control flow relations for the function to ensure that those fields remain
 	 * accurate for future traversals
 	 */
