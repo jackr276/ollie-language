@@ -42,32 +42,6 @@ static inline void reset_visited_status_for_function(dynamic_array_t* function_b
 
 
 /**
- * Is a given variable SSA eligible? We do this by looking at the type of the
- * variable and whether or not the linked var is NULL. If the linked var is NULL
- * we would get segfaults
- */
-static inline u_int8_t is_variable_ssa_eligible(three_addr_var_t* variable){
-	//Sanity check
-	if(variable == NULL){
-		return FALSE;
-	}
-
-	switch(variable->variable_type){
-		case VARIABLE_TYPE_MEMORY_ADDRESS:
-		case VARIABLE_TYPE_NON_TEMP:
-			if(variable->linked_var != NULL){
-				return TRUE;
-			} else {
-				return FALSE;
-			}
-
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Is the given type conditional move compatible? Remember that we only
  * can do conditional moves for basic non-float types or pointer types
  */
@@ -197,6 +171,7 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 			/**
 			 * Function calls are unique because they can have a regular
 			 * assignee and an "error_assignee". We need to account for both
+			 * when doing our mark and sweep
 			 */
 			case THREE_ADDR_CODE_FUNC_CALL:
 			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
@@ -251,6 +226,10 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 				break;
 			}
 
+			/**
+			 * By default there is only one potential assignee. This is the case for
+			 * 99% of all statements
+			 */
 			default: {
 				/**
 				 * There is only one possible assignee for most statements
@@ -363,8 +342,8 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	}
 
 	/**
-	 * If this variable has a stack region, then we will be marking
-	 * said stack region. We know that this discriminating union is a stack
+	 * Regardless of everything else, if this variable has a stack region,
+	 * then we will be marking said stack region. We know that this discriminating union is a stack
 	 * region because of the if-check above that rules out local constants
 	 */
 	if(variable->associated_memory_region.stack_region != NULL){
@@ -411,12 +390,10 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 
 	/**
 	 * If we somehow never found the definition, then we have a big problem. Stuff like this should
-	 * not ever pass static analysis, but if it does then we need to know about it
+	 * not ever pass static analysis, but if it does then we need to know about it. This will
+	 * completely crash the compiler with an ICE
 	 */
 	if(marked_definition == FALSE){
-		printf("BAD VARIABLE\n");
-		print_variable(stdout, variable, PRINTING_VAR_INLINE);
-		printf("\n");
 		trigger_ice_panic("Variable with no definition was found during mark and sweep run");
 	}
 }
