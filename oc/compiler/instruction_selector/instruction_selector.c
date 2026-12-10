@@ -6012,27 +6012,6 @@ static inline void combine_binary_operation_with_source_operand_load(instruction
 
 
 /**
- * If we find a THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION statement, it is by this point entirely
- * useless to us. Due to this, we can just delete them as we find them
- */
-static inline void remove_memory_region_init_statement_if_found(instruction_window_t* window, u_int8_t* changed){
-	//Not at all applicable for just leave
-	if(window->instruction1 == NULL || window->instruction1->statement_type != THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION){
-		return;
-	}
-
-	/**
-	 * Take care to store what comes after first, then delete the initialization statement,
-	 * then rebuild the window in that order
-	 */
-	instruction_t* after_memory_init = window->instruction2;
-	delete_statement(window->instruction1);
-	reconstruct_window(window, after_memory_init);
-	*changed = TRUE;
-}
-
-
-/**
  * Is the given constant a so-called "rip-relative" constant? This is only the case for
  * floating point, strings and function constants
  */
@@ -6453,12 +6432,6 @@ static u_int8_t simplify_window(instruction_window_t* window){
 	if(window->instruction1 == NULL || window->instruction2 == NULL){
 		return changed;
 	}
-
-	/**
-	 * These statements by now have served their purpose - we can delete them as
-	 * they are no longer needed and have no assembly equivalent
-	 */
-	remove_memory_region_init_statement_if_found(window, &changed);
 
 	/**
 	 * Lea statement conversions - if we have a lea statement that is of addressing
@@ -19301,15 +19274,27 @@ static inline void handle_stack_deallocation_statement(instruction_t* instructio
 
 
 /**
+ * During the instruction selection process, we will remove all memory region init
+ * statements as they have served their purpose. We may not remove them before
+ * the selection process, as mark and sweep relies on them
+ */
+static inline void handle_memory_region_init_statement(instruction_window_t* window){
+	instruction_t* after_memory_init = window->instruction2;
+	delete_statement(window->instruction1);
+	reconstruct_window(window, after_memory_init);
+}
+
+
+/**
  * Select instructions that follow a singular pattern. This one single pass will run after
  * the pattern selector ran and perform one-to-one mappings on whatever is left.
  */
 static void select_instruction_patterns(instruction_window_t* window, symtab_function_record_t* function){
-	//The instruction that we have here is the window's instruction 1
 	instruction_t* instruction = window->instruction1;
-
-	//Switch on whatever we have currently
 	switch (instruction->statement_type) {
+		case THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION:
+			handle_memory_region_init_statement(window);
+			break;
 		case THREE_ADDR_CODE_ASSN_STMT:
 			handle_register_movement_instruction(instruction);
 			break;
