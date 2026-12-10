@@ -13,11 +13,8 @@
 #include <sys/select.h>
 #include <sys/types.h>
 
-//Storage for the stack/instruction pointers
 static three_addr_var_t* stack_pointer_variable;
 static three_addr_var_t* instruction_pointer_variable;
-
-//A pointer to the cfg
 static cfg_t* cfg_reference;
 
 /**
@@ -181,12 +178,6 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 	 */
 	instruction_t* cursor = block->exit_statement;
 	while(cursor != NULL){
-		printf("CHECKING STATEMENT:");
-		print_three_addr_code_stmt(stdout, cursor);
-		printf("FOR VARIABLE: ");
-		print_variable(stdout, variable, PRINTING_VAR_INLINE);
-		printf("\n");
-
 		/**
 		 * Get the assignee out. If we don't have one then move along
 		 */
@@ -327,18 +318,31 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 			break;
 	}
 
+	/**
+	 * The are certain classifications of variables for which we will
+	 * never find a dedicated assignment:
+	 *
+	 * 1.) Static/global variables exist in the program data segment, and
+	 * 	   as such will never have an assignment in the program block
+	 * 2.) Function parameters are assigned when the function is called. Since
+	 *	   this is not something that we're able to see, they will also not have 
+	 *	   an assignment for us to grab
+	 *
+	 * We rule these out now because looking for them would just be a waste of time.
+	 * Doing this saves us cycles on each mark and sweep run
+	 */
 	symtab_variable_record_t* linked_variable = variable->linked_var;
 	if(linked_variable != NULL){
 		switch(linked_variable->membership){
 			case STATIC_VARIABLE:
 			case GLOBAL_VARIABLE:
 			case FUNCTION_PARAMETER:
+			case STACK_PASSED_FUNCTION_PARAMETER:
 				return;
 			default:
 				break;
 		}
 	}
-
 
 	/**
 	 * If this variable has a stack region, then we will be marking
