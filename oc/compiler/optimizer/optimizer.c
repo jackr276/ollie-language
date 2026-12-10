@@ -445,7 +445,6 @@ static void mark(dynamic_array_t* function_blocks){
 	 */
 	dynamic_array_t worklist = dynamic_array_alloc();
 
-	//Now we'll go through every single operation in every single block
 	for(int32_t _ = 0; _ < function_blocks->current_index; _++){
 		/**
 		 * Extract the current block and get a pointer to the current
@@ -461,12 +460,7 @@ static void mark(dynamic_array_t* function_blocks){
 
 		/**
 		 * We'll now go through and mark every statement that we
-		 * deem to be critical in the block. Statements are critical
-		 * if they:
-		 * 	1.) set a return value
-		 * 	2.) is an input/output statement
-		 * 	3.) affects the value in a storage location that could be
-		 * 		accessed outside of the procedure(i.e. a parameter that is a pointer)
+		 * deem to be critical in the block
 		 */
 		while(current_stmt != NULL){
 			/**
@@ -481,99 +475,27 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			switch(current_stmt->statement_type){
 				/**
-				 * Return statements are always considered important
+				 * The following statements are always considered important for DCE
+				 * due to their impact on program flow and memory state. They are:
+				 * 	1.) Return/raise statements -> control program flow
+				 * 	2.) Assembly inline statements/idle statements -> directly translate into assembly
+				 * 	3.) Function calls(direct/indirect) -> control program flow
+				 * 	4.) Store, initializer and memory copy statements -> modify memory
 				 */
 				case THREE_ADDR_CODE_RET_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Raise statements are equivalent to ret statements
-				 * and are thus also always considered important
-				 */
 				case THREE_ADDR_CODE_RAISE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Asm inline statements are also
-				 * always important because we don't 
-				 * analyze them, so the user assumes that
-				 * their direct code will be executed
-				 */
 				case THREE_ADDR_CODE_ASM_INLINE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Since we don't know whether or not a function
-				 * that is being called performs an important task,
-				 * we also always consider it to be important
-				 */
 				case THREE_ADDR_CODE_FUNC_CALL:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Indirect function calls are the same as function calls. They will 
-				 * always count becuase we do not know whether or not the indirectly
-				 * called function performs some important task. As such, we will 
-				 * mark it as important
-				 */
 				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * And finally idle statements are considered important
-				 * because they literally do nothing, so if the user
-				 * put them there, we'll assume that it was for a good reason
-				 */
 				case THREE_ADDR_CODE_IDLE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * All store statements are considered useful by the ollie optimizer,
-				 * regardless of the actual use count tracking
-				 */
 				case THREE_ADDR_CODE_STORE_STATEMENT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * All initializers are basically like store statements. They are always considered
-				 * useful because we are writiing to memory
-				 */
 				case THREE_ADDR_CODE_INITIALIZER_STMT:
+				case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT: {
 					current_stmt->mark = TRUE;
 					dynamic_array_add(&worklist, current_stmt);
 					current->contains_mark = TRUE;
 					break;
-
-				/**
-				 * Any/all memory copying statements are considered useful by the ollie
-				 * optimizer regardless of use count tracking
-				 */
-				case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
+				}
 
 				/**
 				 * Special cases: these stack allocation and deallocation statements
@@ -582,17 +504,20 @@ static void mark(dynamic_array_t* function_blocks){
 				 * are no variables in them to trace around, we will not add them to the worklist
 				 */
 				case THREE_ADDR_CODE_STACK_ALLOCATION_STMT:
-				case THREE_ADDR_CODE_STACK_DEALLOCATION_STMT:
+				case THREE_ADDR_CODE_STACK_DEALLOCATION_STMT: {
 					current_stmt->mark = TRUE;
 					current->contains_mark = TRUE;
 					break;
+				}
 
-				//Let's see what other special cases we have
-				default:
+				/**
+				 * For anything else it's not important by default, so skip it
+				 */
+				default: {
 					break;
+				}
 			}
 
-			//Advance the current statement up
 			current_stmt = current_stmt->next_statement;
 		}
 	}
