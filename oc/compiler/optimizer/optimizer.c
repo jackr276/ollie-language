@@ -319,6 +319,15 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	}
 
 	/**
+	 * If this variable has a stack region, then we will be marking
+	 * said stack region. We know that this discriminating union is a stack
+	 * region because of the if-check above that rules out local constants
+	 */
+	if(variable->associated_memory_region.stack_region != NULL){
+		mark_stack_region(variable->associated_memory_region.stack_region);
+	}
+
+	/**
 	 * The are certain classifications of variables for which we will
 	 * never find a dedicated assignment:
 	 *
@@ -329,7 +338,7 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 *	   an assignment for us to grab
 	 *
 	 * We rule these out now because looking for them would just be a waste of time.
-	 * Doing this saves us cycles on each mark and sweep run
+	 * Doing this saves us cycles on each mark and sweep run.
 	 */
 	symtab_variable_record_t* linked_variable = variable->linked_var;
 	if(linked_variable != NULL){
@@ -342,15 +351,6 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 			default:
 				break;
 		}
-	}
-
-	/**
-	 * If this variable has a stack region, then we will be marking
-	 * said stack region. We know that this discriminating union is a stack
-	 * region because of the if-check above that rules out local constants
-	 */
-	if(variable->associated_memory_region.stack_region != NULL){
-		mark_stack_region(variable->associated_memory_region.stack_region);
 	}
 
 	/**
