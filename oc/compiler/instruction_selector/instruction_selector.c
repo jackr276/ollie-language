@@ -3491,8 +3491,8 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 		 * is "safe" to perform our bitwise and on to do the actual modulo
 		 */
 		three_addr_var_t* lea_result = emit_temp_var(type);
-		instruction_t* addition = emit_binary_operation_instruction(lea_result, mod_instruction->operands.oir.operand1, PLUS, bias_temp_var, line_number);
-		insert_instruction_after_given(addition, logical_shift);
+		instruction_t* lea_addition = emit_lea_operands_only(lea_result, mod_instruction->operands.oir.operand1, bias_temp_var, line_number);
+		insert_instruction_after_given(lea_addition, logical_shift);
 
 		/**
 		 * Step 4: Now we can perform the actual bitwise AND that extracts the
@@ -3500,32 +3500,30 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 		 */
 		three_addr_var_t* bitwise_and_result = emit_temp_var(type);
 		three_addr_const_t* bitwise_and_constant = emit_direct_integer_or_char_constant(and_mask, type);
-		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(bitwise_and_result, lea_result, SINGLE_AND, bitwise_and_constant, mod_instruction->line_number);
-		insert_instruction_after_given(and_instruction, addition);
+		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(bitwise_and_result, lea_result, SINGLE_AND, bitwise_and_constant, line_number);
+		insert_instruction_after_given(and_instruction, lea_addition);
 
 		/**
 		 * Step 5: Finally we can now undo the bias that we added in to make this safe by subtracting
 		 * it out. This will actually conclude all of the operations that we need to do for the official
 		 * optimization
 		 */
-		instruction_t* undo_mask = emit_binary_operation_instruction(result, result, MINUS, bias_temp_var, mod_instruction->line_number);
-
-		//Add this in right after the and instruction
+		three_addr_var_t* final_addition_result = emit_temp_var(type);
+		instruction_t* undo_mask = emit_binary_operation_instruction(final_addition_result, bitwise_and_result, MINUS, bias_temp_var, line_number);
 		insert_instruction_after_given(undo_mask, and_instruction);
 
 		/**
 		 * Final cleanup: move the safe dividend result into the actual assignee temp var from
 		 * the original instruction to maintain consistency
 		 */
-		instruction_t* result_movement = emit_assignment_instruction(mod_instruction->operands.oir.assignee, result, mod_instruction->line_number);
-
-		//Add this in after the undo instruction
+		instruction_t* result_movement = emit_assignment_instruction(mod_instruction->operands.oir.assignee, final_addition_result, mod_instruction->line_number);
 		insert_instruction_after_given(result_movement, undo_mask);
 
-		//Once this is all done the mod instruction is useless
+		/**
+		 * The original modulo is now bunk - delete it and then rebuild
+		 * around the final result movement
+		 */
 		delete_statement(mod_instruction);
-
-		//Now rebuild the window around the last thing that we touched
 		reconstruct_window(window, result_movement);
 
 	/**
