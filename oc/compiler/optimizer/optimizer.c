@@ -30,23 +30,6 @@ static inline void trigger_ice_panic(char* message){
 	exit(1);
 }
 
-/**
- * Add an item to the current stack worklist
- */
-#define ADD_TO_STACK_WORKLIST(insertee, worklist, current_index)\
-	worklist[current_index] = insertee;\
-	current_index++;
-
-/**
- * Remove an item from the stack worklist
- */
-#define REMOVE_FROM_STACK_WORKLIST(worklist, current_index)\
-	worklist[--current_index];
-
-/**
- * Is a stack worklist empty or not
- */
-#define IS_STACK_WORKLIST_EMPTY(current_index) ((current_index == 0) ? TRUE : FALSE)
 
 /**
  * Run through an entire array of function blocks and reset the status for
