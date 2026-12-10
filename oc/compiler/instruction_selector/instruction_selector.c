@@ -10585,8 +10585,14 @@ static void postprocess_function_cfg(dynamic_array_t* function_blocks){
 		instruction_t* cursor = block->leader_statement;
 		while(cursor != NULL){
 			switch(cursor->statement_type){
+				/**
+				 * These statements have served their purpose by this point, so we
+				 * can just delete them
+				 */
 				case THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION: {
-
+					instruction_t* temp = cursor;
+					cursor = cursor->next_statement;
+					delete_statement(temp);
 					break;
 				}
 
@@ -10599,15 +10605,15 @@ static void postprocess_function_cfg(dynamic_array_t* function_blocks){
 				case THREE_ADDR_CODE_BRANCH_STMT:
 				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
 					cursor->branch_info.branch_derives_from_float_comparison = does_variable_come_from_fp_comparison(cursor, cursor->relies_on);
+					cursor = cursor->next_statement;
 					break;
 				}
 
 				default: {
+					cursor = cursor->next_statement;
 					break;
 				}
 			}
-
-			cursor = cursor->next_statement;
 		}
 	}
 }
@@ -10753,13 +10759,6 @@ static void simplify(cfg_t* cfg){
 		 * 		very important for branch selection
 		 */
 		postprocess_function_cfg(function_blocks);
-
-		/**
-		 * Before we are able to completely lower all of our instructions, we will need to go
-		 * through and flag any/all branches and conditional moves that rely on floating point
-		 * comparison as doing so. This will impact our branch selection down the line
-		 */
-		flag_conditional_execution_that_relies_on_float_comparison(&(function->function_blocks));
 	}
 }
 
