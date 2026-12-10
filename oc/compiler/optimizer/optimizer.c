@@ -307,10 +307,6 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 			break;
 	}
 
-	//TODO WE CAN IMPROVE THIS TO USE PREDECESSORS IN ITS CRAWL, INSTEAD OF
-	//BLINDLY SCANNING THE WHOLE CFG
-
-
 	/**
 	 * Regardless of everything else, if this variable has a stack region,
 	 * then we will be marking said stack region. We know that this discriminating union is a stack
@@ -422,18 +418,18 @@ static inline void mark_and_add_block_terminator(basic_block_t* block, dynamic_a
 /**
  * Crawl through an entire parameter results array and mark all of it's members
  */
-static inline void mark_parameter_results(parameter_results_array_t* array, dynamic_array_t* worklist, dynamic_array_t* current_function_blocks){
+static inline void mark_parameter_results(basic_block_t* search_start, parameter_results_array_t* array, dynamic_array_t* worklist){
 	for(int32_t i = 0; i < array->current_index; i++){
 		parameter_result_t* result = get_result_at_index(array, i);
 
 		switch(result->result_type){
 			case PARAM_RESULT_TYPE_VAR: {
-				mark_and_add_definition(current_function_blocks, result->param_result.variable_result, worklist);
+				mark_and_add_definition(search_start, result->param_result.variable_result, worklist);
 				break;
 	  		}
 
 			case PARAM_RESULT_TYPE_INITIALIZER: {
-				mark_initializer_values(result->param_result.initializer_result, current_function_blocks, worklist);
+				mark_initializer_values(search_start, result->param_result.initializer_result, worklist);
 				break;
 	  		}
 
@@ -510,13 +506,15 @@ static void mark(dynamic_array_t* function_blocks){
 				 * 	1.) Return/raise statements -> control program flow
 				 * 	2.) Assembly inline statements/idle statements -> directly translate into assembly
 				 * 	3.) Function calls(direct/indirect) -> control program flow
-				 * 	4.) Store, initializer and memory copy statements -> modify memory
+				 * 	4.) System call statements -> control program flow
+				 * 	5.) Store, initializer and memory copy statements -> modify memory
 				 */
 				case THREE_ADDR_CODE_RET_STMT:
 				case THREE_ADDR_CODE_RAISE_STMT:
 				case THREE_ADDR_CODE_ASM_INLINE_STMT:
 				case THREE_ADDR_CODE_FUNC_CALL:
 				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 				case THREE_ADDR_CODE_IDLE_STMT:
 				case THREE_ADDR_CODE_STORE_STATEMENT:
 				case THREE_ADDR_CODE_INITIALIZER_STMT:
@@ -573,7 +571,7 @@ static void mark(dynamic_array_t* function_blocks){
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
 					mark_and_add_definition(block, phi_parameter->variable, &worklist);
-					mark_block_terminator(phi_parameter->block, &worklist);
+					mark_and_add_block_terminator(phi_parameter->block, &worklist);
 				}
 
 				break;
