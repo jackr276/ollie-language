@@ -430,7 +430,7 @@ static inline u_int8_t is_pass_by_copy_type(generic_type_t* type){
 
 
 /**
- * Is this a function call statement or not?
+ * Is this a function or system call statement or not?
  */
 static inline u_int8_t is_call_statement(instruction_t* statement){
 	//Just for sanity
@@ -441,6 +441,7 @@ static inline u_int8_t is_call_statement(instruction_t* statement){
 	switch(statement->statement_type){
 		case THREE_ADDR_CODE_FUNC_CALL:
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 			return TRUE;
 		default:
 			return FALSE;
@@ -2406,16 +2407,16 @@ static inline void adjust_memory_addresses_after_stack_allocation(instruction_t*
  * 		used in the parameter storage to account for the extra offset made by said stack
  * 		allocation
  */
-static void lower_call_statement(instruction_t* call_statement){
+static void lower_function_call_statement(instruction_t* function_call){
 	//Extract the block and function blocks
-	basic_block_t* block_contained_in = call_statement->block_contained_in;
+	basic_block_t* block_contained_in = function_call->block_contained_in;
 
 	//Counters for the function parameter order
 	int32_t current_gp_parameter_order = 1;
 	int32_t current_sse_paramter_order = 1;
 
 	//Keep track of what originally came before our call statement
-	instruction_t* before_call = call_statement->previous_statement;
+	instruction_t* before_call = function_call->previous_statement;
 
 	/**
 	 * Maintain an index to the actual parameter type in the 
@@ -2426,10 +2427,10 @@ static void lower_call_statement(instruction_t* call_statement){
 
 	//Let's extract the signature of what it is that we're calling
 	function_type_t* called_function_signature;
-	if(call_statement->statement_type == THREE_ADDR_CODE_FUNC_CALL){
-		called_function_signature = call_statement->call_storage.called_function->signature->internal_types.function_type;
+	if(function_call->statement_type == THREE_ADDR_CODE_FUNC_CALL){
+		called_function_signature = function_call->call_storage.called_function->signature->internal_types.function_type;
 	} else {
-		called_function_signature = call_statement->operands.oir.operand1->type->internal_types.function_type;
+		called_function_signature = function_call->operands.oir.operand1->type->internal_types.function_type;
 	}
 
 	//Get the total number of non-elaborative parameters and whether or not we have stack params
@@ -2442,14 +2443,14 @@ static void lower_call_statement(instruction_t* call_statement){
 	 * the hassle) so we can allocate now
 	 */
 	if(non_elaborative_param_count > 0 || called_function_signature->returns_by_copy == TRUE){
-		call_statement->parameters.function_call_parameters = dynamic_array_alloc();
+		function_call->parameters.function_call_parameters = dynamic_array_alloc();
 	}
 
 	/**
 	 * Step 1: if we have a function that has stack parameters, it is up to us to allocate
 	 * the stack data area for it now. We'll also grab a pointer to it for our convenience
 	 */
-	stack_data_area_t* stack_passed_param_region = &(call_statement->call_storage.stack_parameter_area);
+	stack_data_area_t* stack_passed_param_region = &(function_call->call_storage.stack_parameter_area);
 	if(called_function_signature->contains_stack_params == TRUE){
 		stack_data_area_alloc(stack_passed_param_region, STACK_TYPE_TEMP_USE);
 	}
@@ -2466,7 +2467,7 @@ static void lower_call_statement(instruction_t* call_statement){
 		 * Let the helper take care of this. It will return the created return region
 		 * parameter assignment in the event that we need it for return region forwarding
 		 */
-		instruction_t* return_region_assignment = handle_return_by_copy_parameter(call_statement,
+		instruction_t* return_region_assignment = handle_return_by_copy_parameter(function_call,
 																					called_function_signature->return_type,
 								  													&current_gp_parameter_order);
 
@@ -2475,8 +2476,8 @@ static void lower_call_statement(instruction_t* call_statement){
 		 * perform said return region forwarding. A detailed explanation of this process
 		 * can be found at the comment above the helper function
 		 */
-		if(call_statement->call_storage.is_rrf_eligible == TRUE){
-			handle_return_region_forwarding(call_statement, return_region_assignment);
+		if(function_call->call_storage.is_rrf_eligible == TRUE){
+			handle_return_region_forwarding(function_call, return_region_assignment);
 		}
 	}
 
@@ -2491,7 +2492,7 @@ static void lower_call_statement(instruction_t* call_statement){
 		 * If all of our counting is correct then these should be lining up perfectly with result
 		 * to desired type
 		 */
-		parameter_result_t* result = get_result_at_index(&(call_statement->call_storage.parameter_results), parameter_result_index);
+		parameter_result_t* result = get_result_at_index(&(function_call->call_storage.parameter_results), parameter_result_index);
 		generic_type_t* parameter_type = dynamic_array_get_at(&(called_function_signature->function_parameters), signature_params_index);
 
 		/**
@@ -2504,9 +2505,9 @@ static void lower_call_statement(instruction_t* call_statement){
 		 */
 		if(is_pass_by_copy_type(parameter_type) == FALSE && result->result_type != PARAM_RESULT_TYPE_INITIALIZER){
 			if(IS_FLOATING_POINT(parameter_type) == FALSE){
-				store_gp_parameter(call_statement, parameter_type, result, &current_gp_parameter_order);
+				store_gp_parameter(function_call, parameter_type, result, &current_gp_parameter_order);
 			} else {
-				store_sse_parameter(call_statement, parameter_type, result, &current_sse_paramter_order);
+				store_sse_parameter(function_call, parameter_type, result, &current_sse_paramter_order);
 			}
 
 		/**
@@ -2514,13 +2515,13 @@ static void lower_call_statement(instruction_t* call_statement){
 		 * is going to require us to create a memory region and "initialize" into it
 		 */
 		} else if(result->result_type == PARAM_RESULT_TYPE_INITIALIZER){
-			store_pass_by_initializer_parameter(call_statement, parameter_type, result);
+			store_pass_by_initializer_parameter(function_call, parameter_type, result);
 
 		/**
 		 * Final option is that we have a pure pass by copy parameter that is not using any initialization
 		 */
 		} else {
-			store_pass_by_copy_parameter(call_statement, parameter_type, result);
+			store_pass_by_copy_parameter(function_call, parameter_type, result);
 		}
 	}
 
@@ -2544,7 +2545,7 @@ static void lower_call_statement(instruction_t* call_statement){
 		}
 
 		//The number is however many results we have left over. This is our "paramcount"
-		int32_t elaborative_paramcount = call_statement->call_storage.parameter_results.current_index - parameter_result_index;
+		int32_t elaborative_paramcount = function_call->call_storage.parameter_results.current_index - parameter_result_index;
 		three_addr_const_t* paramcount_constant = emit_direct_integer_or_char_constant(elaborative_paramcount, i32);
 
 		/**
@@ -2555,17 +2556,17 @@ static void lower_call_statement(instruction_t* call_statement){
 		three_addr_var_t* memory_var = emit_memory_address_temp_var(i32, paramcount_region);
 
 		//Emit a store to get this into that region
-		instruction_t* store_paramcount = emit_constant_store_base_address_only(memory_var, paramcount_constant, i32, call_statement->line_number);
-		insert_instruction_before_given(store_paramcount, call_statement);
+		instruction_t* store_paramcount = emit_constant_store_base_address_only(memory_var, paramcount_constant, i32, function_call->line_number);
+		insert_instruction_before_given(store_paramcount, function_call);
 
 		/**
 		 * Now run through the remaining parameter results and store them to the stack region
 		 * after we've already added the paramcount
 		 */
-		for(; parameter_result_index < call_statement->call_storage.parameter_results.current_index; parameter_result_index++){
+		for(; parameter_result_index < function_call->call_storage.parameter_results.current_index; parameter_result_index++){
 			//Pass it along to the helper to process
-			parameter_result_t* result = get_result_at_index(&(call_statement->call_storage.parameter_results), parameter_result_index);
-			store_elaborative_parameter_result(call_statement, elaborated_type, result);
+			parameter_result_t* result = get_result_at_index(&(function_call->call_storage.parameter_results), parameter_result_index);
+			store_elaborative_parameter_result(function_call, elaborated_type, result);
 		}
 	}
 
@@ -2606,45 +2607,59 @@ static void lower_call_statement(instruction_t* call_statement){
 		 * "memory address base adjustment" value equaling the total size of the stack passed parameter region
 		 * to every single memory address variable on the source side of things
 		 */
-		adjust_memory_addresses_after_stack_allocation(stack_allocation, call_statement, stack_passed_param_region->total_size);
+		adjust_memory_addresses_after_stack_allocation(stack_allocation, function_call, stack_passed_param_region->total_size);
 
 		//Emit and insert our stack deallocation statement - this always goes immediately after the call
 		instruction_t* stack_deallocation = emit_stack_deallocation_ir_statement(stack_deallocation_constant);
-		insert_instruction_after_given(stack_deallocation, call_statement);
+		insert_instruction_after_given(stack_deallocation, function_call);
 	}
 
 	//This is no longer of use
-	parameter_results_array_dealloc(&(call_statement->call_storage.parameter_results));
+	parameter_results_array_dealloc(&(function_call->call_storage.parameter_results));
 
 	//Once we've fully lowered this call statement flag it as fully lowered
-	call_statement->call_storage.has_been_lowered = TRUE;
+	function_call->call_storage.has_been_lowered = TRUE;
+}
+
+
+//TODO
+static void lower_system_call_statement(instruction_t* system_call){
+	printf("TODO NOT IMPLEMENTED\n");
+	exit(1);
 }
 
 
 /**
- * Run through every single block in this function and lower any/all function calls
+ * Run through every single block in this function and lower any/all function calls 
+ * and system calls that we encounter
  *
- * We should flag the lowered function calls with their lowered flag set to TRUE. This
+ * We should flag the lowered function/system calls with their lowered flag set to TRUE. This
  * is important for the printer to properly display everything
  */
 static inline void perform_call_lowering_in_function(dynamic_array_t* function_blocks){
-	//Run through every block currently listed
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		//Extract the block that we want to process
 		basic_block_t* block_to_process = dynamic_array_get_at(function_blocks, i);
 
 		//Now run through every single instruction and process all of them
 		instruction_t* instruction_cursor = block_to_process->leader_statement;
 		while(instruction_cursor != NULL){
-			/**
-			 * If we have a function call statement *AND* it has not already been lowered
-			 * by this process, we will invoke the helper to do all of this
-			 */
-			if(is_call_statement(instruction_cursor) && instruction_cursor->call_storage.has_been_lowered == FALSE){
-				lower_call_statement(instruction_cursor);
+			switch(instruction_cursor->statement_type){
+				case THREE_ADDR_CODE_FUNC_CALL:
+				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+					lower_function_call_statement(instruction_cursor);
+					break;
+				}
+
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+					lower_system_call_statement(instruction_cursor);
+					break;
+				}
+
+				default: {
+					break;
+				}
 			}
 
-			//Bump up to the next statement
 			instruction_cursor = instruction_cursor->next_statement;
 		}
 	}
@@ -10555,11 +10570,10 @@ static void simplify(cfg_t* cfg){
 
 		/**
 		 * Before we do any simplifying, we need to remediate all of the function
-		 * calls inside of this function. Function calls are currently given to the
-		 * instruction selector in a simplified version of OIR that's meant to be
-		 * portable and easy to work with for inlining but does not represent the
-		 * true complexity of a function call. We will now do all of in depth
-		 * work to do this
+		 * calls/system calls inside of this function. Function/system calls are
+		 * currently given to the instruction selector in a simplified version of
+		 * OIR that's meant to be portable and easy to work with for inlining 
+		 * but does not represent the true complexity of a function/system call.
 		 */
 		perform_call_lowering_in_function(function_blocks);
 
