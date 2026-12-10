@@ -578,6 +578,32 @@ static void mark(dynamic_array_t* function_blocks){
 			}
 
 			/**
+			 * All componenets of a system call are important. Note that system calls
+			 * store parameters in two different regions depending on whether or not they've
+			 * been fully lowered into OIR. We will mark appropriately based on what is given
+			 */
+			case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+				/**
+				 * If this has not been lowered we will need to use the parameter results array, which
+				 * can contain variables, constants and initializers as potential values
+				 */
+				if(stmt->call_storage.has_been_lowered == FALSE){
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
+
+				/**
+				 * If it has been lowered, we will need to use the regular parameter array which will
+				 * only ever contain variables
+				 */
+				} else {
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+					}
+				}
+
+				break;
+			}
+
+			/**
 			 * All componenets of a function call are important. Note that function calls
 			 * store parameters in two different regions depending on whether or not they've
 			 * been fully lowered into OIR. We will mark appropriately based on what is given
@@ -588,20 +614,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
@@ -632,20 +645,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
@@ -665,10 +665,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * need to take to work on the 
 			 */
 			case THREE_ADDR_CODE_INITIALIZER_STMT:  {
-				//Mark the destination address
 				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
-
-				//Now let the recursive helper mark all of our initializer values
 				mark_initializer_values(block, stmt->operands.oir.initializer_operand, &worklist);
 				break;
 			}
