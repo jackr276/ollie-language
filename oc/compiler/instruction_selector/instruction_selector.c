@@ -10552,21 +10552,29 @@ static inline u_int8_t does_variable_come_from_fp_comparison(instruction_t* star
 
 
 /**
- * Conditional movement statements/branches that rely on floating point comparison need special handling
- * during instruction lowering because of the possibility of NaN. These NaN values have the chance to
- * set bits like the CF in situations where they normally would not be set for non-float values. We consider
- * NaN values as nonzero, so we need to add special parity jumps/handling in the event that we encounter
- * them. To ensure that we generate these parity checks only where appropriate, we will flag branches/conditional
- * movement statements that rely on floating point comparisons now if their "relies_on" field comes from
- * a floating point comparison. This flag will then be used during instruction selection to generate parity
- * bit checks when needed
+ * Now that we've done all of the simplification that we can, we will need to perform
+ * some postprocessing of sorts on the CFG to get it fully ready for our instruction 
+ * selection process. This postprocessing is another traversal of the function CFG, and
+ * it does modify the instructions, but it will not modify control flow
  *
- * NOTE: Just because an operation has floating point operands does *NOT* necessarily mean that
- * we need to take that into account in the end. For example, float logical or's final condition
- * code setting statement is a regular bitwise and, which does not need to have parity flag setting
- * taken into account.
+ * The current steps are:
+ * 	1.) If we see a THREE_ADDR_CODE_MEMORY_REGION_INIT statement, we will delete it. These
+ * 		have served their purpose and do not belong in the selector
+ * 	2.) For all branches, we will trace our way up the block to determine if they rely
+ * 		on a floating point comparison or not. We will flag them if they do. This is
+ * 		very important for branch selection
+ *
+ * More context on floating point branching:
+ * 	Conditional movement statements/branches that rely on floating point comparison need special handling
+ * 	during instruction lowering because of the possibility of NaN. These NaN values have the chance to
+ * 	set bits like the CF in situations where they normally would not be set for non-float values. We consider
+ * 	NaN values as nonzero, so we need to add special parity jumps/handling in the event that we encounter
+ * 	them. To ensure that we generate these parity checks only where appropriate, we will flag branches/conditional
+ * 	movement statements that rely on floating point comparisons now if their "relies_on" field comes from
+ * 	a floating point comparison. This flag will then be used during instruction selection to generate parity
+ * 	bit checks when needed
  */
-static void flag_conditional_execution_that_relies_on_float_comparison(dynamic_array_t* function_blocks){
+static void postprocess_function_cfg(dynamic_array_t* function_blocks){
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block = dynamic_array_get_at(function_blocks, i);
 
@@ -10577,6 +10585,17 @@ static void flag_conditional_execution_that_relies_on_float_comparison(dynamic_a
 		instruction_t* cursor = block->leader_statement;
 		while(cursor != NULL){
 			switch(cursor->statement_type){
+				case THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION: {
+
+					break;
+				}
+
+				/**
+				 * NOTE: Just because an operation has floating point operands does *NOT* necessarily mean that
+				 * we need to take that into account in the end. For example, float logical or's final condition
+				 * code setting statement is a regular bitwise and, which does not need to have parity flag setting
+				 * taken into account.
+				 */
 				case THREE_ADDR_CODE_BRANCH_STMT:
 				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
 					cursor->branch_info.branch_derives_from_float_comparison = does_variable_come_from_fp_comparison(cursor, cursor->relies_on);
@@ -10719,6 +10738,21 @@ static void simplify(cfg_t* cfg){
 			 */
 			run_simplifier(function_blocks, function_entry);
 		}
+
+		/**
+		 * Now that we've done all of the simplification that we can, we will need to perform
+		 * some postprocessing of sorts on the CFG to get it fully ready for our instruction 
+		 * selection process. This postprocessing is another traversal of the function CFG, and
+		 * it does modify the instructions, but it will not modify control flow
+		 *
+		 * The current steps are:
+		 * 	1.) If we see a THREE_ADDR_CODE_MEMORY_REGION_INIT statement, we will delete it. These
+		 * 		have served their purpose and do not belong in the selector
+		 * 	2.) For all branches, we will trace our way up the block to determine if they rely
+		 * 		on a floating point comparison or not. We will flag them if they do. This is
+		 * 		very important for branch selection
+		 */
+		postprocess_function_cfg(function_blocks);
 
 		/**
 		 * Before we are able to completely lower all of our instructions, we will need to go
@@ -19274,27 +19308,12 @@ static inline void handle_stack_deallocation_statement(instruction_t* instructio
 
 
 /**
- * During the instruction selection process, we will remove all memory region init
- * statements as they have served their purpose. We may not remove them before
- * the selection process, as mark and sweep relies on them
- */
-static inline void handle_memory_region_init_statement(instruction_window_t* window){
-	instruction_t* after_memory_init = window->instruction2;
-	delete_statement(window->instruction1);
-	reconstruct_window(window, after_memory_init);
-}
-
-
-/**
  * Select instructions that follow a singular pattern. This one single pass will run after
  * the pattern selector ran and perform one-to-one mappings on whatever is left.
  */
 static void select_instruction_patterns(instruction_window_t* window, symtab_function_record_t* function){
 	instruction_t* instruction = window->instruction1;
 	switch (instruction->statement_type) {
-		case THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION:
-			handle_memory_region_init_statement(window);
-			break;
 		case THREE_ADDR_CODE_ASSN_STMT:
 			handle_register_movement_instruction(instruction);
 			break;
