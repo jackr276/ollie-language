@@ -124,42 +124,6 @@ static inline void reset_all_marks(dynamic_array_t* function_blocks){
 
 
 /**
- * Does the given statement have block external side effects?
- *
- * What counts as a block external side effect:
- * 	1.) Assigning to a non-temporary variable
- * 	2.) Calling a function
- * 	3.) Loading from memory
- * 	4.) Storing to memory
- * 	5.) Copying memory
- */
-static inline u_int8_t does_statement_have_block_external_side_effects(instruction_t* statement){
-	switch(statement->statement_type){
-		//These all do by default
-		case THREE_ADDR_CODE_FUNC_CALL:
-		case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
-		case THREE_ADDR_CODE_STORE_STATEMENT:
-		case THREE_ADDR_CODE_LOAD_STATEMENT:
-			return TRUE;
-
-		/**
-		 * Our other options are not so simple. If we have an instance where we are
-		 * assigning to a non-temporary variable, then that counts as an external
-		 * side effect because non-temporary variables live for longer than the block
-		 */
-		default:
-			//Screen for non-temp assignees
-			if(statement->operands.oir.assignee != NULL && statement->operands.oir.assignee->variable_type != VARIABLE_TYPE_TEMP){
-				return TRUE;
-			}
-
-			//Otherwise we are fine
-			return FALSE;
-	}
-}
-
-
-/**
  * Are two variables equal in the mark and sweep sense of variable equality. This is slightly
  * different than our normal sense of variables_equal. The main difference is in memory address variables.
  * This difference exists because when we are looking for the definition of a memory address variable, that
