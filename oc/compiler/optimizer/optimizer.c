@@ -474,16 +474,24 @@ static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* 
  * 				add j to worklist
  */
 static void mark(dynamic_array_t* function_blocks){
-	//First we'll need a worklist
+	/**
+	 * We need a dynamic array to serve as our worklist
+	 */
 	dynamic_array_t worklist = dynamic_array_alloc();
 
 	//Now we'll go through every single operation in every single block
 	for(int32_t _ = 0; _ < function_blocks->current_index; _++){
-		//Grab the block we'll work on
+		/**
+		 * Extract the current block and get a pointer to the current
+		 * statement. 
+		 *
+		 * For each block, set the "contains mark" to false. This allows
+		 * us to piggy-back the resetting of all marks onto this mark pass,
+		 * saving us an entire CFG pass
+		 */
 		basic_block_t* current = dynamic_array_get_at(function_blocks, _);
-
-		//Grab a cursor to the current statement
 		instruction_t* current_stmt = current->leader_statement;
+		current->contains_mark = FALSE;
 
 		/**
 		 * We'll now go through and mark every statement that we
@@ -495,7 +503,11 @@ static void mark(dynamic_array_t* function_blocks){
 		 * 		accessed outside of the procedure(i.e. a parameter that is a pointer)
 		 */
 		while(current_stmt != NULL){
-			//Clear it's mark
+			/**
+			 * Clear out the mark in this statement. This again allows us to
+			 * piggyback off of this CFG pass to avoid having to pass over the
+			 * CFG independently to reset the marks
+			 */
 			current_stmt->mark = FALSE;
 
 			/**
