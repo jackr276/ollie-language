@@ -16,6 +16,7 @@
 #include "../optimizer/optimizer.h"
 #include "../utils/constants.h"
 #include "../utils/simulator/simulator.h"
+#include <iso646.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -3393,18 +3394,7 @@ static inline instruction_t* emit_setne_code(three_addr_var_t* assignee, three_a
  * differently for signed and unsigned operations but the principle is the same. If we are
  * say modding by 8, if there is going to be a remainder it will be in the first 3 bytes. So,
  * we can just extract the first 3 bytes using an AND operation and avoid doing any division
- * entirely
- *
- * Two scenarios:
- *
- * Case 1:
- * 	x_1 <- x_0 % 4
- *
- *
- * Case 2:
- * 	x_1 <- y_0 % 4
- *
- * We consider both cases to be valid and we handle both of them accordingly
+ * entirely. That principal(with some more elaboration) is what this relies on
  *
  * NOTE: We assume that instruction1 is the one we are dealing with here
  */
@@ -3543,75 +3533,22 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 	 * 	So the result is just 1
 	 */
 	} else {
-		//Get how many bits we need to extract
-		u_int32_t bits_needed = log2_of_constant(mod_instruction->operands.oir.constant_operand);
-
-		//Now we'll compute 2^n - 1 
-		u_int32_t mask = (1 << bits_needed) - 1;
+		/**
+		 * We'll first need the log2 of the divisor. Another way to think of
+		 * this is - we'll need the number of bits that we need to represent
+		 * the divisor. So for example if we have 8, we need 3 bits, and so
+		 * on. We'll use this to compute 2^n - 1 for our bitwise AND mask
+		 */
+		u_int32_t divisor_log2 = log2_of_constant(mod_instruction->operands.oir.constant_operand);
+		u_int32_t and_mask = (1 << divisor_log2) - 1;
+		three_addr_const_t* and_mask_constant = emit_direct_integer_or_char_constant(and_mask, type);
 
 		/**
-		 * If we have a situation where the two variables are equal, we can just convert the
-		 * entire thing into an *AND* operation
-		 *
-		 * x_1 <- x_0 % 4
-		 * Turns into 
-		 * x_1 <- x_0 & 1
+		 * Once we have the constant, all that we need to do to make this work is update
+		 * the operand to be a &, and replace the constant. Beyond that we should be set
 		 */
-		if(variables_equal_no_ssa(mod_instruction->operands.oir.assignee, mod_instruction->operands.oir.operand1) == TRUE){
-			//Make this constant the mask now
-			mod_instruction->operands.oir.constant_operand->constant_value.unsigned_long_constant = mask;
-
-			//This is now an and instruction
-			mod_instruction->op = SINGLE_AND;
-
-		/**
-		 * Otherwise we are dealing with a temp var here, so we're going to need
-		 * to do a little bit of extra work to handle everything
-		 */
-		} else {
-			/**
-			 * If this is not temp, then we're going to need to insert a move
-			 * instruction to avoid altering it
-			 */
-			if(mod_instruction->operands.oir.operand1->variable_type != VARIABLE_TYPE_TEMP
-				|| get_use_count_for_variable(mod_instruction->operands.oir.operand1) > 1){
-				//Extract it
-				three_addr_var_t* operand1 = mod_instruction->operands.oir.operand1;
-
-				//Emit the move
-				instruction_t* move_instruction = emit_assignment_instruction(emit_temp_var(operand1->type), operand1, mod_instruction->line_number);
-
-				//Add it in right beforehand
-				insert_instruction_before_given(move_instruction, mod_instruction);
-
-				//This is now the op1
-				mod_instruction->operands.oir.operand1 = move_instruction->operands.oir.assignee;
-			}
-
-			//Grab out what the final assignee will be
-			three_addr_var_t* final_assignee = mod_instruction->operands.oir.assignee;
-
-			/**
-			 * We can now turn our mod instruction into an and instruction, but we'll
-			 * need to swap out the assignee for the op1
-			 */
-			mod_instruction->operands.oir.assignee = emit_var_copy(mod_instruction->operands.oir.operand1);
-
-			//Store the mask
-			mod_instruction->operands.oir.constant_operand->constant_value.unsigned_long_constant = mask;
-
-			//Force this to be a single_and
-			mod_instruction->op = SINGLE_AND;
-
-			//Now at the end, we'll just emit a final assignment over to the given assignee
-			instruction_t* final_assignment = emit_assignment_instruction(final_assignee, mod_instruction->operands.oir.assignee, mod_instruction->line_number);
-
-			//Put this after the given
-			insert_instruction_after_given(final_assignment, mod_instruction);
-
-			//Rebuild the window around the new one
-			reconstruct_window(window, final_assignment);
-		}
+		mod_instruction->op = SINGLE_AND;
+		mod_instruction->operands.oir.constant_operand = and_mask_constant;
 	}
 }
 
