@@ -16,6 +16,7 @@
 #include "../optimizer/optimizer.h"
 #include "../utils/constants.h"
 #include "../utils/simulator/simulator.h"
+#include <iso646.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -3393,24 +3394,19 @@ static inline instruction_t* emit_setne_code(three_addr_var_t* assignee, three_a
  * differently for signed and unsigned operations but the principle is the same. If we are
  * say modding by 8, if there is going to be a remainder it will be in the first 3 bytes. So,
  * we can just extract the first 3 bytes using an AND operation and avoid doing any division
- * entirely
- *
- * Two scenarios:
- *
- * Case 1:
- * 	x_1 <- x_0 % 4
- *
- *
- * Case 2:
- * 	x_1 <- y_0 % 4
- *
- * We consider both cases to be valid and we handle both of them accordingly
+ * entirely. That principal(with some more elaboration) is what this relies on
  *
  * NOTE: We assume that instruction1 is the one we are dealing with here
  */
 static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
-	//Extract the mod instruction
+	/**
+	 * Extract the modulo instruction and the assignee's type, as well as the
+	 * type size in bits
+	 */
 	instruction_t* mod_instruction = window->instruction1;
+	u_int32_t line_number = mod_instruction->line_number;
+	generic_type_t* type = mod_instruction->operands.oir.assignee->type;
+	u_int32_t type_size_in_bits = type->type_size * 8;
 
 	/**
 	 * For a signed modulus instruction, we need to preserve the sign
@@ -3439,41 +3435,29 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 	 *  that the idivX instruction that we would have been using will sometimes take 50+
 	 *  cycles to run. This is ultimately much faster
 	 */
-
-	//Extract the assignee type
-	generic_type_t* type = mod_instruction->operands.oir.assignee->type;
-
 	if(is_type_signed(type) == TRUE){
-		//We'll need the number of bits in the type
-		u_int32_t type_size_in_bits = type->type_size * 8;
-
 		/**
-		 * We'll also need the log2 of the divisor. Another way to think of
+		 * We'll first need the log2 of the divisor. Another way to think of
 		 * this is - we'll need the number of bits that we need to represent
 		 * the divisor. So for example if we have 8, we need 3 bits, and so
-		 * on
+		 * on. We'll use this to compute 2^n - 1 for our bitwise AND mask
 		 */
 		u_int32_t divisor_log2 = log2_of_constant(mod_instruction->operands.oir.constant_operand);
-
-		//Now we'll compute 2^n - 1 
 		u_int32_t and_mask = (1 << divisor_log2) - 1;
 
 		/**
 		 * Step 1: Extract the sign bit, backfilling with either 1's or 0's as we go. Since we are
 		 * looking to backfill we *must* use an arithmetic right shift here
 		 */
- 		three_addr_const_t* num_bits_first_shift = emit_direct_integer_or_char_constant(type_size_in_bits - 1, type);
-
-		//Get a variable for the first shift
 		three_addr_var_t* first_shift_result = emit_temp_var(type);
+ 		three_addr_const_t* num_bits_first_shift = emit_direct_integer_or_char_constant(type_size_in_bits - 1, type);
+		instruction_t* arithmetic_shift = emit_binary_operation_with_const_instruction(first_shift_result, mod_instruction->operands.oir.operand1, R_SHIFT, num_bits_first_shift, line_number);
 
-		//Now we need to perform the first shift. We will force this to be signed so that an arithmetic shift is used
-		instruction_t* arithmetic_shift = emit_binary_operation_with_const_instruction(first_shift_result, mod_instruction->operands.oir.operand1, R_SHIFT, num_bits_first_shift, mod_instruction->line_number);
-
-		//IMPORTANT - flag that we need to force this to be signed
+		/**
+		 * IMPORTANT - flag that we need to force this to be signed regardless of
+		 * anything else
+		 */
 		arithmetic_shift->optional_storage.forced_signedness = FORCED_SIGNED;
-
-		//Put this in before the mod
 		insert_instruction_before_given(arithmetic_shift, mod_instruction);
 
 		/**
@@ -3481,67 +3465,55 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 		 * MINUS the log2 of the divisor. This will backfill with zeros so that, if our dividend was
 		 * negative, we will have only the first few bits filled in with ones
 		 */
-		three_addr_const_t* bias_shift_constant = emit_direct_integer_or_char_constant(type_size_in_bits - divisor_log2, type);
-
-		//Here's the temp var that we'll actually use for our bias
 		three_addr_var_t* bias_temp_var = emit_temp_var(type);
+		three_addr_const_t* bias_shift_constant = emit_direct_integer_or_char_constant(type_size_in_bits - divisor_log2, type);
+		instruction_t* logical_shift = emit_binary_operation_with_const_instruction(bias_temp_var, first_shift_result, R_SHIFT, bias_shift_constant, line_number);
 
-		//Now we need to perform the logical right shift
-		instruction_t* logical_shift = emit_binary_operation_with_const_instruction(bias_temp_var, first_shift_result, R_SHIFT, bias_shift_constant, mod_instruction->line_number);
-
-		//IMPORTANT - flag that we need to force this to be unsigned so that it is a logical shift
+		/**
+		 * IMPORTANT - flag that we need to force this to be unsigned so that it is a logical shift
+		 * regardless of anything else
+		 */
 		logical_shift->optional_storage.forced_signedness = FORCED_UNSIGNED;
-
-		//Goes right after the first shift
 		insert_instruction_after_given(logical_shift, arithmetic_shift);
 
 		/**
 		 * Step 3: Add this bias to the original dividend. This gets us a value that 
 		 * is "safe" to perform our bitwise and on to do the actual modulo
 		 */
-		three_addr_var_t* result = emit_temp_var(type);
-
-		//Emit a lea so that we end up with
-		instruction_t* addition = emit_lea_operands_only(result, mod_instruction->operands.oir.operand1, bias_temp_var, mod_instruction->line_number);
-
-		//Add this in right after the shift
-		insert_instruction_after_given(addition, logical_shift);
+		three_addr_var_t* lea_result = emit_temp_var(type);
+		instruction_t* lea_addition = emit_lea_operands_only(lea_result, mod_instruction->operands.oir.operand1, bias_temp_var, line_number);
+		insert_instruction_after_given(lea_addition, logical_shift);
 
 		/**
 		 * Step 4: Now we can perform the actual bitwise AND that extracts the
 		 * lowest log2(divisor) bits from our new adjusted value
 		 */
+		three_addr_var_t* bitwise_and_result = emit_temp_var(type);
 		three_addr_const_t* bitwise_and_constant = emit_direct_integer_or_char_constant(and_mask, type);
-
-		//Now the actual AND instruction
-		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(result, result, SINGLE_AND, bitwise_and_constant, mod_instruction->line_number);
-
-		//This goes right after the addition
-		insert_instruction_after_given(and_instruction, addition);
+		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(bitwise_and_result, lea_result, SINGLE_AND, bitwise_and_constant, line_number);
+		insert_instruction_after_given(and_instruction, lea_addition);
 
 		/**
 		 * Step 5: Finally we can now undo the bias that we added in to make this safe by subtracting
 		 * it out. This will actually conclude all of the operations that we need to do for the official
 		 * optimization
 		 */
-		instruction_t* undo_mask = emit_binary_operation_instruction(result, result, MINUS, bias_temp_var, mod_instruction->line_number);
-
-		//Add this in right after the and instruction
+		three_addr_var_t* final_addition_result = emit_temp_var(type);
+		instruction_t* undo_mask = emit_binary_operation_instruction(final_addition_result, bitwise_and_result, MINUS, bias_temp_var, line_number);
 		insert_instruction_after_given(undo_mask, and_instruction);
 
 		/**
 		 * Final cleanup: move the safe dividend result into the actual assignee temp var from
 		 * the original instruction to maintain consistency
 		 */
-		instruction_t* result_movement = emit_assignment_instruction(mod_instruction->operands.oir.assignee, result, mod_instruction->line_number);
-
-		//Add this in after the undo instruction
+		instruction_t* result_movement = emit_assignment_instruction(mod_instruction->operands.oir.assignee, final_addition_result, mod_instruction->line_number);
 		insert_instruction_after_given(result_movement, undo_mask);
 
-		//Once this is all done the mod instruction is useless
+		/**
+		 * The original modulo is now bunk - delete it and then rebuild
+		 * around the final result movement
+		 */
 		delete_statement(mod_instruction);
-
-		//Now rebuild the window around the last thing that we touched
 		reconstruct_window(window, result_movement);
 
 	/**
@@ -3561,75 +3533,22 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 	 * 	So the result is just 1
 	 */
 	} else {
-		//Get how many bits we need to extract
-		u_int32_t bits_needed = log2_of_constant(mod_instruction->operands.oir.constant_operand);
-
-		//Now we'll compute 2^n - 1 
-		u_int32_t mask = (1 << bits_needed) - 1;
+		/**
+		 * We'll first need the log2 of the divisor. Another way to think of
+		 * this is - we'll need the number of bits that we need to represent
+		 * the divisor. So for example if we have 8, we need 3 bits, and so
+		 * on. We'll use this to compute 2^n - 1 for our bitwise AND mask
+		 */
+		u_int32_t divisor_log2 = log2_of_constant(mod_instruction->operands.oir.constant_operand);
+		u_int32_t and_mask = (1 << divisor_log2) - 1;
+		three_addr_const_t* and_mask_constant = emit_direct_integer_or_char_constant(and_mask, type);
 
 		/**
-		 * If we have a situation where the two variables are equal, we can just convert the
-		 * entire thing into an *AND* operation
-		 *
-		 * x_1 <- x_0 % 4
-		 * Turns into 
-		 * x_1 <- x_0 & 1
+		 * Once we have the constant, all that we need to do to make this work is update
+		 * the operand to be a &, and replace the constant. Beyond that we should be set
 		 */
-		if(variables_equal_no_ssa(mod_instruction->operands.oir.assignee, mod_instruction->operands.oir.operand1) == TRUE){
-			//Make this constant the mask now
-			mod_instruction->operands.oir.constant_operand->constant_value.unsigned_long_constant = mask;
-
-			//This is now an and instruction
-			mod_instruction->op = SINGLE_AND;
-
-		/**
-		 * Otherwise we are dealing with a temp var here, so we're going to need
-		 * to do a little bit of extra work to handle everything
-		 */
-		} else {
-			/**
-			 * If this is not temp, then we're going to need to insert a move
-			 * instruction to avoid altering it
-			 */
-			if(mod_instruction->operands.oir.operand1->variable_type != VARIABLE_TYPE_TEMP
-				|| get_use_count_for_variable(mod_instruction->operands.oir.operand1) > 1){
-				//Extract it
-				three_addr_var_t* operand1 = mod_instruction->operands.oir.operand1;
-
-				//Emit the move
-				instruction_t* move_instruction = emit_assignment_instruction(emit_temp_var(operand1->type), operand1, mod_instruction->line_number);
-
-				//Add it in right beforehand
-				insert_instruction_before_given(move_instruction, mod_instruction);
-
-				//This is now the op1
-				mod_instruction->operands.oir.operand1 = move_instruction->operands.oir.assignee;
-			}
-
-			//Grab out what the final assignee will be
-			three_addr_var_t* final_assignee = mod_instruction->operands.oir.assignee;
-
-			/**
-			 * We can now turn our mod instruction into an and instruction, but we'll
-			 * need to swap out the assignee for the op1
-			 */
-			mod_instruction->operands.oir.assignee = emit_var_copy(mod_instruction->operands.oir.operand1);
-
-			//Store the mask
-			mod_instruction->operands.oir.constant_operand->constant_value.unsigned_long_constant = mask;
-
-			//Force this to be a single_and
-			mod_instruction->op = SINGLE_AND;
-
-			//Now at the end, we'll just emit a final assignment over to the given assignee
-			instruction_t* final_assignment = emit_assignment_instruction(final_assignee, mod_instruction->operands.oir.assignee, mod_instruction->line_number);
-
-			//Put this after the given
-			insert_instruction_after_given(final_assignment, mod_instruction);
-
-			//Rebuild the window around the new one
-			reconstruct_window(window, final_assignment);
-		}
+		mod_instruction->op = SINGLE_AND;
+		mod_instruction->operands.oir.constant_operand = and_mask_constant;
 	}
 }
 
@@ -6008,27 +5927,6 @@ static inline void combine_binary_operation_with_source_operand_load(instruction
 
 
 /**
- * If we find a THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION statement, it is by this point entirely
- * useless to us. Due to this, we can just delete them as we find them
- */
-static inline void remove_memory_region_init_statement_if_found(instruction_window_t* window, u_int8_t* changed){
-	//Not at all applicable for just leave
-	if(window->instruction1 == NULL || window->instruction1->statement_type != THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION){
-		return;
-	}
-
-	/**
-	 * Take care to store what comes after first, then delete the initialization statement,
-	 * then rebuild the window in that order
-	 */
-	instruction_t* after_memory_init = window->instruction2;
-	delete_statement(window->instruction1);
-	reconstruct_window(window, after_memory_init);
-	*changed = TRUE;
-}
-
-
-/**
  * Is the given constant a so-called "rip-relative" constant? This is only the case for
  * floating point, strings and function constants
  */
@@ -6449,12 +6347,6 @@ static u_int8_t simplify_window(instruction_window_t* window){
 	if(window->instruction1 == NULL || window->instruction2 == NULL){
 		return changed;
 	}
-
-	/**
-	 * These statements by now have served their purpose - we can delete them as
-	 * they are no longer needed and have no assembly equivalent
-	 */
-	remove_memory_region_init_statement_if_found(window, &changed);
 
 	/**
 	 * Lea statement conversions - if we have a lea statement that is of addressing
@@ -10575,21 +10467,29 @@ static inline u_int8_t does_variable_come_from_fp_comparison(instruction_t* star
 
 
 /**
- * Conditional movement statements/branches that rely on floating point comparison need special handling
- * during instruction lowering because of the possibility of NaN. These NaN values have the chance to
- * set bits like the CF in situations where they normally would not be set for non-float values. We consider
- * NaN values as nonzero, so we need to add special parity jumps/handling in the event that we encounter
- * them. To ensure that we generate these parity checks only where appropriate, we will flag branches/conditional
- * movement statements that rely on floating point comparisons now if their "relies_on" field comes from
- * a floating point comparison. This flag will then be used during instruction selection to generate parity
- * bit checks when needed
+ * Now that we've done all of the simplification that we can, we will need to perform
+ * some postprocessing of sorts on the CFG to get it fully ready for our instruction 
+ * selection process. This postprocessing is another traversal of the function CFG, and
+ * it does modify the instructions, but it will not modify control flow
  *
- * NOTE: Just because an operation has floating point operands does *NOT* necessarily mean that
- * we need to take that into account in the end. For example, float logical or's final condition
- * code setting statement is a regular bitwise and, which does not need to have parity flag setting
- * taken into account.
+ * The current steps are:
+ * 	1.) If we see a THREE_ADDR_CODE_MEMORY_REGION_INIT statement, we will delete it. These
+ * 		have served their purpose and do not belong in the selector
+ * 	2.) For all branches, we will trace our way up the block to determine if they rely
+ * 		on a floating point comparison or not. We will flag them if they do. This is
+ * 		very important for branch selection
+ *
+ * More context on floating point branching:
+ * 	Conditional movement statements/branches that rely on floating point comparison need special handling
+ * 	during instruction lowering because of the possibility of NaN. These NaN values have the chance to
+ * 	set bits like the CF in situations where they normally would not be set for non-float values. We consider
+ * 	NaN values as nonzero, so we need to add special parity jumps/handling in the event that we encounter
+ * 	them. To ensure that we generate these parity checks only where appropriate, we will flag branches/conditional
+ * 	movement statements that rely on floating point comparisons now if their "relies_on" field comes from
+ * 	a floating point comparison. This flag will then be used during instruction selection to generate parity
+ * 	bit checks when needed
  */
-static void flag_conditional_execution_that_relies_on_float_comparison(dynamic_array_t* function_blocks){
+static void postprocess_function_cfg(dynamic_array_t* function_blocks){
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block = dynamic_array_get_at(function_blocks, i);
 
@@ -10600,18 +10500,35 @@ static void flag_conditional_execution_that_relies_on_float_comparison(dynamic_a
 		instruction_t* cursor = block->leader_statement;
 		while(cursor != NULL){
 			switch(cursor->statement_type){
+				/**
+				 * These statements have served their purpose by this point, so we
+				 * can just delete them
+				 */
+				case THREE_ADDR_CODE_MEMORY_REGION_INITIALIZATION: {
+					instruction_t* temp = cursor;
+					cursor = cursor->next_statement;
+					delete_statement(temp);
+					break;
+				}
+
+				/**
+				 * NOTE: Just because an operation has floating point operands does *NOT* necessarily mean that
+				 * we need to take that into account in the end. For example, float logical or's final condition
+				 * code setting statement is a regular bitwise and, which does not need to have parity flag setting
+				 * taken into account.
+				 */
 				case THREE_ADDR_CODE_BRANCH_STMT:
 				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
 					cursor->branch_info.branch_derives_from_float_comparison = does_variable_come_from_fp_comparison(cursor, cursor->relies_on);
+					cursor = cursor->next_statement;
 					break;
 				}
 
 				default: {
+					cursor = cursor->next_statement;
 					break;
 				}
 			}
-
-			cursor = cursor->next_statement;
 		}
 	}
 }
@@ -10744,11 +10661,19 @@ static void simplify(cfg_t* cfg){
 		}
 
 		/**
-		 * Before we are able to completely lower all of our instructions, we will need to go
-		 * through and flag any/all branches and conditional moves that rely on floating point
-		 * comparison as doing so. This will impact our branch selection down the line
+		 * Now that we've done all of the simplification that we can, we will need to perform
+		 * some postprocessing of sorts on the CFG to get it fully ready for our instruction 
+		 * selection process. This postprocessing is another traversal of the function CFG, and
+		 * it does modify the instructions, but it will not modify control flow
+		 *
+		 * The current steps are:
+		 * 	1.) If we see a THREE_ADDR_CODE_MEMORY_REGION_INIT statement, we will delete it. These
+		 * 		have served their purpose and do not belong in the selector
+		 * 	2.) For all branches, we will trace our way up the block to determine if they rely
+		 * 		on a floating point comparison or not. We will flag them if they do. This is
+		 * 		very important for branch selection
 		 */
-		flag_conditional_execution_that_relies_on_float_comparison(&(function->function_blocks));
+		postprocess_function_cfg(function_blocks);
 	}
 }
 
@@ -19301,10 +19226,7 @@ static inline void handle_stack_deallocation_statement(instruction_t* instructio
  * the pattern selector ran and perform one-to-one mappings on whatever is left.
  */
 static void select_instruction_patterns(instruction_window_t* window, symtab_function_record_t* function){
-	//The instruction that we have here is the window's instruction 1
 	instruction_t* instruction = window->instruction1;
-
-	//Switch on whatever we have currently
 	switch (instruction->statement_type) {
 		case THREE_ADDR_CODE_ASSN_STMT:
 			handle_register_movement_instruction(instruction);
