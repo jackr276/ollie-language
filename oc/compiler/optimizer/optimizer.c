@@ -160,6 +160,50 @@ static inline u_int8_t does_statement_have_block_external_side_effects(instructi
 
 
 /**
+ * Are two variables equal in the mark and sweep sense of variable equality. This is slightly
+ * different than our normal sense of variables_equal. The main difference is in memory address variables.
+ * This difference exists because when we are looking for the definition of a memory address variable, that
+ * definition itself will be a regular variable inside of a stack region init statement
+ *
+ * NOTE: the searching_for variable is the one that we are currently trying to mark. The candidate
+ * is either an assignee or an error assignee for the given satement that we are currently on
+ */
+static inline u_int8_t variables_equal_mark_and_sweep(three_addr_var_t* searching_for, three_addr_var_t* candidate){
+	/**
+	 * Memory address variables and non memory address variables need
+	 * to be treated differently. For memory address variables, we need
+	 * to check if they are equal irregardless of variable type
+	 */
+	if(searching_for->variable_type != VARIABLE_TYPE_MEMORY_ADDRESS){
+		/**
+		 * For all non-memory address variables, we can default to the regular
+		 * variables_equal utility to compare
+		 */
+		if(variables_equal(searching_for, candidate) == TRUE){
+			return TRUE;
+		}
+
+	} else {
+		/**
+		 * For memory address variables, the originating assignee will *NEVER* itself
+		 * be a memory address variable. They will all be regular variables. As such,
+		 * we need to compare the underlying linked variable and SSA generation to tell
+		 * if these are "equal" from a mark and sweep perspective
+		 */
+		if((searching_for->linked_var == candidate->linked_var)
+			&& (searching_for->ssa_generation == candidate->ssa_generation)){
+			return TRUE;
+		}
+	}
+
+	/**
+	 * If we got here then there is no equality, so return FALSE
+	 */
+	return FALSE;
+}
+
+
+/**
  * This recursive helper will attempt to find and mark the definition in the given block. If we find
  * the definition in this block, then we will return TRUE. Failing that, we will recursively search all
  * predecessors of this block in a depth first manner, attempting to mark the definition inside of them. 
@@ -178,6 +222,29 @@ static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var
 	 */
 	instruction_t* cursor = block->exit_statement;
 	while(cursor != NULL){
+		switch(cursor->statement_type){
+			case THREE_ADDR_CODE_FUNC_CALL:
+			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+
+			}
+
+			default: {
+			/**
+			 * Get the assignee out. If we don't have one then move along
+			 */
+			three_addr_var_t* assignee = cursor->operands.oir.assignee;
+			if(assignee == NULL){
+				cursor = cursor->previous_statement;
+				continue;
+			}
+
+
+			}
+		}
+
+
+
+
 		/**
 		 * Get the assignee out. If we don't have one then move along
 		 */
