@@ -13,70 +13,30 @@
 #include <sys/select.h>
 #include <sys/types.h>
 
-//Storage for the stack/instruction pointers
 static three_addr_var_t* stack_pointer_variable;
 static three_addr_var_t* instruction_pointer_variable;
-
-//A pointer to the cfg
 static cfg_t* cfg_reference;
 
 /**
- * Add an item to the current stack worklist
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
  */
-#define ADD_TO_STACK_WORKLIST(insertee, worklist, current_index)\
-	worklist[current_index] = insertee;\
-	current_index++;
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
 
-/**
- * Remove an item from the stack worklist
- */
-#define REMOVE_FROM_STACK_WORKLIST(worklist, current_index)\
-	worklist[--current_index];
-
-/**
- * Is a stack worklist empty or not
- */
-#define IS_STACK_WORKLIST_EMPTY(current_index) ((current_index == 0) ? TRUE : FALSE)
 
 /**
  * Run through an entire array of function blocks and reset the status for
  * every single one. We assume that the caller knows what they are doing, and
  * that the blocks inside of the array are really the correct blocks
  */
-static inline void reset_visit_status_for_function(dynamic_array_t* function_blocks){
-	//Run through all of the blocks
+static inline void reset_visited_status_for_function(dynamic_array_t* function_blocks){
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		//Extract the current block
 		basic_block_t* current = dynamic_array_get_at(function_blocks, i);
-
-		//Flag it as false
 		current->visited = FALSE;
-	}
-}
-
-
-/**
- * Is a given variable SSA eligible? We do this by looking at the type of the
- * variable and whether or not the linked var is NULL. If the linked var is NULL
- * we would get segfaults
- */
-static inline u_int8_t is_variable_ssa_eligible(three_addr_var_t* variable){
-	//Sanity check
-	if(variable == NULL){
-		return FALSE;
-	}
-
-	switch(variable->variable_type){
-		case VARIABLE_TYPE_MEMORY_ADDRESS:
-		case VARIABLE_TYPE_NON_TEMP:
-			if(variable->linked_var != NULL){
-				return TRUE;
-			} else {
-				return FALSE;
-			}
-
-		default:
-			return FALSE;
 	}
 }
 
@@ -104,83 +64,224 @@ static inline u_int8_t is_type_conditional_move_compatible(generic_type_t* type)
 
 
 /**
- * Reset all of the marked instructions for a given block
- */
-static inline void reset_marks_for_block(basic_block_t* block){
-	//Start at the top
-	instruction_t* cursor = block->leader_statement;
-
-	//Crawl through the block
-	while(cursor != NULL){
-		//Unmark it
-		cursor->mark = FALSE;
-
-		//Go down the block by one
-		cursor = cursor->next_statement;
-	}
-
-	//Remove that this has a mark
-	block->contains_mark = FALSE;
-}
-
-
-/**
- * Run through and reset all of the marks on every instruction in a given
- * function. This is done in anticipation of us using the mark/sweep algorithm
- * again after branch optimizations
- */
-static inline void reset_all_marks(dynamic_array_t* function_blocks){
-	for(int32_t i = 0; i < function_blocks->current_index; i++){
-		basic_block_t* current = dynamic_array_get_at(function_blocks, i);
-		reset_marks_for_block(current);
-	}
-}
-
-
-/**
- * Does the given statement have block external side effects?
+ * Are two variables equal in the mark and sweep sense of variable equality. This is slightly
+ * different than our normal sense of variables_equal. The main difference is in memory address variables.
+ * This difference exists because when we are looking for the definition of a memory address variable, that
+ * definition itself will be a regular variable inside of a stack region init statement
  *
- * What counts as a block external side effect:
- * 	1.) Assigning to a non-temporary variable
- * 	2.) Calling a function
- * 	3.) Loading from memory
- * 	4.) Storing to memory
- * 	5.) Copying memory
+ * NOTE: the searching_for variable is the one that we are currently trying to mark. The candidate
+ * is either an assignee or an error assignee for the given satement that we are currently on
  */
-static inline u_int8_t does_statement_have_block_external_side_effects(instruction_t* statement){
-	switch(statement->statement_type){
-		//These all do by default
-		case THREE_ADDR_CODE_FUNC_CALL:
-		case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
-		case THREE_ADDR_CODE_STORE_STATEMENT:
-		case THREE_ADDR_CODE_LOAD_STATEMENT:
-			return TRUE;
+static inline u_int8_t variables_equal_mark_and_sweep(three_addr_var_t* searching_for, three_addr_var_t* candidate){
+	/**
+	 * Don't bother checking a NULL candidate
+	 */
+	if(candidate == NULL){
+		return FALSE;
+	}
 
+	/**
+	 * Memory address variables and non memory address variables need
+	 * to be treated differently. For memory address variables, we need
+	 * to check if they are equal irregardless of variable type
+	 */
+	if(searching_for->variable_type != VARIABLE_TYPE_MEMORY_ADDRESS){
 		/**
-		 * Our other options are not so simple. If we have an instance where we are
-		 * assigning to a non-temporary variable, then that counts as an external
-		 * side effect because non-temporary variables live for longer than the block
+		 * For all non-memory address variables, we can default to the regular
+		 * variables_equal utility to compare
 		 */
-		default:
-			//Screen for non-temp assignees
-			if(statement->operands.oir.assignee != NULL && statement->operands.oir.assignee->variable_type != VARIABLE_TYPE_TEMP){
-				return TRUE;
+		if(variables_equal(searching_for, candidate) == TRUE){
+			return TRUE;
+		}
+
+	} else {
+		/**
+		 * For memory address variables, the originating assignee will *NEVER* itself
+		 * be a memory address variable. They will all be regular variables. As such,
+		 * we need to compare the underlying linked variable and SSA generation to tell
+		 * if these are "equal" from a mark and sweep perspective
+		 */
+		if((searching_for->linked_var == candidate->linked_var)
+			&& (searching_for->ssa_generation == candidate->ssa_generation)){
+			return TRUE;
+		}
+	}
+
+	/**
+	 * If we got here then there is no equality, so return FALSE
+	 */
+	return FALSE;
+}
+
+
+/**
+ * This recursive helper will attempt to find and mark the definition in the given block. If we find
+ * the definition in this block, then we will return TRUE. Failing that, we will recursively search all
+ * predecessors of this block in a depth first manner, attempting to mark the definition inside of them. 
+ * If one of the predecessors returns a hit, then we will return TRUE up the chain
+ *
+ * NOTE: we assume that the variable given is valid for definition marking by the time that we get here
+ */
+static u_int8_t mark_and_add_definition_rec(basic_block_t* block, three_addr_var_t* variable, dynamic_array_t* worklist){
+	/**
+	 * Flag that we have visited this block
+	 */
+	block->visited = TRUE;
+
+	/**
+	 * Start scanning the block, beginning at the exit statement
+	 */
+	instruction_t* cursor = block->exit_statement;
+	while(cursor != NULL){
+		switch(cursor->statement_type){
+			/**
+			 * Function calls are unique because they can have a regular
+			 * assignee and an "error_assignee". We need to account for both
+			 * when doing our mark and sweep
+			 */
+			case THREE_ADDR_CODE_FUNC_CALL:
+			case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
+				/**
+				 * Get both possibilities out
+				 */
+				three_addr_var_t* assignee = cursor->operands.oir.assignee;
+				three_addr_var_t* error_assignee = cursor->call_storage.error_assignee;
+
+				/**
+				 * Try the first assignee. If it works, then we're done
+				 */
+				if(variables_equal_mark_and_sweep(variable, assignee) == TRUE){
+					/**
+					 * To avoid looping infinitely, do not re-mark and add something
+					 * that has already been marked and added
+					 */
+					if(cursor->mark == FALSE){
+						cursor->mark = TRUE;
+						block->contains_mark = TRUE;
+						dynamic_array_add(worklist, cursor);
+					}
+
+					/**
+					 * Regardless of whether or not we marked it, we will return
+					 * TRUE because we found something
+					 */
+					return TRUE;
+				}
+
+				/**
+				 * Now since that didn't work, we'll try the error assignee
+				 */
+				if(variables_equal_mark_and_sweep(variable, error_assignee) == TRUE){
+					/**
+					 * To avoid looping infinitely, do not re-mark and add something
+					 * that has already been marked and added
+					 */
+					if(cursor->mark == FALSE){
+						cursor->mark = TRUE;
+						block->contains_mark = TRUE;
+						dynamic_array_add(worklist, cursor);
+					}
+
+					/**
+					 * Regardless of whether or not we marked it, we will return
+					 * TRUE because we found something
+					 */
+					return TRUE;
+				}
+
+				break;
 			}
 
-			//Otherwise we are fine
-			return FALSE;
+			/**
+			 * By default there is only one potential assignee. This is the case for
+			 * 99% of all statements
+			 */
+			default: {
+				/**
+				 * There is only one possible assignee for most statements
+				 */
+				three_addr_var_t* assignee = cursor->operands.oir.assignee;
+
+				/**
+				 * If the variables are equal *AND* the cursor has not been marked
+				 * before, we will mark it, add it to the worklist, and return TRUE
+				 */
+				if(variables_equal_mark_and_sweep(variable, assignee) == TRUE){
+					/**
+					 * To avoid looping infinitely, do not re-mark and add something
+					 * that has already been marked and added
+					 */
+					if(cursor->mark == FALSE){
+						cursor->mark = TRUE;
+						block->contains_mark = TRUE;
+						dynamic_array_add(worklist, cursor);
+					}
+
+					/**
+					 * Regardless of whether or not we marked it, we will return
+					 * TRUE because we found something
+					 */
+					return TRUE;
+				}
+
+				break;
+			}
+		}
+
+		/**
+		 * Move the cursor along
+		 */
+		cursor = cursor->previous_statement;
 	}
+
+	/**
+	 * If we got here, then we found nothing. So, we'll continue this search
+	 * by recursively crawling this block's unvisited predecessors
+	 */
+	for(int32_t i = 0; i < block->predecessors.current_index; i++){
+		cfg_edge_t* predecessor_edge = get_edge_at_index(&(block->predecessors), i);
+		basic_block_t* predecessor_block = predecessor_edge->block;
+
+		/**
+		 * Do not revisit blocks that we've seen before
+		 */
+		if(predecessor_block->visited == TRUE){
+			continue;
+		}
+
+		/**
+		 * Recursively visit the predecessor. In the event that the predecessor had the definition,
+		 * we need to return TRUE and stop the recursive crawl
+		 */
+		if(mark_and_add_definition_rec(predecessor_block, variable, worklist) == TRUE){
+			return TRUE;
+		}
+	}
+
+	/**
+	 * If we made it to down here, then we found nothing so
+	 * return FALSE
+	 */
+	return FALSE;
 }
 
 
 /**
- * Mark definitions(assignment) of a three address variable within a given
- * function. The current_function parameter is an optimization step designed to help
- * us weed out useless blocks. Note that the variable passed in may be null. If it is,
- * we just leave immediately
+ * Mark and add the definition for the given variable. This function requires a "search start" which
+ * is the block where we will start searching from. We will search starting at this block, and then
+ * recursively search the predecessors of this block. Since the CFG should be in SSA form, we should
+ * only ever have one assignment per variable, so once an assignment is found and marked, the process
+ * is done and we will lave
+ *
+ * NOTE: this function may be passed a NULL variable. In the event that this happens, we will just leave
+ *
+ * NOTE: this function may be passed a variable that never gets assigned. In the event that this happens, we
+ * will also just leave
  */
-static void mark_and_add_definition(dynamic_array_t* current_function_blocks, three_addr_var_t* variable, dynamic_array_t* worklist){
-	//If the variable is NULL, we leave
+static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_t* variable, dynamic_array_t* worklist){
+	/**
+	 * We may call this with a NULL variable. If we do then just leave
+	 */
 	if(variable == NULL){
 		return;
 	}
@@ -191,12 +292,11 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 	 */
 	if(variable == stack_pointer_variable || variable == instruction_pointer_variable){
 		return;
-
 	}
 
 	/**
-	 * Same with any of these kind of variables. We will never find an assignment
-	 * spot for them so don't even bother
+	 * These variables will never have a dedicated assignment, so searching for them is useless
+	 * We will skip out on this in this instance
 	 */
 	switch(variable->variable_type){
 		case VARIABLE_TYPE_LOCAL_CONSTANT:
@@ -208,91 +308,59 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
 	}
 
 	/**
-	 * If this variable has a stack region, then we will be marking
-	 * said stack region. We know that this discriminating union is a stack
+	 * Regardless of everything else, if this variable has a stack region,
+	 * then we will be marking said stack region. We know that this discriminating union is a stack
 	 * region because of the if-check above that rules out local constants
 	 */
 	if(variable->associated_memory_region.stack_region != NULL){
 		mark_stack_region(variable->associated_memory_region.stack_region);
 	}
 
-	//Run through everything here
-	for(int32_t _ = 0; _ < current_function_blocks->current_index; _++){
-		//Grab the block out
-		basic_block_t* block = dynamic_array_get_at(current_function_blocks, _);
-
-		//This is always where we start
-		instruction_t* stmt = block->exit_statement;
-
-
-		//Our logic is based on the variable type
-		switch(variable->variable_type){
-			case VARIABLE_TYPE_NON_TEMP:
-			case VARIABLE_TYPE_MEMORY_ADDRESS:
-				stmt = block->exit_statement;
-
-				//So long as this isn't NULL
-				while(stmt != NULL){
-					//Extract the assignee as we'll be needing it
-					three_addr_var_t* assignee = stmt->operands.oir.assignee;
-
-					//If it's marked we're out of here
-					if(stmt->mark == TRUE || assignee == NULL){
-						stmt = stmt->previous_statement;
-						continue;
-					}
-
-					//Is the assignee our variable AND it's unmarked?
-					if(assignee->linked_var == variable->linked_var
-						&& assignee->ssa_generation == variable->ssa_generation){
-						//Add this in
-						dynamic_array_add(worklist, stmt);
-						//Mark it
-						stmt->mark = TRUE;
-						//Mark it
-						block->contains_mark = TRUE;
-						return;
-					}
-
-					//Advance the statement
-					stmt = stmt->previous_statement;
-				}
-
-				break;
-
-			case VARIABLE_TYPE_TEMP:
-				//So long as this isn't NULL
-				while(stmt != NULL){
-					//Extract the assignee as we'll be needing it
-					three_addr_var_t* assignee = stmt->operands.oir.assignee;
-
-					//If this is the case, we'll just go onto the next one
-					if(stmt->mark == TRUE || assignee == NULL){
-						stmt = stmt->previous_statement;
-						continue;
-					}
-
-					//Is the assignee our variable AND it's unmarked?
-					if(assignee->variable_id == variable->variable_id){
-						//Add this in
-						dynamic_array_add(worklist, stmt);
-						//Mark it
-						stmt->mark = TRUE;
-						//Mark the block
-						block->contains_mark = TRUE;
-						return;
-					}
-
-					//Advance the statement
-					stmt = stmt->previous_statement;
-				}
-
-				break;
-
+	/**
+	 * The are certain classifications of variables for which we will
+	 * never find a dedicated assignment:
+	 *
+	 * 1.) Static/global variables exist in the program data segment, and
+	 * 	   as such will never have an assignment in the program block
+	 * 2.) Function parameters are assigned when the function is called. Since
+	 *	   this is not something that we're able to see, they will also not have 
+	 *	   an assignment for us to grab
+	 * 3.) Return by copy parameters are a special kind of function parameter. Just
+	 *	   like regular parameters though, they will never have a true assignment
+	 *	   in the function as they are assigned by the function call
+	 *
+	 * We rule these out now because looking for them would just be a waste of time.
+	 * Doing this saves us cycles on each mark and sweep run.
+	 */
+	symtab_variable_record_t* linked_variable = variable->linked_var;
+	if(linked_variable != NULL){
+		switch(linked_variable->membership){
+			case STATIC_VARIABLE:
+			case GLOBAL_VARIABLE:
+			case FUNCTION_PARAMETER:
+			case STACK_PASSED_FUNCTION_PARAMETER:
+			case RETURN_BY_COPY_PARAMETER:
+				return;
 			default:
-				printf("Fatal internal compiler error: attempting to mark invalid variable type: %s\n", variable_type_to_string(variable->variable_type));
-				exit(1);
+				break;
 		}
+	}
+
+	/**
+	 * Invoke the recursive helper to scan the tree and all of it's predecessors looking
+	 * for a definition to mark. We will need to reset the visited status before
+	 * doing this each time
+	 */
+	reset_visited_status_for_function(&(search_start->function_defined_in->function_blocks));
+	u_int8_t marked_definition = mark_and_add_definition_rec(search_start, variable, worklist);
+
+	/**
+	 * If we somehow never found the definition, then we have a big problem. Stuff like this should
+	 * not ever pass static analysis, but if it does then we need to know about it. This will
+	 * completely crash the compiler with an ICE
+	 */
+	if(marked_definition == FALSE){
+		trigger_ice_panic("Variable with no definition was found during mark and sweep run");
 	}
 }
 
@@ -302,18 +370,18 @@ static void mark_and_add_definition(dynamic_array_t* current_function_blocks, th
  * this helper can be called recursively because initializers themselves can
  * be recursive
  */
-static void mark_initializer_values(three_addr_initializer_t* initializer, dynamic_array_t* function_blocks, dynamic_array_t* worklist){
+static void mark_initializer_values(basic_block_t* search_start, three_addr_initializer_t* initializer, dynamic_array_t* worklist){
 	//Run through every single initializer result
 	for(int32_t i = 0; i < initializer->results.results_current_index; i++){
 		initializer_result_t* result = get_intializer_result_at_index(initializer, i);
 
 		switch(result->result_type){
 			case INITIALIZER_RESULT_TYPE_VARIABLE:
-				mark_and_add_definition(function_blocks, result->value.variable_value, worklist);
+				mark_and_add_definition(search_start, result->value.variable_value, worklist);
 				break;
 
 			case INITIALIZER_RESULT_TYPE_SUB_INITIALIZER:
-				mark_initializer_values(result->value.initializer_value, function_blocks, worklist);
+				mark_initializer_values(search_start, result->value.initializer_value, worklist);
 				break;
 
 			//Constants don't need to be marked at all
@@ -327,9 +395,9 @@ static void mark_initializer_values(three_addr_initializer_t* initializer, dynam
 /**
  * Mark and add the definition for all of our given address operands
  */
-static inline void mark_addressing_operands(dynamic_array_t* current_function_blocks, dynamic_array_t* worklist, addressing_operands_t* address_operands){
-	mark_and_add_definition(current_function_blocks, address_operands->address_operand1, worklist);
-	mark_and_add_definition(current_function_blocks, address_operands->address_operand2, worklist);
+static inline void mark_addressing_operands(basic_block_t* search_start, addressing_operands_t* address_operands, dynamic_array_t* worklist){
+	mark_and_add_definition(search_start, address_operands->address_operand1, worklist);
+	mark_and_add_definition(search_start, address_operands->address_operand2, worklist);
 }
 
 
@@ -372,28 +440,34 @@ static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* 
  * 				add j to worklist
  */
 static void mark(dynamic_array_t* function_blocks){
-	//First we'll need a worklist
+	/**
+	 * We need a dynamic array to serve as our worklist
+	 */
 	dynamic_array_t worklist = dynamic_array_alloc();
 
-	//Now we'll go through every single operation in every single block
 	for(int32_t _ = 0; _ < function_blocks->current_index; _++){
-		//Grab the block we'll work on
+		/**
+		 * Extract the current block and get a pointer to the current
+		 * statement. 
+		 *
+		 * For each block, set the "contains mark" to false. This allows
+		 * us to piggy-back the resetting of all marks onto this mark pass,
+		 * saving us an entire CFG pass
+		 */
 		basic_block_t* current = dynamic_array_get_at(function_blocks, _);
-
-		//Grab a cursor to the current statement
 		instruction_t* current_stmt = current->leader_statement;
+		current->contains_mark = FALSE;
 
 		/**
 		 * We'll now go through and mark every statement that we
-		 * deem to be critical in the block. Statements are critical
-		 * if they:
-		 * 	1.) set a return value
-		 * 	2.) is an input/output statement
-		 * 	3.) affects the value in a storage location that could be
-		 * 		accessed outside of the procedure(i.e. a parameter that is a pointer)
+		 * deem to be critical in the block
 		 */
 		while(current_stmt != NULL){
-			//Clear it's mark
+			/**
+			 * Clear out the mark in this statement. This again allows us to
+			 * piggyback off of this CFG pass to avoid having to pass over the
+			 * CFG independently to reset the marks
+			 */
 			current_stmt->mark = FALSE;
 
 			/**
@@ -401,99 +475,27 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			switch(current_stmt->statement_type){
 				/**
-				 * Return statements are always considered important
+				 * The following statements are always considered important for DCE
+				 * due to their impact on program flow and memory state. They are:
+				 * 	1.) Return/raise statements -> control program flow
+				 * 	2.) Assembly inline statements/idle statements -> directly translate into assembly
+				 * 	3.) Function calls(direct/indirect) -> control program flow
+				 * 	4.) Store, initializer and memory copy statements -> modify memory
 				 */
 				case THREE_ADDR_CODE_RET_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Raise statements are equivalent to ret statements
-				 * and are thus also always considered important
-				 */
 				case THREE_ADDR_CODE_RAISE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Asm inline statements are also
-				 * always important because we don't 
-				 * analyze them, so the user assumes that
-				 * their direct code will be executed
-				 */
 				case THREE_ADDR_CODE_ASM_INLINE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Since we don't know whether or not a function
-				 * that is being called performs an important task,
-				 * we also always consider it to be important
-				 */
 				case THREE_ADDR_CODE_FUNC_CALL:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * Indirect function calls are the same as function calls. They will 
-				 * always count becuase we do not know whether or not the indirectly
-				 * called function performs some important task. As such, we will 
-				 * mark it as important
-				 */
 				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * And finally idle statements are considered important
-				 * because they literally do nothing, so if the user
-				 * put them there, we'll assume that it was for a good reason
-				 */
 				case THREE_ADDR_CODE_IDLE_STMT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * All store statements are considered useful by the ollie optimizer,
-				 * regardless of the actual use count tracking
-				 */
 				case THREE_ADDR_CODE_STORE_STATEMENT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
-
-				/**
-				 * All initializers are basically like store statements. They are always considered
-				 * useful because we are writiing to memory
-				 */
 				case THREE_ADDR_CODE_INITIALIZER_STMT:
+				case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT: {
 					current_stmt->mark = TRUE;
 					dynamic_array_add(&worklist, current_stmt);
 					current->contains_mark = TRUE;
 					break;
-
-				/**
-				 * Any/all memory copying statements are considered useful by the ollie
-				 * optimizer regardless of use count tracking
-				 */
-				case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
-					current_stmt->mark = TRUE;
-					dynamic_array_add(&worklist, current_stmt);
-					current->contains_mark = TRUE;
-					break;
+				}
 
 				/**
 				 * Special cases: these stack allocation and deallocation statements
@@ -502,17 +504,20 @@ static void mark(dynamic_array_t* function_blocks){
 				 * are no variables in them to trace around, we will not add them to the worklist
 				 */
 				case THREE_ADDR_CODE_STACK_ALLOCATION_STMT:
-				case THREE_ADDR_CODE_STACK_DEALLOCATION_STMT:
+				case THREE_ADDR_CODE_STACK_DEALLOCATION_STMT: {
 					current_stmt->mark = TRUE;
 					current->contains_mark = TRUE;
 					break;
+				}
 
-				//Let's see what other special cases we have
-				default:
+				/**
+				 * For anything else it's not important by default, so skip it
+				 */
+				default: {
 					break;
+				}
 			}
 
-			//Advance the current statement up
 			current_stmt = current_stmt->next_statement;
 		}
 	}
@@ -522,8 +527,11 @@ static void mark(dynamic_array_t* function_blocks){
 	 * these values back through the code
 	 */
 	while(dynamic_array_is_empty(&worklist) == FALSE){
-		//Grab out the operation from the worklist(delete from back-most efficient)
+		/**
+		 * Get the operation and the block that contains the operation
+		 */
 		instruction_t* stmt = dynamic_array_delete_from_back(&worklist);
+		basic_block_t* block = stmt->block_contained_in;
 
 		switch(stmt->statement_type){
 			/**
@@ -534,7 +542,7 @@ static void mark(dynamic_array_t* function_blocks){
 			case THREE_ADDR_CODE_PHI_STMT: {
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
-					mark_and_add_definition(function_blocks, phi_parameter->variable, &worklist);
+					mark_and_add_definition(block, phi_parameter->variable, &worklist);
 					mark_block_terminator(phi_parameter->block, &worklist);
 				}
 
@@ -557,10 +565,10 @@ static void mark(dynamic_array_t* function_blocks){
 
 						switch(result->result_type){
 							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
+								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
+								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_CONST:
 								break;
@@ -573,7 +581,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 */
 				} else {
 					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -589,7 +597,7 @@ static void mark(dynamic_array_t* function_blocks){
 				/**
 				 * The function that we're calling out to is always important
 				 */
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
 
 				/**
 				 * If this has not been lowered we will need to use the parameter results array, which
@@ -601,10 +609,10 @@ static void mark(dynamic_array_t* function_blocks){
 
 						switch(result->result_type){
 							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(function_blocks, result->param_result.variable_result, &worklist);
+								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(result->param_result.initializer_result, function_blocks, &worklist);
+								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
 								break;
 							case PARAM_RESULT_TYPE_CONST:
 								break;
@@ -617,7 +625,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 */
 				} else {
 					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
-						mark_and_add_definition(function_blocks, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
 					}
 				}
 
@@ -630,10 +638,10 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_INITIALIZER_STMT:  {
 				//Mark the destination address
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
 
 				//Now let the recursive helper mark all of our initializer values
-				mark_initializer_values(stmt->operands.oir.initializer_operand, function_blocks, &worklist);
+				mark_initializer_values(block, stmt->operands.oir.initializer_operand, &worklist);
 				break;
 			}
 
@@ -641,7 +649,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Leas have a source address that needs to be marked
 			 */
 			case THREE_ADDR_CODE_LEA_STMT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -649,7 +657,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Loads have a source address that needs to be marked
 			 */
 			case THREE_ADDR_CODE_LOAD_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -657,9 +665,9 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Stores have a destination address that needs to be marked as well as the operands
 			 */
 			case THREE_ADDR_CODE_STORE_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 		    }
 
@@ -668,8 +676,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * both sets of those addressing operands
 			 */
 			case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT: {
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				break;
 		    }
 
@@ -677,8 +685,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * Indirect jump statements do contain address operands but we will mark them differently
 			 */
 			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
-				mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.destination_address_expression));
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
+				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
 				break;
 		    }
 
@@ -688,7 +696,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_BRANCH_STMT:
 			case THREE_ADDR_CODE_SETNE_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
 				break;
 			}
 
@@ -697,9 +705,9 @@ static void mark(dynamic_array_t* function_blocks){
 			 * as well as the two actual operands
 			 */
 			case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
-				mark_and_add_definition(function_blocks, stmt->relies_on, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->relies_on, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 
@@ -709,11 +717,11 @@ static void mark(dynamic_array_t* function_blocks){
 			 */
 			case THREE_ADDR_CODE_BIN_OP_STMT: {
 				if(stmt->memory_access_type == READ_FROM_MEMORY){
-					mark_addressing_operands(function_blocks, &worklist, &(stmt->operands.oir.source_address_expression));
+					mark_addressing_operands(block, &(stmt->operands.oir.source_address_expression), &worklist);
 				}
 
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 
@@ -722,8 +730,8 @@ static void mark(dynamic_array_t* function_blocks){
 			 * will ignore
 			 */
 			default: {
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand1, &worklist);
-				mark_and_add_definition(function_blocks, stmt->operands.oir.operand2, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand1, &worklist);
+				mark_and_add_definition(block, stmt->operands.oir.operand2, &worklist);
 				break;
 			}
 		}
@@ -738,7 +746,6 @@ static void mark(dynamic_array_t* function_blocks){
 		 * 		mark j
 		 * 		add j to worklist
 		 */
-		basic_block_t* block = stmt->block_contained_in;
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
 			mark_block_terminator(rdf_block, &worklist);
@@ -1797,28 +1804,18 @@ static inline void recompute_all_control_flow_relations_for_function(dynamic_arr
  */
 simplification_type_t perform_mark_and_sweep_pass(dynamic_array_t* function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
 	/**
-	 * Step 1: reset the visited status for the entire function
-	 */
-	reset_visit_status_for_function(function_blocks);
-
-	/**
-	 * Step 2: reset the marks for all instructions and blocks
-	 */
-	reset_all_marks(function_blocks);
-
-	/**
-	 * Step 3: run the mark algorithm to mark all instructions that we consider to be important
+	 * Step 1: run the mark algorithm to mark all instructions that we consider to be important
 	 */
 	mark(function_blocks);
 
 	/**
-	 * Step 4: after everything has been marked we can run sweep. Sweep will return a simplification
+	 * Step 2: after everything has been marked we can run sweep. Sweep will return a simplification
 	 * type that tells us what level of simplification occurred in the sweep pass
 	 */
 	simplification_type_t sweep_result = sweep(function_blocks, function_entry);
 
 	/**
-	 * Step 5(optional): in the event that we had a control flow simplification, we will go through and
+	 * Step 3(optional): in the event that we had a control flow simplification, we will go through and
 	 * recompute all of the control flow relations for the function to ensure that those fields remain
 	 * accurate for future traversals
 	 */
