@@ -3407,14 +3407,16 @@ static inline instruction_t* emit_setne_code(three_addr_var_t* assignee, three_a
  * We consider both cases to be valid and we handle both of them accordingly
  *
  * NOTE: We assume that instruction1 is the one we are dealing with here
- *
- *
- * TODO THIS IS WRONG, WE ARE VIOLATING STATIC SINGLE ASSIGNMENT RULES WITH THE
- * VARIABLES HERE. SHOULD BE EASY FIX
  */
 static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
-	//Extract the mod instruction
+	/**
+	 * Extract the modulo instruction and the assignee's type, as well as the
+	 * type size in bits
+	 */
 	instruction_t* mod_instruction = window->instruction1;
+	u_int32_t line_number = mod_instruction->line_number;
+	generic_type_t* type = mod_instruction->operands.oir.assignee->type;
+	u_int32_t type_size_in_bits = type->type_size * 8;
 
 	/**
 	 * For a signed modulus instruction, we need to preserve the sign
@@ -3443,41 +3445,29 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 	 *  that the idivX instruction that we would have been using will sometimes take 50+
 	 *  cycles to run. This is ultimately much faster
 	 */
-
-	//Extract the assignee type
-	generic_type_t* type = mod_instruction->operands.oir.assignee->type;
-
 	if(is_type_signed(type) == TRUE){
-		//We'll need the number of bits in the type
-		u_int32_t type_size_in_bits = type->type_size * 8;
-
 		/**
-		 * We'll also need the log2 of the divisor. Another way to think of
+		 * We'll first need the log2 of the divisor. Another way to think of
 		 * this is - we'll need the number of bits that we need to represent
 		 * the divisor. So for example if we have 8, we need 3 bits, and so
-		 * on
+		 * on. We'll use this to compute 2^n - 1 for our bitwise AND mask
 		 */
 		u_int32_t divisor_log2 = log2_of_constant(mod_instruction->operands.oir.constant_operand);
-
-		//Now we'll compute 2^n - 1 
 		u_int32_t and_mask = (1 << divisor_log2) - 1;
 
 		/**
 		 * Step 1: Extract the sign bit, backfilling with either 1's or 0's as we go. Since we are
 		 * looking to backfill we *must* use an arithmetic right shift here
 		 */
- 		three_addr_const_t* num_bits_first_shift = emit_direct_integer_or_char_constant(type_size_in_bits - 1, type);
-
-		//Get a variable for the first shift
 		three_addr_var_t* first_shift_result = emit_temp_var(type);
+ 		three_addr_const_t* num_bits_first_shift = emit_direct_integer_or_char_constant(type_size_in_bits - 1, type);
+		instruction_t* arithmetic_shift = emit_binary_operation_with_const_instruction(first_shift_result, mod_instruction->operands.oir.operand1, R_SHIFT, num_bits_first_shift, line_number);
 
-		//Now we need to perform the first shift. We will force this to be signed so that an arithmetic shift is used
-		instruction_t* arithmetic_shift = emit_binary_operation_with_const_instruction(first_shift_result, mod_instruction->operands.oir.operand1, R_SHIFT, num_bits_first_shift, mod_instruction->line_number);
-
-		//IMPORTANT - flag that we need to force this to be signed
+		/**
+		 * IMPORTANT - flag that we need to force this to be signed regardless of
+		 * anything else
+		 */
 		arithmetic_shift->optional_storage.forced_signedness = FORCED_SIGNED;
-
-		//Put this in before the mod
 		insert_instruction_before_given(arithmetic_shift, mod_instruction);
 
 		/**
@@ -3485,42 +3475,32 @@ static inline void optimize_mod_by_power_of_2(instruction_window_t* window){
 		 * MINUS the log2 of the divisor. This will backfill with zeros so that, if our dividend was
 		 * negative, we will have only the first few bits filled in with ones
 		 */
-		three_addr_const_t* bias_shift_constant = emit_direct_integer_or_char_constant(type_size_in_bits - divisor_log2, type);
-
-		//Here's the temp var that we'll actually use for our bias
 		three_addr_var_t* bias_temp_var = emit_temp_var(type);
+		three_addr_const_t* bias_shift_constant = emit_direct_integer_or_char_constant(type_size_in_bits - divisor_log2, type);
+		instruction_t* logical_shift = emit_binary_operation_with_const_instruction(bias_temp_var, first_shift_result, R_SHIFT, bias_shift_constant, line_number);
 
-		//Now we need to perform the logical right shift
-		instruction_t* logical_shift = emit_binary_operation_with_const_instruction(bias_temp_var, first_shift_result, R_SHIFT, bias_shift_constant, mod_instruction->line_number);
-
-		//IMPORTANT - flag that we need to force this to be unsigned so that it is a logical shift
+		/**
+		 * IMPORTANT - flag that we need to force this to be unsigned so that it is a logical shift
+		 * regardless of anything else
+		 */
 		logical_shift->optional_storage.forced_signedness = FORCED_UNSIGNED;
-
-		//Goes right after the first shift
 		insert_instruction_after_given(logical_shift, arithmetic_shift);
 
 		/**
 		 * Step 3: Add this bias to the original dividend. This gets us a value that 
 		 * is "safe" to perform our bitwise and on to do the actual modulo
 		 */
-		three_addr_var_t* result = emit_temp_var(type);
-
-		//Emit a lea so that we end up with
-		instruction_t* addition = emit_lea_operands_only(result, mod_instruction->operands.oir.operand1, bias_temp_var, mod_instruction->line_number);
-
-		//Add this in right after the shift
+		three_addr_var_t* lea_result = emit_temp_var(type);
+		instruction_t* addition = emit_binary_operation_instruction(lea_result, mod_instruction->operands.oir.operand1, PLUS, bias_temp_var, line_number);
 		insert_instruction_after_given(addition, logical_shift);
 
 		/**
 		 * Step 4: Now we can perform the actual bitwise AND that extracts the
 		 * lowest log2(divisor) bits from our new adjusted value
 		 */
+		three_addr_var_t* bitwise_and_result = emit_temp_var(type);
 		three_addr_const_t* bitwise_and_constant = emit_direct_integer_or_char_constant(and_mask, type);
-
-		//Now the actual AND instruction
-		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(result, result, SINGLE_AND, bitwise_and_constant, mod_instruction->line_number);
-
-		//This goes right after the addition
+		instruction_t* and_instruction = emit_binary_operation_with_const_instruction(bitwise_and_result, lea_result, SINGLE_AND, bitwise_and_constant, mod_instruction->line_number);
 		insert_instruction_after_given(and_instruction, addition);
 
 		/**
