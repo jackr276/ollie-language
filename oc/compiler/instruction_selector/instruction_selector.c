@@ -2586,9 +2586,8 @@ static void lower_function_call_statement(instruction_t* function_call){
  */
 static void lower_system_call_statement(instruction_t* system_call){
 	/**
-	 * Get out the block and a pointer to the parameter results array
+	 * Get out the line number and the parameter results
 	 */
-	basic_block_t* block = system_call->block_contained_in;
 	parameter_results_array_t* parameter_results = &(system_call->call_storage.parameter_results);
 	u_int32_t line_number = system_call->line_number;
 
@@ -2621,6 +2620,16 @@ static void lower_system_call_statement(instruction_t* system_call){
 			}
 
 			/**
+			 * For a variable result, we'll just emit a regular assignment into the parameter
+			 * assignee and insert it above the system call
+			 */
+			case PARAM_RESULT_TYPE_VAR: {
+				instruction_t* assignment = emit_assignment_instruction(parameter_assignee, result->param_result.variable_result, line_number);
+				insert_instruction_before_given(assignment, system_call);
+				break;
+			}
+
+			/**
 			 * Don't know how this could happen, but if it does panic
 			 */
 			case PARAM_RESULT_TYPE_INITIALIZER:{
@@ -2628,14 +2637,21 @@ static void lower_system_call_statement(instruction_t* system_call){
 		   	}
 		}
 
+		/**
+		 * Whether it was a variable or constant, we'll now stamp the assignee with the parameter number,
+		 * bump up the parameter number, and add it to the parameter array
+		 */
+		parameter_assignee->class_relative_parameter_order = system_call_parameter_order;
+		system_call_parameter_order++;
+		dynamic_array_add(&(system_call->parameters.function_call_parameters), parameter_assignee);
 	}
 
-
-
-
-	
-	printf("TODO NOT IMPLEMENTED\n");
-	exit(1);
+	/**
+	 * Flag that this system call has been lowered. Once that flag is set, we will never
+	 * look at the parameter results array again, so we can scrap it
+	 */
+	system_call->call_storage.has_been_lowered = TRUE;
+	parameter_results_array_dealloc(parameter_results);
 }
 
 
