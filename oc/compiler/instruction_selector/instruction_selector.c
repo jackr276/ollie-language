@@ -2590,6 +2590,48 @@ static void lower_system_call_statement(instruction_t* system_call){
 	 */
 	basic_block_t* block = system_call->block_contained_in;
 	parameter_results_array_t* parameter_results = &(system_call->call_storage.parameter_results);
+	u_int32_t line_number = system_call->line_number;
+
+	/**
+	 * We need a counter for the system call parameter order. It starts at 1, and may go all the way
+	 * up to 7. We will be stamping this on our parameter variables as we go through
+	 */
+	system_call->parameters.function_call_parameters = dynamic_array_alloc();
+	u_int32_t system_call_parameter_order = 1;
+
+	/**
+	 * Spin through the results and emit assignments for every result
+	 */
+	for(int32_t i = 0; i < parameter_results->current_index; i++){
+		/**
+		 * Each result assignee will always be of type u64
+		 */
+		parameter_result_t* result = get_result_at_index(parameter_results, i);
+		three_addr_var_t* parameter_assignee = emit_temp_var(u64);
+
+		switch(result->result_type){
+			/**
+			 * For a constant result, we'll just emit a regular assignment into the parameter
+			 * assignee and insert it above the system call
+			 */
+			case PARAM_RESULT_TYPE_CONST: {
+				instruction_t* const_assignment = emit_assignment_with_const_instruction(parameter_assignee, result->param_result.constant_result, line_number);
+				insert_instruction_before_given(const_assignment, system_call);
+				break;
+			}
+
+			/**
+			 * Don't know how this could happen, but if it does panic
+			 */
+			case PARAM_RESULT_TYPE_INITIALIZER:{
+				trigger_ice_panic("Initializer result type found in system call");
+		   	}
+		}
+
+	}
+
+
+
 
 	
 	printf("TODO NOT IMPLEMENTED\n");
