@@ -2577,8 +2577,21 @@ static void lower_function_call_statement(instruction_t* function_call){
 }
 
 
-//TODO
+/**
+ * System call statements, like function statements, have a parameter result array
+ * for their parameters that we will need to convert into a parameter array of only
+ * variables. Unlke function calls though, we will not need to do anything with
+ * stack parameters, error handling, returning by copy, or passing by copy. We will
+ * only have variable and constant parameters to worry about
+ */
 static void lower_system_call_statement(instruction_t* system_call){
+	/**
+	 * Get out the block and a pointer to the parameter results array
+	 */
+	basic_block_t* block = system_call->block_contained_in;
+	parameter_results_array_t* parameter_results = &(system_call->call_storage.parameter_results);
+
+	
 	printf("TODO NOT IMPLEMENTED\n");
 	exit(1);
 }
