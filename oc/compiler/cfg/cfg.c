@@ -1132,6 +1132,27 @@ static void add_initializer_members_to_use_set(three_addr_initializer_t* initial
 
 
 /**
+ * Add all eligible parameters in the parameter results array to the use set
+ */
+static inline void add_parameter_results_to_use_set(parameter_results_array_t* results, basic_block_t* block){
+	for(int32_t i = 0; i < results->current_index; i++){
+		parameter_result_t* result = get_result_at_index(results, i);
+
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR:
+				add_variable_to_use_set(result->param_result.variable_result, block);
+				break;
+			case PARAM_RESULT_TYPE_INITIALIZER:
+				add_initializer_members_to_use_set(result->param_result.initializer_result, block);
+				break;
+			case PARAM_RESULT_TYPE_CONST:
+				break;
+		 }
+	}
+}
+
+
+/**
  * Compute the USE and DEF sets for every single block inside of a function
  *
  * USE[b] -> the set of all variables that are used *before assignment* in block b
@@ -1176,20 +1197,8 @@ static void compute_use_and_def_sets_for_function(dynamic_array_t* function_bloc
 				 * be constants(in which case we don't care) or variables in which case we need to add them
 				 */
 				case THREE_ADDR_CODE_FUNC_CALL: {
-					for(int32_t j = 0; j  < cursor->call_storage.parameter_results.current_index; j++){
-						parameter_result_t* result = get_result_at_index(&(cursor->call_storage.parameter_results), j);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								add_variable_to_use_set(result->param_result.variable_result, block);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								add_initializer_members_to_use_set(result->param_result.initializer_result, block);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
 
 					//Both the returned variable and error assignee are defined here
 					add_variable_to_def_set(cursor->operands.oir.assignee, block);
@@ -1205,21 +1214,8 @@ static void compute_use_and_def_sets_for_function(dynamic_array_t* function_bloc
 					//Indirect function calls also have their op1's used
 					add_variable_to_use_set(cursor->operands.oir.operand1, block);
 
-					//Run through the params and add them
-					for(int32_t j = 0; j  < cursor->call_storage.parameter_results.current_index; j++){
-						parameter_result_t* result = get_result_at_index(&(cursor->call_storage.parameter_results), j);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								add_variable_to_use_set(result->param_result.variable_result, block);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								add_initializer_members_to_use_set(result->param_result.initializer_result, block);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
 
 					//Both the returned variable and error assignee are defined here
 					add_variable_to_def_set(cursor->operands.oir.assignee, block);
