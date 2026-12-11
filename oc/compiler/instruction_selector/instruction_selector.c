@@ -8770,11 +8770,7 @@ static inline u_int8_t replace_rhs_variable(three_addr_var_t** current, three_ad
 static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_t* table, instruction_t* instruction){
 	//By default assume we did not have a substitution happen
 	u_int8_t substitution_occured = FALSE;
-
-	//Temp holder for our equivea
 	three_addr_var_t* gvn_equivalent;
-
-	//First comes op1
 
 	/**
 	 * For each variable try to replace them with the gvn equivalent. By bitwise ORing with
@@ -8802,6 +8798,11 @@ static inline u_int8_t perform_gvn_variable_substitutions(value_numbering_table_
 	 * Some statements have special parameter areas that need to be accounted for
 	 */
 	switch(instruction->statement_type){
+		/**
+		 * System calls and function calls have parameters that we need to account for. Note
+		 * that by the point we're here nothing will have been lowered yet
+		 */
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 		case THREE_ADDR_CODE_FUNC_CALL:
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL: {
 			dynamic_array_t* parameters = &(instruction->parameters.function_call_parameters);
