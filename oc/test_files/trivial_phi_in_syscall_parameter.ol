@@ -4,17 +4,20 @@
  * parameter array
  */
 
-pub fn system_call_trivial_phi(x:i32) -> i32 {
-	let syscall_num:i32 = -1;
+pub fn system_call_trivial_phi() -> i32 {
+	let decider:i32 = 0;
+	declare syscall_num:i32;
 	let y:mut i32 = 17;
 
 	/**
 	 * Should generate a reducible phi
 	 */
-	if(x == 0){
-		y += 23;
+	if(decider == 0){
+		syscall_num = -1;
+		y += 18;
 	} else {
-		y -= 17;
+		syscall_num = 15;
+		y -= 18;
 	}
 
 	//Should be invalid so syscall gives -38
@@ -24,5 +27,5 @@ pub fn system_call_trivial_phi(x:i32) -> i32 {
 
 pub fn main() -> i32 {
 	OUNIT: [exit_status = 7]
-	ret @system_call_trivial_phi(5);
+	ret @system_call_trivial_phi();
 }
