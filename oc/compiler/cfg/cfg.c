@@ -1193,6 +1193,19 @@ static void compute_use_and_def_sets_for_function(dynamic_array_t* function_bloc
 		while(cursor != NULL){
 			switch(cursor->statement_type){
 				/**
+				 * System calls contain parameters inside of their parameter results array. These may
+				 * be constants(in which case we don't care) or variables in which case we need to add them
+				 */
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
+
+					//There is only a returned variable to add here
+					add_variable_to_def_set(cursor->operands.oir.assignee, block);
+					break;
+				}
+
+				/**
 				 * Function calls contain parameters inside of their parameter results array. These may
 				 * be constants(in which case we don't care) or variables in which case we need to add them
 				 */
@@ -12544,6 +12557,10 @@ static inline void clone_instruction_into_block(symtab_function_record_t* functi
 			add_statement(cloning_into_block, new_call);
 			break;
 		}
+
+	//TODO WE NEED SYSTEM CALL INLINING SUPPORT
+
+
 
 		/**
 		 * Memory copy statements touch memory so we'll
