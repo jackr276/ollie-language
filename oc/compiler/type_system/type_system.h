@@ -566,4 +566,28 @@ u_int8_t is_type_string_array(generic_type_t* type);
 */
 void type_dealloc(generic_type_t* type);
 
+/**
+ * Is the given type conditional move compatible? Remember that we only
+ * can do conditional moves for basic non-float types or pointer types
+ */
+static inline u_int8_t is_type_conditional_move_compatible(generic_type_t* type){
+	switch(type->type_class){
+		case TYPE_CLASS_BASIC: {
+			if(type->basic_type_token == VOID || type->basic_type_token == F32 || type->basic_type_token == F64){
+				return FALSE;
+			}
+
+			return TRUE;
+		}
+
+		case TYPE_CLASS_POINTER: {
+			return TRUE;
+		}
+
+		default: {
+			return FALSE;
+		}
+	}
+}
+
 #endif /* TYPE_SYSTEM_H */

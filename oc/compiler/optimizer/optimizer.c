@@ -42,28 +42,6 @@ static inline void reset_visited_status_for_function(dynamic_array_t* function_b
 
 
 /**
- * Is the given type conditional move compatible? Remember that we only
- * can do conditional moves for basic non-float types or pointer types
- */
-static inline u_int8_t is_type_conditional_move_compatible(generic_type_t* type){
-	switch(type->type_class){
-		case TYPE_CLASS_BASIC:
-			if(type->basic_type_token == VOID || type->basic_type_token == F32 || type->basic_type_token == F64){
-				return FALSE;
-			}
-
-			return TRUE;
-
-		case TYPE_CLASS_POINTER:
-			return TRUE;
-
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Are two variables equal in the mark and sweep sense of variable equality. This is slightly
  * different than our normal sense of variables_equal. The main difference is in memory address variables.
  * This difference exists because when we are looking for the definition of a memory address variable, that
