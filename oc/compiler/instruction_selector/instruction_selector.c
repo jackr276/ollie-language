@@ -9583,9 +9583,9 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
  * 	 ...
  * 	 ...
  *
- * 	We would be able to convert this into
- * t5 <- x_0 > y_0
- * z_2 <- cmove_le y_0 else x_0
+ * We would be able to convert this into:
+ * 	t5 <- x_0 > y_0
+ * 	z_2 <- cmove_le y_0 else x_0
  *
  * This function returns true if we were able to optimize and false if we were not
  */
@@ -9613,6 +9613,16 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 * each of these phi parameters once, and 
 	 */
 	for(int32_t i = 0; i < phi_parameters->current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(phi_parameters, i);
+		
+		/**
+		 * If the variable is being used more than once, that means that there must be
+		 * something else besides the phi that relies on this. We can't do anything
+		 * further to this
+		 */
+		if(get_use_count_for_variable(parameter->variable) > 1){
+			return FALSE;
+		}
 
 	}
 
@@ -9629,6 +9639,12 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
  * were not
  */
 static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
+	/**
+	 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
+	 * time we try to optimize this
+	 */
+	populate_use_counts_for_function(current_function_blocks);
+
 	/**
 	 * By default assume that we have not optimized anything
 	 */
