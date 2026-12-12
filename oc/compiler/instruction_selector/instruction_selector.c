@@ -9588,6 +9588,10 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
  * 	z_2 <- cmove_le y_0 else x_0
  *
  * This function returns true if we were able to optimize and false if we were not
+ *
+ *
+ * TODO WE ARE ONLY GOING TO DO TWO PHI OPERANDS
+ *
  */
 static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
 	/**
@@ -9605,6 +9609,14 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 */
 	basic_block_t* top_level_block = phi_block->dominator_info.immediate_dominator;
 	if(top_level_block->block_type == BLOCK_TYPE_SWITCH){
+		return FALSE;
+	}
+
+	/**
+	 * We only ever do 2 phi parameter optimizations for this. This guarantees
+	 * that we have an if-else pattern to optimize simply
+	 */
+	if(phi_parameters->current_index > 2){
 		return FALSE;
 	}
 
