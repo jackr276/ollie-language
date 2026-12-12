@@ -9626,6 +9626,10 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 
 	}
 
+	printf("GIVEN PHI IS ELIGIBLE\n");
+	print_three_addr_code_stmt(stdout, phi_function);
+	printf("TODO\n");
+	return FALSE;
 }
 
 
@@ -10746,11 +10750,24 @@ static void simplify(cfg_t* cfg){
 		perform_control_flow_elimination(function_blocks, function_entry, function_exit);
 
 		/**
-		 * TODO HERE
+		 * TODO DOCUMENT
 		 */
 		if(optimize_branching_assignments_where_possible(function_blocks) == TRUE){
-			//TODO WHAT DO WE NEED
+			/**
+			 * We need to recompute all control flow relations ones before running mark and sweep and then
+			 * again after in the event that we have a further control flow simplification
+			 */
+			recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
 
+			/**
+			 * Run the mark and sweep pass. This will also take care of all control flow relations
+			 * that need to be recalculated
+			 */
+			perform_mark_and_sweep_pass(function_blocks, function_entry, function_exit);
+
+			/**
+			 * TODO SHOULD WE RUN THE SIMPLIFIER?
+			 */
 		}
 
 		/**
