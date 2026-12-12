@@ -1405,9 +1405,9 @@ static inline conditional_movement_type_t convert_branch_type_to_conditional_mov
 /**
  * If we have examples like below, we can optimize into converting moves where we avoid the jumping
  * altogether in favor of this kind of conditional assignment. This is a common pattern that we'll
- * have people do so it is worth it to optimize into a conditional assignment. This will exclusively
- * work for if-else. For if-else-if-else-if-else patterns, this becomes too expensive to track
- * and do so we will not
+ * have people do so it is worth it to optimize into a conditional assignment. 
+ *
+ * Here is an example of what we are looking to do:
  *
  * t5 <- x_0 > y_0
  * branch_le .L4 else .L5
@@ -1421,13 +1421,29 @@ static inline conditional_movement_type_t convert_branch_type_to_conditional_mov
  * 	jmp .L6
  *
  * .L6:
- * 	 z_2 <- phi(x_0, y_0)
+ * 	 z_2 <- phi(z_0, z_1)
  * 	 ...
  * 	 ...
  *
  * 	We would be able to convert this into
  * t5 <- x_0 > y_0
  * z_2 <- cmove_le y_0 else x_0
+ *
+ * This function returns true if we were able to optimize and false if we were not
+ */
+static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
+
+}
+
+
+
+/**
+ * Spin through the entire function and attempt to convert phi fucntions into conditional moves. This
+ * has the end goal of reducing the overall amount of branching. Note that this is only possible
+ * in simplified cases, where the blocks preceeding the phi are empty
+ *
+ * This functino returns true if we were able to optimize at least one branching assignment and false if we
+ * were not
  */
 static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
 	/**
@@ -1435,6 +1451,23 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 	 */
 	u_int8_t optimized_branching_assignment = FALSE;
 
+	/**
+	 * Run through all of these function blocks
+	 */
+	for(int32_t i = 0; i < current_function_blocks->current_index; i++){
+		basic_block_t* candidate = dynamic_array_get_at(current_function_blocks, i);
+
+		/**
+		 * Run through all of the statements so long as we are seeing phi statements
+		 *
+		 * TODO MAY NEED TO FIX HOW WE BRING STUFF BACK
+		 */
+		instruction_t* cursor = candidate->leader_statement;
+		while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+			optimized_branching_assignment |= convert_phi_into_conditional_move_if_possible(cursor);
+			cursor = cursor->next_statement;
+		}
+	}
 
 	/**
 	 * Give back what we have optimized
