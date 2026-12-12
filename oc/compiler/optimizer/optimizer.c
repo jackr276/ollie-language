@@ -1430,6 +1430,47 @@ static inline conditional_movement_type_t convert_branch_type_to_conditional_mov
  * z_2 <- cmove_le y_0 else x_0
  */
 static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
+	/**
+	 * By default assume that we have not optimized anything
+	 */
+	u_int8_t optimized_branching_assignment = FALSE;
+
+
+	/**
+	 * Give back what we have optimized
+	 */
+	return optimized_branching_assignment;
+}
+
+
+/**
+ * If we have examples like below, we can optimize into converting moves where we avoid the jumping
+ * altogether in favor of this kind of conditional assignment. This is a common pattern that we'll
+ * have people do so it is worth it to optimize into a conditional assignment. This will exclusively
+ * work for if-else. For if-else-if-else-if-else patterns, this becomes too expensive to track
+ * and do so we will not
+ *
+ * t5 <- x_0 > y_0
+ * branch_le .L4 else .L5
+ *
+ * .L5:
+ * 	z_0 <- x_0 
+ * 	jmp .L6
+ *
+ * .L4:
+ * 	z_1 <- y_0 
+ * 	jmp .L6
+ *
+ * .L6:
+ * 	 z_2 <- phi(x_0, y_0)
+ * 	 ...
+ * 	 ...
+ *
+ * 	We would be able to convert this into
+ * t5 <- x_0 > y_0
+ * z_2 <- cmove_le y_0 else x_0
+ */
+static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
 	//Did we optimize a branching assignment? By default we did not
 	u_int8_t optimized_branching_assigment = FALSE;
 
