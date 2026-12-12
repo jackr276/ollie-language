@@ -1409,8 +1409,9 @@ static inline conditional_movement_type_t convert_branch_type_to_conditional_mov
  *
  * Here is an example of what we are looking to do:
  *
- * t5 <- x_0 > y_0
- * branch_le .L4 else .L5
+ * .L3:
+ * 	t5 <- x_0 > y_0
+ * 	branch_le .L4 else .L5
  *
  * .L5:
  * 	z_0 <- x_0 
@@ -1432,6 +1433,30 @@ static inline conditional_movement_type_t convert_branch_type_to_conditional_mov
  * This function returns true if we were able to optimize and false if we were not
  */
 static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
+	/**
+	 * Extract the block and the phi parameters that we'll need to do this
+	 */
+	basic_block_t* phi_block = phi_function->block_contained_in;
+	phi_parameter_array_t* phi_parameters = &(phi_function->parameters.phi_parameters);
+
+	/**
+	 * The top level block is whatever dominates this phi block. Remember that domination
+	 * in this context means that all paths that hit the phi block must first pass through
+	 * the dominator. We are using the immediate dominator because it is the closest
+	 * block that dominates. In the example above, .L3 dominates .L6. If this top
+	 * level block ends up being a switch statement, we cannot proceed
+	 */
+	basic_block_t* top_level_block = phi_block->dominator_info.immediate_dominator;
+	if(top_level_block->block_type == BLOCK_TYPE_SWITCH){
+		return FALSE;
+	}
+
+	/**
+	 * Run through every phi parameter that we have
+	 */
+	for(int32_t i = 0; i < phi_parameters->current_index; i++){
+
+	}
 
 }
 
@@ -1445,7 +1470,7 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
  * This functino returns true if we were able to optimize at least one branching assignment and false if we
  * were not
  */
-static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
+static u_int8_t optimize_branching_assignments_where_possible__NEW(dynamic_array_t* current_function_blocks){
 	/**
 	 * By default assume that we have not optimized anything
 	 */
