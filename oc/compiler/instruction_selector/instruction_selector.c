@@ -2656,6 +2656,14 @@ static inline void perform_call_lowering_in_function(dynamic_array_t* function_b
  * every single instruction and updating based on the operands
  */
 static inline void populate_use_counts_for_function(dynamic_array_t* function_blocks){
+	/**
+	 * Before going on we need to reset all of our use counts
+	 */
+	reset_all_use_counts(&use_count_tracker);
+
+	/**
+	 * Now we can spin through the function and populate them
+	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block = dynamic_array_get_at(function_blocks, i);
 		
@@ -2663,6 +2671,8 @@ static inline void populate_use_counts_for_function(dynamic_array_t* function_bl
 		instruction_t* instruction_cursor = block->leader_statement;
 		while(instruction_cursor != NULL){
 			//Don't count phi functions in this
+			//
+			//TODO THIS SEEMS VERY WRONG I THINK WE SHOULD BE POPULATING!!!!!
 			if(instruction_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 				instruction_cursor = instruction_cursor->next_statement;
 				continue;
@@ -9588,10 +9598,6 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
  * 	z_2 <- cmove_le y_0 else x_0
  *
  * This function returns true if we were able to optimize and false if we were not
- *
- *
- * TODO WE ARE ONLY GOING TO DO TWO PHI OPERANDS
- *
  */
 static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
 	/**
@@ -9613,10 +9619,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	}
 
 	/**
-	 * We only ever do 2 phi parameter optimizations for this. This guarantees
-	 * that we have an if-else pattern to optimize simply
+	 * Anything more than 4 and this becomes generally unprofitable. We are essentially creating
+	 * a giant chain of instructions. If we have a giant conditional move chain all in one
+	 * block, the register pressure for that will be quite high(remember that we have to
+	 * keep the unconditionally moved else value alive)
 	 */
-	if(phi_parameters->current_index > 2){
+	if(phi_parameters->current_index > 4){
+		printf("HERE\n");
 		return FALSE;
 	}
 
@@ -9635,7 +9644,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		if(get_use_count_for_variable(parameter->variable) > 1){
 			return FALSE;
 		}
-
 	}
 
 	printf("GIVEN PHI IS ELIGIBLE\n");
@@ -10457,7 +10465,6 @@ static inline u_int8_t convert_memory_copy_statements_into_loads_and_stores(dyna
  */
 static inline void run_simplifier(dynamic_array_t* function_blocks, basic_block_t* function_entry){
 	do {
-		reset_all_use_counts(&use_count_tracker);
 		populate_use_counts_for_function(function_blocks);
 	} while(simplifier_pass(function_entry) == TRUE);
 }
@@ -19495,7 +19502,6 @@ static void select_instructions(cfg_t* cfg){
 		/**
 		 * Before we select anything let's do one final use count revamp for this function
 		 */
-		reset_all_use_counts(&use_count_tracker);
 		populate_use_counts_for_function(&(function_record->function_blocks));
 
 		//Save the current block here
