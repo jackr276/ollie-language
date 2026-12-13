@@ -9762,6 +9762,9 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 			return FALSE;
 		}
 
+		/**
+		 * If the block itself is not valid, then we don't bother doing any more processing 
+		 */
 		if(is_phi_block_valid_for_assignment_branch_reduction(phi_block, parameter->block, parameter->variable) == FALSE){
 			return FALSE;
 		}
