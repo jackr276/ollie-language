@@ -231,6 +231,7 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 static inline void initialize_block_for_idom_computation(basic_block_t* block){
 	block->dominator_info.ancestor = NULL;
 	block->dominator_info.immediate_dominator = NULL;
+	block->dominator_info.immediate_postdominator = NULL;
 	block->dominator_info.optimal_candidate = NULL;
 	block->dominator_info.semidominator_number = LT_UNNUMBERED;
 	block->dominator_info.parent = NULL;
@@ -1613,7 +1614,7 @@ u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* 
 	 * So long as we have postdominators to check we will keep checking
 	 */
 	basic_block_t* postdominator_cursor = given;
-	while(candidate != NULL){
+	while(postdominator_cursor != NULL){
 		/**
 		 * If the candidate is equal to the cursor block, then we have
 		 * a match and the candidate does postdominate the given block
