@@ -7689,6 +7689,14 @@ static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_nod
 
 
 /**
+ */
+static inline u_int8_t determine_in_statement_conditional_move_eligibility(dynamic_array_t* sorted_member_array){
+
+}
+
+
+
+/**
  * An ollie in expression is a syntactic convenience expression type that allows us to check
  * if the result of a given logical or expression exists within a range of compatible values
  *
@@ -7747,7 +7755,7 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * An in statement will always give back a return type of an immutable 8 bit integer. This is because we've only
 	 * got TRUE or FALSE to work with
 	 */
-	root_node->inferred_type = immut_i8;
+	root_node->inferred_type = immut_u8;
 
 	//The starting expression is always our very first child
 	add_child_node(root_node, starting_expression);
@@ -7894,8 +7902,10 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 		root_node->ast_node_type = AST_NODE_TYPE_CONSTANT;
 		root_node->constant_type = BYTE_CONST;
 		root_node->constant_value.signed_byte_value = found;
-		root_node->inferred_type = immut_i8;
+		root_node->inferred_type = immut_u8;
 	}
+
+	//TODO WANT TO REWRITE ALL OF THIS
 
 	/**
 	 * Let the helper determine our eligiblity for a switch and deal with the min/max determinations. If
@@ -7906,6 +7916,8 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 		root_node->is_switch_eligible = determine_in_statement_switch_eligibility(root_node, &sorted_in_member_array);
 	} else {
 		root_node->is_switch_eligible = FALSE;
+
+		root_node->is_conditional_move_eligible = determine_in_statement_conditional_move_eligibility();
 	}
 
 	//Destroy these now that we're done
