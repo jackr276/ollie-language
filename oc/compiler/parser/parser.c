@@ -7709,55 +7709,49 @@ static inline u_int8_t determine_in_statement_conditional_move_eligibility(dynam
  * The logical or expressions must be either constants or enumerated values to make this work
  */
 static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, side_type_t side){
-	//Our lookahead token
-	lexitem_t lookahead;
-	//Allocate space to hold all of the current constant values
+	/**
+	 * We'll need a space for all of our members and a sorted array
+	 */
 	dynamic_array_t in_member_array = dynamic_array_alloc();
-	//Allocate more space for all of our integer values
 	dynamic_integer_array_t sorted_in_member_array = dynamic_integer_array_alloc();
-	//Are all of the members switch eligible? Assume true by default
-	u_int8_t are_all_members_switch_eligible = TRUE;
 
-	//The first thing that we need to see is some kind of valid ternary expression
+	/**
+	 * The first thing that we need to see is some kind of valid ternary expression
+	 */
 	generic_ast_node_t* starting_expression = ternary_expression(token_stream, side);
-
-	//Fail out at the top level here if we see this
 	if(starting_expression->ast_node_type == AST_NODE_TYPE_ERR_NODE){
 		return starting_expression;
 	}
 
-	//Now that we have the expression, we need to search for the "in" keyword
-	lookahead = get_next_token(token_stream, &parser_line_num);
-
 	/**
-	 * If we don't have anything then push it back and be done with this
+	 * Now that we have the expression, we need to search for the "in" keyword. If we
+	 * don't see it then we're out of here
 	 */
+	lexitem_t lookahead = get_next_token(token_stream, &parser_line_num);
 	if(lookahead.tok != IN){
 		push_back_token(token_stream, &parser_line_num);
 		return starting_expression;
 	}
 
-	//Extract the type that we're comparing to 
-	generic_type_t* comparing_to_type = starting_expression->inferred_type;
-
 	/**
-	 * If the type is not valid for an in statement then we have an issue here
+	 * Extract the type that we're comparing to. If the type is not valid for an
+	 * in statement then we have an issue here
 	 */
+	generic_type_t* comparing_to_type = starting_expression->inferred_type;
 	if(is_type_valid_for_in_statement(comparing_to_type) == FALSE){
 		sprintf(info, "The type \"%s\" may not be used with an in statement", get_full_type_name_from_type(comparing_to_type));
 		return print_and_return_error(info, parser_line_num);
 	}
 
-	//Now that we're here we can allocate the node
-	generic_ast_node_t* root_node = ast_node_alloc(AST_NODE_TYPE_IN_EXPRESSION, side); 
-
 	/**
-	 * An in statement will always give back a return type of an immutable 8 bit integer. This is because we've only
-	 * got TRUE or FALSE to work with
+	 * Valid so far so we can allocate. The return type is always an immutable u8
 	 */
+	generic_ast_node_t* root_node = ast_node_alloc(AST_NODE_TYPE_IN_EXPRESSION, side); 
 	root_node->inferred_type = immut_u8;
 
-	//The starting expression is always our very first child
+	/**
+	 * The starting expression is always our very first child
+	 */
 	add_child_node(root_node, starting_expression);
 
 	/**
@@ -7779,34 +7773,26 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * none then this is invalid
 	 */
 	do {
-		//First we need to see an expression
-		generic_ast_node_t* expression = logical_or_expression(token_stream, parser_line_num);
-
 		/**
 		 * The only valid kind of expression is one that reduces to a constant. If whatever we have does not reduce
 		 * to a constant then this is all wrong
 		 */
+		generic_ast_node_t* expression = logical_or_expression(token_stream, parser_line_num);
 		switch(expression->ast_node_type){
-			case AST_NODE_TYPE_ERR_NODE:
+			case AST_NODE_TYPE_ERR_NODE: {
 				return print_and_return_error("Invalid expression given in in statement value list", parser_line_num);
+			}
 
-			//Constant is valid
-			case AST_NODE_TYPE_CONSTANT:
+			/**
+			 * Only thing that is valid to see is a constant
+			 */
+			case AST_NODE_TYPE_CONSTANT: {
 				break;
+			}
 
-			default:
+			default: {
 				return print_and_return_error("In statement members must be constant expressions", parser_line_num);
-		}
-
-		/**
-		 * If we see *at least one* floating point number before we coerce, then this
-		 * whole thing is going to be forced to use the if chain
-		 *
-		 * NOTE: we *must* do this before the is_constant_valid check because that
-		 * check will perform coercion. We need the raw type for this to be accurate
-		 */
-		if(IS_FLOATING_POINT(expression->inferred_type) == TRUE){
-			are_all_members_switch_eligible = FALSE;
+			}
 		}
 
 		/**
@@ -7827,16 +7813,18 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 		for(int32_t i = 0; i < in_member_array.current_index; i++){
 			generic_ast_node_t* member = dynamic_array_get_at(&in_member_array, i);
 
-			//Fail out if they are equal
+			/**
+			 * We do not allow duplicates, so if there is one we fail out
+			 */
 			if(constant_nodes_equal(member, expression) == TRUE){
 				return print_and_return_error("Duplicate member values detected in in statement", parser_line_num);
 			}
 		}
 
-		//Now that we know this is valid we can add it as a child to the in statement
+		/**
+		 * Add this as a child node to our expression. Also add this to our in member array
+		 */
 		add_child_node(root_node, expression);
-
-		//Also add this in as a member to our list of all current members
 		dynamic_array_add(&in_member_array, expression);
 
 		/**
