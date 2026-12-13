@@ -293,6 +293,7 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 				case JB:
 				case JAE:
 				case JBE:
+				case JP:
 					//If this is the empty block, then replace it
 					if(current_statement->branch_info.if_block == empty_block){
 						current_statement->branch_info.if_block = replacement;
