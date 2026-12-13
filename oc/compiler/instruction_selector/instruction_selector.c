@@ -2667,12 +2667,13 @@ static inline void populate_use_counts_for_function(dynamic_array_t* function_bl
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block = dynamic_array_get_at(function_blocks, i);
 		
-		//Run through every signle instruction
 		instruction_t* instruction_cursor = block->leader_statement;
 		while(instruction_cursor != NULL){
-			//Don't count phi functions in this
-			//
-			//TODO THIS SEEMS VERY WRONG I THINK WE SHOULD BE POPULATING!!!!!
+			/**
+			 * The nature of what relies on these counts would be polluted by
+			 * the phi-function counts, so we will not count them, at least
+			 * for the time being
+			 */
 			if(instruction_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 				instruction_cursor = instruction_cursor->next_statement;
 				continue;
@@ -9601,10 +9602,20 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
  */
 static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
 	/**
-	 * Extract the block and the phi parameters that we'll need to do this
+	 * Extract the block, phi parameters, and type that we'll need to do this
 	 */
 	basic_block_t* phi_block = phi_function->block_contained_in;
 	phi_parameter_array_t* phi_parameters = &(phi_function->parameters.phi_parameters);
+	generic_type_t* phi_type = phi_function->operands.oir.assignee->type;
+
+	/**
+	 * Some types(like floats) are not compatible for conditional moves
+	 * at all. If we see something like this then there is nothing more
+	 * that we can do
+	 */
+	if(is_type_conditional_move_compatible(phi_type) == FALSE){
+		return FALSE;
+	}
 
 	/**
 	 * The top level block is whatever dominates this phi block. Remember that domination
@@ -9658,7 +9669,7 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
  * has the end goal of reducing the overall amount of branching. Note that this is only possible
  * in simplified cases, where the blocks preceeding the phi are empty
  *
- * This functino returns true if we were able to optimize at least one branching assignment and false if we
+ * This function returns true if we were able to optimize at least one branching assignment and false if we
  * were not
  */
 static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
@@ -10784,8 +10795,10 @@ static void simplify(cfg_t* cfg){
 			perform_mark_and_sweep_pass(function_blocks, function_entry, function_exit);
 
 			/**
-			 * TODO SHOULD WE RUN THE SIMPLIFIER?
+			 * Following that, we will run the simplifier one more time just to clean up
+			 * anything that has been exposed by this optimizaiton
 			 */
+			run_simplifier(function_blocks, function_entry);
 		}
 
 		/**
