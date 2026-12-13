@@ -1603,6 +1603,16 @@ void get_post_order_traversal(dynamic_array_t* function_blocks, basic_block_t* f
 }
 
 
+/**
+ * Does the given block postdominate the candidate block. Remember that the postdominance
+ * relationship means that, in order to get to the given block from the entry, all blocks
+ * must go through the postdominator. We will use the immediate postdominator to do this
+ */
+u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* given){
+	//TODO
+}
+
+
 
 /**
  * We'll go through in the regular traversal, pushing each node onto the stack in
