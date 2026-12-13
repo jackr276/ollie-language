@@ -33,33 +33,6 @@ static heap_queue_t bfs_queue;
 
 
 /**
- * A helper function to determine if something is or is not
- * a jump
- */
-static inline u_int8_t is_jump_instruction(instruction_t* instruction){
-	switch(instruction->instruction_type){
-		case JMP:
-		case JNE:
-		case JE:
-		case JNZ:
-		case JZ:
-		case JGE:
-		case JG:
-		case JLE:
-		case JL:
-		case JA:
-		case JP:
-		case JAE:
-		case JB:
-		case JBE:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Do two given live ranges occupy the same exact register? This will only be true if they
  * are in the same live range/register class as well
  */
@@ -239,7 +212,8 @@ static void perform_instruction_level_remediations(basic_block_t* function_entry
 
 /**
  * Replace all targets that jump to "empty block" with "replacement". This is a helper 
- * function for the "Empty Block Removal" step of clean()
+ * function for the "Empty Block Removal" step of clean(). However, we do not have to
+ * worry about any phi function management in this step like we do in earlier versions
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
 	//Use a clone since we are mutating
@@ -252,7 +226,9 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	for(int32_t i = 0; i < clone.current_index; i++){
 		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
 
-		//The empty block is no longer a successor of this predecessor
+		/**
+		 * The empty block is no longer a successor of this predecessor
+		 */
 		delete_successor(predecessor, empty_block);
 
 		/**
@@ -269,54 +245,30 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 			}
 		}
 
-		//We always will be starting at the exit statement. Branches/jumps
-		//can only happen at the end
+		/**
+		 * Run through all statements - there may be jumps mixed in here and
+		 * there, so we don't have the luxury of only looking at the end 
+		 * statement
+		 */
 		instruction_t* current_statement = predecessor->exit_statement;
-
-		//Run through all statements - there may be jumps mixed in here and
-		//there, so we don't have the luxury of only looking at the end 
-		//statement
 		while(current_statement != NULL){
-			//Go based on the type
-			switch(current_statement->instruction_type){
-				//Some kind of jump - this is what we are looking for
-				case JMP:
-				case JE:
-				case JNE:
-				case JZ:
-				case JNZ:
-				case JG:
-				case JL:
-				case JGE:
-				case JLE:
-				case JA:
-				case JB:
-				case JAE:
-				case JBE:
-					//If this is the empty block, then replace it
-					if(current_statement->branch_info.if_block == empty_block){
-						current_statement->branch_info.if_block = replacement;
-						//This is now a successor
-						add_real_successor(predecessor, replacement);
-					}
-
-					break;
-
-
-				//Not of interest to us so do nothing
-				default:
-					break;
+			/**
+			 * If this is a jump instruction and it's jumping to the empty block, we can update
+			 * it with our replacement
+			 */
+			if(is_jump_instruction(current_statement) == TRUE && current_statement->branch_info.if_block == empty_block){
+				current_statement->branch_info.if_block = replacement;
+				add_real_successor(predecessor, replacement);
 			}
 
-			//Push it up
 			current_statement = current_statement->previous_statement;
 		}
 	}
 
-	//The empty block now no longer has the replacement as a successor
+	/**
+	 * The empty block now no longer has the replacement as a successor
+	 */
 	delete_successor(empty_block, replacement);
-
-	//Destroy the clone set
 	edge_set_dealloc(&clone);
 }
 
@@ -409,39 +361,19 @@ static inline u_int8_t does_block_contain_more_than_one_jump_to_target(basic_blo
 	//Track the number of jumps
 	u_int32_t number_of_jumps = 0;
 
-	//Grab a cursor
+	/**
+	 * Spin through all of the instructions in a block. Remember that at this point
+	 * jumps can be contained inside of the block
+	 */
 	instruction_t* instruction_cursor = source_block->exit_statement;
-
-	//Run through the instructions
 	while(instruction_cursor != NULL){
-		switch(instruction_cursor->instruction_type){
-			case JMP:
-			case JE:
-			case JNE:
-			case JZ:
-			case JNZ:
-			case JA:
-			case JAE:
-			case JB:
-			case JBE:
-			case JL:
-			case JLE:
-			case JG:
-			case JGE:
-			case JP:
-				//Bump the number of jumps to target it we
-				//hit this
-				if(instruction_cursor->branch_info.if_block == target){
-					number_of_jumps++;
-				}
-
-				break;
-			
-			default:
-				break;
+		/**
+		 * If it is a jump and it matches our target then we're set
+		 */
+		if(is_jump_instruction(instruction_cursor) == TRUE && instruction_cursor->branch_info.if_block == target){
+			number_of_jumps++;
 		}
 
-		//Back it up by 1
 		instruction_cursor = instruction_cursor->previous_statement;
 	}
 
@@ -456,10 +388,10 @@ static inline u_int8_t does_block_contain_more_than_one_jump_to_target(basic_blo
  * we're maintaining all of our dominance relations
  */
 static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
-	//Get the leader statement
+	/**
+	 * Get the exit statement. If it's not a return then we bail out
+	 */
 	instruction_t* exit_statement = block->exit_statement;
-
-	//If this isn't a ret statement, we bail out
 	if(exit_statement->instruction_type != RET){
 		return FALSE;
 	}
@@ -479,52 +411,43 @@ static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
 	 */
 	u_int32_t number_of_non_call_management_instructions = 0;
 
-	//For every instruction
 	while(cursor != NULL){
 		/**
-		 * Let's see if we have any disqualifiers in here
+		 * If we find any jump instructions, we cannot proceed
+		 */
+		if(is_jump_instruction(cursor) == TRUE){
+			return FALSE;
+		}
+
+		/**
+		 * Now that we know it's not a jump, we can update our counts
 		 */
 		switch(cursor->instruction_type){
-			//All of these instruction types are things we wouldn't want to hoist
-			case JMP:
-			case JNE:
-			case JE:
-			case JNZ:
-			case JZ:
-			case JP:
-			case JL:
-			case JLE:
-			case JG:
-			case JGE:
-			case JB:
-			case JBE:
-			case JA:
-			case JAE:
-			case INDIRECT_JMP:
-			case ASM_INLINE:
-				return FALSE;
-
-			//These are call management
+			/**
+			 * These are call management and do not count
+			 */
 			case POP_DIRECT_GP:
 			case POP_DIRECT_SSE:
 				break;
 
+			/**
+			 * Only counts if this isn't the stack pointer
+			 */
 			case ADDQ:
-				//Only counts if this isn't the stack pointer
 				if(cursor->operands.x86.destination_register != stack_pointer_variable){
 					number_of_non_call_management_instructions++;
 				}
 
-				//Regardless this isn't a big deal
 				break;
 
+			/**
+			 * Everything else counts
+			 */
 			default:
-				//Bump this up
 				number_of_non_call_management_instructions++;
 				break;
 		}
 
-		//Bump it up
 		cursor = cursor->previous_statement;
 	}
 
@@ -537,7 +460,9 @@ static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
 		return FALSE;
 	}
 
-	//If we survived to here, return true
+	/**
+	 * If we got to here then it will work
+	 */
 	return TRUE;
 }
 
