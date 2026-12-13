@@ -1609,7 +1609,30 @@ void get_post_order_traversal(dynamic_array_t* function_blocks, basic_block_t* f
  * must go through the postdominator. We will use the immediate postdominator to do this
  */
 u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* given){
-	//TODO
+	/**
+	 * So long as we have postdominators to check we will keep checking
+	 */
+	basic_block_t* postdominator_cursor = given;
+	while(candidate != NULL){
+		/**
+		 * If the candidate is equal to the cursor block, then we have
+		 * a match and the candidate does postdominate the given block
+		 */
+		if(candidate == postdominator_cursor){
+			return TRUE;
+		}
+
+		/**
+		 * Otherwise we need to go one level up the postdominator chain
+		 * and consider the current cursor's immediate postdominator
+		 */
+		postdominator_cursor = postdominator_cursor->dominator_info.immediate_postdominator;
+	}
+
+	/**
+	 * If we made it here then the given block does not postdominate the candidate
+	 */
+	return FALSE;
 }
 
 

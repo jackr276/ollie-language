@@ -9618,6 +9618,16 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	}
 
 	/**
+	 * Anything more than 4 and this becomes generally unprofitable. We are essentially creating
+	 * a giant chain of instructions. If we have a giant conditional move chain all in one
+	 * block, the register pressure for that will be quite high(remember that we have to
+	 * keep the unconditionally moved else value alive)
+	 */
+	if(phi_parameters->current_index > 4){
+		return FALSE;
+	}
+
+	/**
 	 * The top level block is whatever dominates this phi block. Remember that domination
 	 * in this context means that all paths that hit the phi block must first pass through
 	 * the dominator. We are using the immediate dominator because it is the closest
@@ -9630,12 +9640,11 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	}
 
 	/**
-	 * Anything more than 4 and this becomes generally unprofitable. We are essentially creating
-	 * a giant chain of instructions. If we have a giant conditional move chain all in one
-	 * block, the register pressure for that will be quite high(remember that we have to
-	 * keep the unconditionally moved else value alive)
+	 * Before going on, we must also verify that the "merge" block(the phi function's block)
+	 * *postdominates* the top level block. If it does not, then we have some other exit from
+	 * the if-else-if chain that we can't optimize and we'll have to leave
 	 */
-	if(phi_parameters->current_index > 4){
+	if(does_block_postdominate_given(phi_block, top_level_block) == FALSE){
 		return FALSE;
 	}
 
