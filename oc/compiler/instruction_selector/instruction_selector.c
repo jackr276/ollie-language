@@ -9574,11 +9574,12 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
  * Is the given predecessor block valid for branch assignment folding into conditional moves? 
  *
  * Our criteria for this is as follows:
- * 	1.) The predecessor must have one successor and one predecessor only
- * 	2.) It must assign one of the variables in the join block's phi function of interest
- * 	3.) There may be no other instructions inside of the block
+ * 	1.) Each block must have one successor and one predecessor only
+ * 	2.) The only non-jump instruction must be an assignment or constant assignment
+ * 		instruction
+ * 	3.) The assigned variable must be the parameter that we're looking for
  */
-static inline u_int8_t is_predecessor_block_valid_for_branch_assignment_folding(basic_block_t* join_block, basic_block_t* predecessor, three_addr_var_t* target_variable){
+static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_block_t* join_block, basic_block_t* predecessor, three_addr_var_t* target_variable){
 	/**
 	 * If this predecessor has more than one predecessor itself, this isn't
 	 * going to work because we don't have the kind of if-else-if funnel that we're
@@ -9623,27 +9624,28 @@ static inline u_int8_t is_predecessor_block_valid_for_branch_assignment_folding(
 	 * with a type that we specifically support for conditional movement
 	 */
 	cursor = cursor->previous_statement;
-
-	//Sanity check - if it's NULL then we just had a jump so this isn't going to work anyway
 	if(cursor == NULL){
 		return FALSE;
 	}
 
-	//Invalidate the statement type first
+	/**
+	 * If they aren't assignment expressions then we're done
+	 */
 	if(cursor->statement_type != THREE_ADDR_CODE_ASSN_STMT && cursor->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT){
 		return FALSE;
 	}
 
-	//Now let's see if we're able to invalidate the assignee's variable type or the actual type of the variable itself
+	/**
+	 * Now let's see if we're able to invalidate the assignee's variable type or the actual type of the variable itself
+	 */
 	if(is_type_conditional_move_compatible(cursor->operands.oir.assignee->type) == FALSE){
 		return FALSE;
 	}
 
 	/**
-	 * Let's now make sure that the variable that is being assigned to has the same underlying symtab
-	 * variable as the given target variable(albeit a different SSA generation)
+	 * Make sure that the variable being assigned is what we're after
 	 */
-	if(variables_equal_no_ssa(target_variable, cursor->operands.oir.assignee) == FALSE){
+	if(variables_equal(target_variable, cursor->operands.oir.assignee) == FALSE){
 		return FALSE;
 	}
 
@@ -9657,7 +9659,9 @@ static inline u_int8_t is_predecessor_block_valid_for_branch_assignment_folding(
 		return FALSE;
 	}
 
-	//If we've survived all the way to down here, then we are good
+	/**
+	 * If we've survived all the way to down here, then we are good
+	 */
 	return TRUE;
 }
 
@@ -9727,9 +9731,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 * level block ends up being a switch statement, we cannot proceed
 	 */
 	basic_block_t* top_level_block = phi_block->dominator_info.immediate_dominator;
-	if(top_level_block->block_type == BLOCK_TYPE_SWITCH){
-		return FALSE;
-	}
 
 	/**
 	 * Before going on, we must also verify that the "merge" block(the phi function's block)
@@ -9741,8 +9742,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	}
 
 	/**
-	 * Run through every phi parameter that we have. We may only be using 
-	 * each of these phi parameters once, and 
+	 * We need to validate the entire region which means validating every
+	 * single block in this phi relationship and every single phi parameter
+	 * in this block. Our validation criteria for these blocks are:
+	 * 	1.) Each block must have one successor and one predecessor only
+	 * 	2.) The only non-jump instruction must be an assignment or constant assignment
+	 * 		instruction
+	 * 	3.) The assigned variable must be the parameter that we're looking for
 	 */
 	for(int32_t i = 0; i < phi_parameters->current_index; i++){
 		phi_parameter_t* parameter = get_phi_parameter_at_index(phi_parameters, i);
@@ -9755,10 +9761,15 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		if(get_use_count_for_variable(parameter->variable) > 1){
 			return FALSE;
 		}
+
+		if(is_phi_block_valid_for_assignment_branch_reduction(phi_block, parameter->block, parameter->variable) == FALSE){
+			return FALSE;
+		}
 	}
 
 	printf("GIVEN PHI IS ELIGIBLE\n");
 	print_three_addr_code_stmt(stdout, phi_function);
+	printf("TOP LEVEL IF BLOCK IS .L%d\n", top_level_block->block_id);
 	printf("TODO\n");
 	return FALSE;
 }
