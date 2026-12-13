@@ -5230,7 +5230,7 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  *
  * This will really only happen for floats, but sometimes for other types as well. The general structure of the translation is:
  *
- * x in (5.5, 1.1, 2.2, 3.3, 4.4)
+ * x in (5.5, 1.1, 2.2, 3.3)
  *
  * can become
  *
@@ -5244,8 +5244,6 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  * result3 <- cmov_ne result2 else t6 
  * x == 3.3
  * result4 <- cmov_ne result3 else t6 
- * x == 4.4
- * result5 <- cmov_ne result4 else t6 
  *
  * final_result <- result5
  *
@@ -5413,7 +5411,7 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
  * are involved, we will need to lower this into a conditional move chain. This top level rule acts as a multiplexer between
  * the two lowering rules
  */
-static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
 	if(in_expression->is_switch_eligible == TRUE){
 		/**
 		 * If we have a "contiguous in", there is an optimization that we can
@@ -5426,7 +5424,16 @@ static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, ge
 			return lower_contiguous_in_expression_to_oir_conditional_move_chain(starting_block, in_expression);
 		}
 	} else {
-		return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		/**
+		 * Some in expressions(ones with less than 4 items) are conditional move conversion eligible. However, for
+		 * in expressions with more than 4 items, converting them into conditional moves would not be profitable due
+		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain
+		 */
+		if(is_in_expression_conditional_move_eligible(in_expression) == TRUE){
+			return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		} else {
+			//TODO HERE - we need to generate if-else-if chains and this as well
+		}
 	}
 }
 
