@@ -212,7 +212,8 @@ static void perform_instruction_level_remediations(basic_block_t* function_entry
 
 /**
  * Replace all targets that jump to "empty block" with "replacement". This is a helper 
- * function for the "Empty Block Removal" step of clean()
+ * function for the "Empty Block Removal" step of clean(). However, we do not have to
+ * worry about any phi function management in this step like we do in earlier versions
  */
 static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t* replacement){
 	//Use a clone since we are mutating
@@ -225,7 +226,9 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 	for(int32_t i = 0; i < clone.current_index; i++){
 		basic_block_t* predecessor = get_edge_at_index(&clone, i)->block;
 
-		//The empty block is no longer a successor of this predecessor
+		/**
+		 * The empty block is no longer a successor of this predecessor
+		 */
 		delete_successor(predecessor, empty_block);
 
 		/**
@@ -242,55 +245,30 @@ static void replace_all_branch_targets(basic_block_t* empty_block, basic_block_t
 			}
 		}
 
-		//We always will be starting at the exit statement. Branches/jumps
-		//can only happen at the end
+		/**
+		 * Run through all statements - there may be jumps mixed in here and
+		 * there, so we don't have the luxury of only looking at the end 
+		 * statement
+		 */
 		instruction_t* current_statement = predecessor->exit_statement;
-
-		//Run through all statements - there may be jumps mixed in here and
-		//there, so we don't have the luxury of only looking at the end 
-		//statement
 		while(current_statement != NULL){
-			//Go based on the type
-			switch(current_statement->instruction_type){
-				//Some kind of jump - this is what we are looking for
-				case JMP:
-				case JE:
-				case JNE:
-				case JZ:
-				case JNZ:
-				case JG:
-				case JL:
-				case JGE:
-				case JLE:
-				case JA:
-				case JB:
-				case JAE:
-				case JBE:
-				case JP:
-					//If this is the empty block, then replace it
-					if(current_statement->branch_info.if_block == empty_block){
-						current_statement->branch_info.if_block = replacement;
-						//This is now a successor
-						add_real_successor(predecessor, replacement);
-					}
-
-					break;
-
-
-				//Not of interest to us so do nothing
-				default:
-					break;
+			/**
+			 * If this is a jump instruction and it's jumping to the empty block, we can update
+			 * it with our replacement
+			 */
+			if(is_jump_instruction(current_statement) == TRUE && current_statement->branch_info.if_block == empty_block){
+				current_statement->branch_info.if_block = replacement;
+				add_real_successor(predecessor, replacement);
 			}
 
-			//Push it up
 			current_statement = current_statement->previous_statement;
 		}
 	}
 
-	//The empty block now no longer has the replacement as a successor
+	/**
+	 * The empty block now no longer has the replacement as a successor
+	 */
 	delete_successor(empty_block, replacement);
-
-	//Destroy the clone set
 	edge_set_dealloc(&clone);
 }
 
