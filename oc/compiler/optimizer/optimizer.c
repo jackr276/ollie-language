@@ -1046,6 +1046,7 @@ static simplification_type_t sweep(dynamic_array_t* function_blocks, basic_block
 	return result;
 }
 
+
 /**
  * Are blocks eligible for branch hoisting checks to make sure we aren't trying to 
  * hoist a loop header inside of a loop
@@ -1338,45 +1339,6 @@ static inline u_int8_t is_predecessor_block_valid_for_branch_assignment_folding(
 
 	//If we've survived all the way to down here, then we are good
 	return TRUE;
-}
-
-
-/**
- * A simple helper that converts our branch type into the equivalent conditional
- * movement type
- */
-static inline conditional_movement_type_t convert_branch_type_to_conditional_movement_type(branch_type_t branch_type){
-	switch(branch_type){
-		case NO_BRANCH:
-			return NO_CONDITIONAL_MOVEMENT;
-		case BRANCH_NE:
-			return MOVE_NE;
-		case BRANCH_E:
-			return MOVE_E;
-		case BRANCH_Z:
-			return MOVE_Z;
-		case BRANCH_NZ:
-			return MOVE_NZ;
-		case BRANCH_L:
-			return MOVE_L;
-		case BRANCH_LE:
-			return MOVE_LE;
-		case BRANCH_G:
-			return MOVE_G;
-		case BRANCH_GE:
-			return MOVE_GE;
-		case BRANCH_A:
-			return MOVE_A;
-		case BRANCH_AE:
-			return MOVE_AE;
-		case BRANCH_B:
-			return MOVE_B;
-		case MOVE_BE:
-			return MOVE_BE;
-		default:
-			fprintf(stderr, "Fatal internal compiler error: unknown branch type detected in branch to movement translator\n");
-			exit(1);
-	}
 }
 
 

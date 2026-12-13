@@ -9625,7 +9625,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 * keep the unconditionally moved else value alive)
 	 */
 	if(phi_parameters->current_index > 4){
-		printf("HERE\n");
 		return FALSE;
 	}
 
