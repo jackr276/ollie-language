@@ -388,10 +388,10 @@ static inline u_int8_t does_block_contain_more_than_one_jump_to_target(basic_blo
  * we're maintaining all of our dominance relations
  */
 static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
-	//Get the leader statement
+	/**
+	 * Get the exit statement. If it's not a return then we bail out
+	 */
 	instruction_t* exit_statement = block->exit_statement;
-
-	//If this isn't a ret statement, we bail out
 	if(exit_statement->instruction_type != RET){
 		return FALSE;
 	}
@@ -411,52 +411,43 @@ static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
 	 */
 	u_int32_t number_of_non_call_management_instructions = 0;
 
-	//For every instruction
 	while(cursor != NULL){
 		/**
-		 * Let's see if we have any disqualifiers in here
+		 * If we find any jump instructions, we cannot proceed
+		 */
+		if(is_jump_instruction(cursor) == TRUE){
+			return FALSE;
+		}
+
+		/**
+		 * Now that we know it's not a jump, we can update our counts
 		 */
 		switch(cursor->instruction_type){
-			//All of these instruction types are things we wouldn't want to hoist
-			case JMP:
-			case JNE:
-			case JE:
-			case JNZ:
-			case JZ:
-			case JP:
-			case JL:
-			case JLE:
-			case JG:
-			case JGE:
-			case JB:
-			case JBE:
-			case JA:
-			case JAE:
-			case INDIRECT_JMP:
-			case ASM_INLINE:
-				return FALSE;
-
-			//These are call management
+			/**
+			 * These are call management and do not count
+			 */
 			case POP_DIRECT_GP:
 			case POP_DIRECT_SSE:
 				break;
 
+			/**
+			 * Only counts if this isn't the stack pointer
+			 */
 			case ADDQ:
-				//Only counts if this isn't the stack pointer
 				if(cursor->operands.x86.destination_register != stack_pointer_variable){
 					number_of_non_call_management_instructions++;
 				}
 
-				//Regardless this isn't a big deal
 				break;
 
+			/**
+			 * Everything else counts
+			 */
 			default:
-				//Bump this up
 				number_of_non_call_management_instructions++;
 				break;
 		}
 
-		//Bump it up
 		cursor = cursor->previous_statement;
 	}
 
@@ -469,7 +460,9 @@ static inline u_int8_t is_block_eligible_for_ret_hoisting(basic_block_t* block){
 		return FALSE;
 	}
 
-	//If we survived to here, return true
+	/**
+	 * If we got to here then it will work
+	 */
 	return TRUE;
 }
 
