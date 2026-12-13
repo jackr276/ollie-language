@@ -33,33 +33,6 @@ static heap_queue_t bfs_queue;
 
 
 /**
- * A helper function to determine if something is or is not
- * a jump
- */
-static inline u_int8_t is_jump_instruction(instruction_t* instruction){
-	switch(instruction->instruction_type){
-		case JMP:
-		case JNE:
-		case JE:
-		case JNZ:
-		case JZ:
-		case JGE:
-		case JG:
-		case JLE:
-		case JL:
-		case JA:
-		case JP:
-		case JAE:
-		case JB:
-		case JBE:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Do two given live ranges occupy the same exact register? This will only be true if they
  * are in the same live range/register class as well
  */
@@ -410,39 +383,19 @@ static inline u_int8_t does_block_contain_more_than_one_jump_to_target(basic_blo
 	//Track the number of jumps
 	u_int32_t number_of_jumps = 0;
 
-	//Grab a cursor
+	/**
+	 * Spin through all of the instructions in a block. Remember that at this point
+	 * jumps can be contained inside of the block
+	 */
 	instruction_t* instruction_cursor = source_block->exit_statement;
-
-	//Run through the instructions
 	while(instruction_cursor != NULL){
-		switch(instruction_cursor->instruction_type){
-			case JMP:
-			case JE:
-			case JNE:
-			case JZ:
-			case JNZ:
-			case JA:
-			case JAE:
-			case JB:
-			case JBE:
-			case JL:
-			case JLE:
-			case JG:
-			case JGE:
-			case JP:
-				//Bump the number of jumps to target it we
-				//hit this
-				if(instruction_cursor->branch_info.if_block == target){
-					number_of_jumps++;
-				}
-
-				break;
-			
-			default:
-				break;
+		/**
+		 * If it is a jump and it matches our target then we're set
+		 */
+		if(is_jump_instruction(instruction_cursor) == TRUE && instruction_cursor->branch_info.if_block == target){
+			number_of_jumps++;
 		}
 
-		//Back it up by 1
 		instruction_cursor = instruction_cursor->previous_statement;
 	}
 
