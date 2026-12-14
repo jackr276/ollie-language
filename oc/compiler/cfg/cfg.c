@@ -5437,6 +5437,31 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
  * 	^t1_9 <- PHI(...)
  */
 static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+	/**
+	 * Hang onto the current block and the line number. We'll also need
+	 * a cursor to the in members
+	 */
+	basic_block_t* current_block = starting_block;
+	u_int32_t line_number = in_expression->line_number;
+	generic_ast_node_t* in_cursor = in_expression->first_child;
+
+	/**
+	 * The first child is the in statement's comparator. We will emit this first and it will
+	 * give back the comparator that we are after
+	 */
+	cfg_result_package_t in_comparator_results = emit_expression(starting_block, in_cursor);
+	current_block = in_comparator_results.final_block;
+	three_addr_var_t* comparing_to_var = unpack_result_package(&in_comparator_results, current_block, line_number);
+
+	/**
+	 * Now we will create an SSA compatible temporary variable that we can use for the results. The
+	 * type will always be an unsigned 8 bit integer
+	 */
+	symtab_variable_record_t* result_ssa_var = create_ssa_compatible_temp_var(current_function, u8, variable_symtab, get_next_variable_id());
+
+
+
+
 	printf("TODO NOT IMPLEMENTED\n");
 	exit(1);
 }
