@@ -5530,14 +5530,34 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 		 */
 		add_statement(current_block, comparison_instruction);
 
+		/**
+		 * Now we can create the branch. We will be using an inverse branch. That is, if the 
+		 * comparison does *NOT* work we jump to the physical if block. If it does work, we jump
+		 * to the else block
+		 */
+		branch_type_t branch_type = select_appropriate_branch_statement(DOUBLE_EQUALS, BRANCH_CATEGORY_INVERSE, is_type_signed(comparing_to_var->type));
+		instruction_t* branch = emit_branch_statement(else_condition_block, if_condition_block, comparison_result, branch_type, BRANCH_CATEGORY_INVERSE, line_number);
+		add_statement(current_block, branch);
 
+		/**
+		 * Now for the if condition block, we'll need to emit a true assignment to the result variable
+		 * and then jump to the final block
+		 */
+		instruction_t* true_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(1, u8),
+																				line_number);
+		add_statement(if_condition_block, true_assignment);
+
+		/**
+		 * The else block is now our current block. This is where the next branch will be setup
+		 */
+		current_block = else_condition_block;
 
 		/**
 		 * Bump this up to the next sibling for processing
 		 */
 		in_cursor = in_cursor->next_sibling;
 	}
-
 
 
 	printf("TODO NOT IMPLEMENTED\n");
