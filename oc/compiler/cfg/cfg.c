@@ -5437,6 +5437,8 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
  * 	^t1_9 <- PHI(...)
  */
 static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+	cfg_result_package_t result_package = INITIALIZE_CFG_RESULT_WITH_BLOCK(starting_block);
+
 	/**
 	 * Hang onto the current block and the line number. We'll also need
 	 * a cursor to the in members
@@ -5559,9 +5561,28 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 		in_cursor = in_cursor->next_sibling;
 	}
 
+	/**
+	 * Once we've made it down here, our "current block" will be completely empty. We'll fix
+	 * this by making it jump to the final block
+	 */
+	emit_jump(current_block, if_chain_end);
 
-	printf("TODO NOT IMPLEMENTED\n");
-	exit(1);
+	/**
+	 * Now finally in the if-chain-end, we'll emit one final assignment from the SSA compatible
+	 * variable to a final temp var
+	 */
+	three_addr_var_t* final_returned_variable = emit_temp_var(u8);
+	instruction_t* final_assignment = emit_assignment_instruction(final_returned_variable, emit_var(result_ssa_var), line_number);
+	add_statement(if_chain_end, final_assignment);
+
+	/**
+	 * We will need to package up the if chain end block and the final variable
+	 * in our result package
+	 */
+	result_package.final_block = if_chain_end;
+	result_package.type = CFG_RESULT_TYPE_VAR;
+	result_package.result_value.result_var = final_returned_variable;
+	return result_package;
 }
 
 
