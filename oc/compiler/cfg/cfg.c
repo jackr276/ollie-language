@@ -5481,7 +5481,54 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	 * our branching logic first
 	 */
 	while(in_cursor != NULL){
+		/**
+		 * We will always need 2 new blocks to branch to, so we'll create them now
+		 */
+		basic_block_t* if_condition_block = basic_block_alloc_and_estimate();
+		basic_block_t* else_condition_block = basic_block_alloc_and_estimate();
 
+		/**
+		 * We will emit the constant. Based on the type it may end up being a variable so
+		 * we'll have to treat accordingly
+		 */
+		cfg_result_package_t in_member_result = emit_constant_from_node(current_block, in_cursor);
+		
+		/**
+		 * Based on the result type we will need to emit the comparison
+		 * instruction accordingly
+		 */
+		instruction_t* comparison_instruction = NULL;
+		three_addr_var_t* comparison_result = emit_temp_var(u8);
+		switch(in_member_result.type){
+			case CFG_RESULT_TYPE_CONST:{
+				comparison_instruction = emit_binary_operation_with_const_instruction(comparison_result,
+																						emit_var_copy(comparing_to_var), 
+																						DOUBLE_EQUALS, in_member_result.result_value.result_const,
+																						line_number);
+				break;
+			}
+
+			case CFG_RESULT_TYPE_VAR:{
+				comparison_instruction = emit_binary_operation_instruction(comparison_result,
+																			emit_var_copy(comparing_to_var),
+																			DOUBLE_EQUALS,
+																			in_member_result.result_value.result_var,
+																			line_number);
+				break;
+			}
+
+			/**
+			 * There is no way that we should ever have this happen
+			 */
+			case CFG_RESULT_TYPE_INITIALIZER:{
+				trigger_ice_panic("Invalid initializer type seen in in-statement converter");
+			}
+		}
+
+		/**
+		 * Add the comparison into the block before our branch
+		 */
+		add_statement(current_block, comparison_instruction);
 
 
 
