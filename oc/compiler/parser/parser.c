@@ -7717,10 +7717,28 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 	 * statement
 	 */
 	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 5){
+		in_node->is_switch_eligible = TRUE;
 
 	
+	/**
+	 * If we make it down to here, that means that we either have at least one switch
+	 * ineligible member *OR* we have less than 5 members, in which case a switch would not
+	 * be profitable anyways
+	 */
 	} else {
+		in_node->is_switch_eligible = FALSE;
 
+		/**
+		 * At 5 members or less, we are fine to convert this into a conditional move 
+		 * chain. This amount will not cause any issues with register allocation, but
+		 * anything more would be pushing it. Otherwise, if it is more than 5, we will
+		 * be converting this into an if-else-if chain
+		 */
+		if(in_statement_members->current_index <= 5){
+			in_node->is_conditional_move_eligible = TRUE;
+		} else {
+			in_node->is_conditional_move_eligible = FALSE;
+		}
 	}
 }
 
