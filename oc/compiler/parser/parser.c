@@ -7692,10 +7692,14 @@ static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_nod
  * Determine the eligibly level of the in statement. In statements may be converted to conditional
  * moves, swith statements or regular if else chains depending on their characteristics
  */
-static inline void determine_in_statement_eligibility(dynamic_array_t* in_statement_members){
+static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members){
+	/**
+	 * Step 1: let's first spin through and determine if all of our values are switch eligible. This
+	 * is going to determine our level of processing going forward
+	 */
 	u_int8_t all_members_switch_eligible = TRUE;
-
 	for(int32_t i = 0; i < in_statement_members->current_index; i++){
+		if(is_type_eli)
 
 	}
 
@@ -7896,7 +7900,7 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * an in statement may be eligible to be converted to a switch, a conditional move chain, or an
 	 * if-else-if chain based on several different factors
 	 */
-	determine_in_statement_eligibility(root_node, in_member_array);
+	determine_in_statement_eligibility(root_node, &in_member_array);
 
 	/**
 	 * Destroy the member array and give back the root node
@@ -11391,33 +11395,6 @@ static generic_ast_node_t* raise_statement(ollie_token_stream_t* token_stream){
 
 
 /**
- * Is the given type eligible to be switched on in a switch statement?
- */
-static inline u_int8_t is_type_eligible_for_switch_statement(generic_type_t* type){
-	switch(type->type_class){
-		case TYPE_CLASS_BASIC:
-			//Only things that don't count are voids and floats
-			switch(type->basic_type_token){
-				case VOID:
-				case F32:
-				case F64:
-					return FALSE;
-				default:
-					return TRUE;
-			}
-
-		//All enumerated types are valid
-		case TYPE_CLASS_ENUMERATED:
-			return TRUE;
-
-		//Anything else is an immediate no
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Determine whether or not the (sorted) list of switch statement values is eligible 
  * to be internally considered as a switch statement, or if the switch statement should
  * instead be internally converted to an if-else statement.
@@ -11467,32 +11444,6 @@ static inline u_int8_t determine_switch_eligibility(dynamic_integer_array_t* swi
 
 	//If we survived to down here then we are switch eligible
 	return TRUE;
-}
-
-
-/**
- * Is a given type "exhaustive switch eligible"?
- *
- * Remember that exhaustive switch statements do not require
- * the user to enter a default clause. This will only ever
- * work if we are confident that all possible values are
- * accounted for within the switching on type's range
- *
- * Only enum types who have less than the MAX_SWITCH_RANGE members will
- * even be considered. Even then, there will need to be *0* gaps
- * in between the values for this to work
- */
-static inline u_int8_t is_type_exhaustive_switch_eligible(generic_type_t* type){
-	//Make sure it's not aliased
-	type = dealias_type(type);
-
-	//If it's not an enum type then this isn't going to work
-	if(type->type_class != TYPE_CLASS_ENUMERATED){
-		return FALSE;
-	}
-	
-	//If the enum type is contiguous, then we do have an exhaustive switch eligible type
-	return type->is_contiguous_enum == TRUE ? TRUE: FALSE;
 }
 
 
