@@ -5539,6 +5539,8 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 		 */
 		branch_type_t branch_type = select_appropriate_branch_statement(DOUBLE_EQUALS, BRANCH_CATEGORY_INVERSE, is_type_signed(comparing_to_var->type));
 		instruction_t* branch = emit_branch_statement(else_condition_block, if_condition_block, comparison_result, branch_type, BRANCH_CATEGORY_INVERSE, line_number);
+		add_successor(current_block, if_condition_block, EDGE_TYPE_REAL);
+		add_successor(current_block, else_condition_block, EDGE_TYPE_REAL);
 		add_statement(current_block, branch);
 
 		/**
@@ -13744,6 +13746,7 @@ static inline void convert_ast_to_cfg(cfg_t* cfg, front_end_results_package_t* r
 	 */
 	visit_prog_node(cfg, results->root);
 
+	print_all_cfg_blocks(cfg);
 	/**
 	 * Invoke the helper to perform all function inlining if there are inlined
 	 * functions at all

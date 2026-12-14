@@ -14,6 +14,6 @@ pub fn tester(x:i32) -> i32 {
 
 
 pub fn main() -> i32 {
-	OUNIT: [exit_status = 55]
-	ret @tester(55);
+	OUNIT: [exit_status = 77]
+	ret @tester(911);
 }
