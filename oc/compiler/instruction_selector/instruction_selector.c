@@ -683,6 +683,9 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 					destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, 
 															   					 instruction->operands.oir.operand1->type,
 															   					 instruction->operands.oir.operand2->type);
+
+				//TODO THIS IS A LIKELY BUG - WE SHOULD BE CONSIDERING CONSTANT OPERAND TYPE OR LOADED TYPE WE DO
+				//HAVE THE ABILITY TO DO THIS
 				} else {
 					destination_type = instruction->operands.oir.operand1->type;
 				}
