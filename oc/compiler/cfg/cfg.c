@@ -5406,10 +5406,21 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 
 /**
+ * Take an in expression and lower it into an if else chain.
+ *
+ * TODO GET EXAMPLE AND PUT HERE
+ */
+static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+	printf("TODO NOT IMPLEMENTED\n");
+	exit(1);
+}
+
+
+/**
  * For an in expression, we have to options for lowering this language construct into OIR. For most cases,
  * we are able to translate this directly into a switch statement. However, for other cases where floats
  * are involved, we will need to lower this into a conditional move chain. This top level rule acts as a multiplexer between
- * the two lowering rules
+ * the 4 lowering rules
  */
 static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
 	if(in_expression->is_switch_eligible == TRUE){
@@ -5428,14 +5439,13 @@ static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_bl
 		/**
 		 * Some in expressions(ones with less than 4 items) are conditional move conversion eligible. However, for
 		 * in expressions with more than 4 items, converting them into conditional moves would not be profitable due
-		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain
+		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain. This
+		 * has all been determined by the parser by the time we arrived here, we just need to split out accordingly
 		 */
 		if(in_expression->is_conditional_move_eligible == TRUE){
 			return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
 		} else {
-			printf("TODO NOT IMPLEMENTED\n");
-			exit(1);
-			//TODO HERE - we need to generate if-else-if chains and this as well
+			return lower_in_expression_to_if_else_chain(starting_block, in_expression);
 		}
 	}
 }
