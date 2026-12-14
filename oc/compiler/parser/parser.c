@@ -7689,8 +7689,15 @@ static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_nod
 
 
 /**
+ * Determine the eligibly level of the in statement. In statements may be converted to conditional
+ * moves, swith statements or regular if else chains depending on their characteristics
  */
-static inline u_int8_t determine_in_statement_conditional_move_eligibility(dynamic_array_t* sorted_member_array){
+static inline void determine_in_statement_eligibility(dynamic_array_t* in_statement_members){
+	u_int8_t all_members_switch_eligible = TRUE;
+
+	for(int32_t i = 0; i < in_statement_members->current_index; i++){
+
+	}
 
 }
 
@@ -7713,7 +7720,6 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * We'll need a space for all of our members and a sorted array
 	 */
 	dynamic_array_t in_member_array = dynamic_array_alloc();
-	dynamic_integer_array_t sorted_in_member_array = dynamic_integer_array_alloc();
 
 	/**
 	 * The first thing that we need to see is some kind of valid ternary expression
@@ -7827,14 +7833,6 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 		add_child_node(root_node, expression);
 		dynamic_array_add(&in_member_array, expression);
 
-		/**
-		 * If we're still switch eligible, add the integer constant into
-		 * the sorted array in a sorted fashion
-		 */
-		if(are_all_members_switch_eligible == TRUE){
-			sorted_dynamic_integer_array_insert_unique(&sorted_in_member_array, expression->constant_value.signed_int_value);
-		}
-
 		//Now we can either see a comma or a closing parenthesis
 		lookahead = get_next_token(token_stream, &parser_line_num);
 
@@ -7865,54 +7863,45 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * in statement here and just give back a final constant
 	 */
 	if(root_node->first_child->ast_node_type == AST_NODE_TYPE_CONSTANT){
-		//Extract the constant that we're comparing to
+		/**
+		 * Extract the constant that we're comparing to(it's always the first child)
+		 */
 		generic_ast_node_t* comparing_to_constant = root_node->first_child;
-
-		//By default assume we found nothing
 		u_int8_t found = FALSE;
 
-		//The first member comes right after the expression
+		/**
+		 * Crawl through all of the members searching for a match in them
+		 */
 		generic_ast_node_t* member_cursor = comparing_to_constant->next_sibling; 
-
-		//Crawl through the entire list of members
 		while(member_cursor != NULL){
-			//Break out if we do have a match
 			if(constant_nodes_equal(member_cursor, comparing_to_constant) == TRUE){
 				found = TRUE;
 				break;
 			}
 
-			//Bump it up to the next one
 			member_cursor = member_cursor->next_sibling;
 		}
 
-		//Match or no match, we will now rework the root node into being just a plain constant
+		/**
+		 * Match or no match, we will now rework the root node into being just a plain constant
+		 */
 		root_node->ast_node_type = AST_NODE_TYPE_CONSTANT;
 		root_node->constant_type = BYTE_CONST;
 		root_node->constant_value.signed_byte_value = found;
 		root_node->inferred_type = immut_u8;
 	}
 
-	//TODO WANT TO REWRITE ALL OF THIS
+	/**
+	 * Let the helper determine the different eligibility levels for this in statement. As a reminder,
+	 * an in statement may be eligible to be converted to a switch, a conditional move chain, or an
+	 * if-else-if chain based on several different factors
+	 */
+	determine_in_statement_eligibility(root_node, in_member_array);
 
 	/**
-	 * Let the helper determine our eligiblity for a switch and deal with the min/max determinations. If
-	 * we've found at least one floating point value we will skip this entire thing and just flag
-	 * it as not eligible
+	 * Destroy the member array and give back the root node
 	 */
-	if(are_all_members_switch_eligible == TRUE){
-		root_node->is_switch_eligible = determine_in_statement_switch_eligibility(root_node, &sorted_in_member_array);
-	} else {
-		root_node->is_switch_eligible = FALSE;
-
-		root_node->is_conditional_move_eligible = determine_in_statement_conditional_move_eligibility();
-	}
-
-	//Destroy these now that we're done
 	dynamic_array_dealloc(&in_member_array);
-	dynamic_integer_array_dealloc(&sorted_in_member_array);
-
-	//Give back the root of this node
 	return root_node;
 }
 
