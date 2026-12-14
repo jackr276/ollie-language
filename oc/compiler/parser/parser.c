@@ -7624,71 +7624,6 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 
 
 /**
- * Determine whether an in-statement's values are eligible to be considered as
- * a switch statement internally, or if we will instead use an if-else statement
- * to handle this
- *
- * This rule will also leverage the traversal of the in members that it is already
- * doing to determine a min and max value, and to determine if the in statement
- * is a contiguous in statement(this is needed for optimizations down the road)
- */
-static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_node_t* in_statement_node, dynamic_integer_array_t* sorted_in_member_values){
-	//By default assume we are contiguosu
-	u_int8_t is_contiguous = TRUE;
-
-	/**
-	 * If the user has done something silly like an in-statement with only one member, we will rewrite this for them
-	 */
-	if(sorted_in_member_values->current_index < MIN_IN_MEMBERS){
-		//If it's just 1 member we'll warn the user
-		if(sorted_in_member_values->current_index == 1){
-			print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
-			num_warnings++;
-		}
-
-		//Either way just fail out as it's not switch eligible
-		return FALSE;
-	}
-
-	/**
-	 * If the average distance(sparseness) is greater than 30, we will
-	 * make this into an if-else statement. The sorted value array is 
-	 * important because we only care about the average distance between
-	 * values that are adjacent numerically. It doesn't matter if they're
-	 * out of order
-	 */
-	int64_t average_distance = 0;
-	for(int32_t i = 1; i < sorted_in_member_values->current_index; i++){
-		int32_t first_value = sorted_in_member_values->internal_array[i - 1];
-		int32_t second_value = sorted_in_member_values->internal_array[i];
-
-		//Only takes one case for this to not work
-		if(second_value - first_value != 1){
-			is_contiguous = FALSE;
-		}
-
-		average_distance += (second_value - first_value);
-	}
-
-	//Find the actual average
-	average_distance /= (sorted_in_member_values->current_index - 1);
-
-	//If it exceeds the max distance it is not switch eligible(too sparse)
-	if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
-		return FALSE;
-	}
-
-	//Set this flag for it being contiguous as well
-	in_statement_node->switch_in_values.is_contiguous_in = is_contiguous;
-	
-	//If we've made it here, we can populate the bounds and return success
-	in_statement_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values->internal_array[0];
-	in_statement_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values->internal_array[sorted_in_member_values->current_index - 1];
-	return TRUE;
-}
-
-
-/**
  * Determine the eligibly level of the in statement. In statements may be converted to conditional
  * moves, swith statements or regular if else chains depending on their characteristics
  */
@@ -7718,6 +7653,72 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 	 */
 	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 5){
 		in_node->is_switch_eligible = TRUE;
+		in_node->is_conditional_move_eligible = FALSE;
+
+		/**
+		 * We are going to need a sorted array to do this properly. We will sort the array by inserting
+		 * the integer values of its members into a new dynamic integer array in a sorted fashion
+		 */
+		dynamic_integer_array_t sorted_in_member_values = dynamic_integer_array_alloc_initial_size(in_statement_members->current_index);
+		for(int32_t i = 0; i < in_statement_members->current_index; i++){
+			generic_ast_node_t* member_node = dynamic_array_get_at(in_statement_members, i);
+			int32_t member_value = member_node->constant_value.signed_int_value;
+
+			sorted_dynamic_integer_array_insert_unique(&sorted_in_member_values, member_value);
+		}
+
+
+		//By default assume we are contiguosu
+		u_int8_t is_contiguous = TRUE;
+
+		/**
+		 * If the user has done something silly like an in-statement with only one member, we will rewrite this for them
+		 */
+		if(sorted_in_member_values->current_index < MIN_IN_MEMBERS){
+			//If it's just 1 member we'll warn the user
+			if(sorted_in_member_values->current_index == 1){
+				print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
+				num_warnings++;
+			}
+
+			//Either way just fail out as it's not switch eligible
+			return FALSE;
+		}
+
+		/**
+		 * If the average distance(sparseness) is greater than 30, we will
+		 * make this into an if-else statement. The sorted value array is 
+		 * important because we only care about the average distance between
+		 * values that are adjacent numerically. It doesn't matter if they're
+		 * out of order
+		 */
+		int64_t average_distance = 0;
+		for(int32_t i = 1; i < sorted_in_member_values->current_index; i++){
+			int32_t first_value = sorted_in_member_values->internal_array[i - 1];
+			int32_t second_value = sorted_in_member_values->internal_array[i];
+
+			//Only takes one case for this to not work
+			if(second_value - first_value != 1){
+				is_contiguous = FALSE;
+			}
+
+			average_distance += (second_value - first_value);
+		}
+
+		//Find the actual average
+		average_distance /= (sorted_in_member_values->current_index - 1);
+
+		//If it exceeds the max distance it is not switch eligible(too sparse)
+		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
+			return FALSE;
+		}
+
+		//Set this flag for it being contiguous as well
+		in_statement_node->switch_in_values.is_contiguous_in = is_contiguous;
+		
+		//If we've made it here, we can populate the bounds and return success
+		in_statement_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values->internal_array[0];
+		in_statement_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values->internal_array[sorted_in_member_values->current_index - 1];
 
 	
 	/**
