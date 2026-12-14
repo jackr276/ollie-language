@@ -7645,6 +7645,8 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 	for(int32_t i = 0; i < in_statement_members->current_index; i++){
 		generic_ast_node_t* member_node = dynamic_array_get_at(in_statement_members, i);
 
+		printf("MEMBER TYPE IS %s\n", member_node->inferred_type->type_name.string);
+
 		/**
 		 * One member being ineligible is enough for this entire thing to now be disqualified
 		 */
@@ -7659,7 +7661,7 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 	 * eligible *AND* we have more than 4 members, we will convert this into a switch
 	 * statement
 	 */
-	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 4){
+	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > MIN_IN_SWITCH_MEMBERS){
 		in_node->is_switch_eligible = TRUE;
 		in_node->is_conditional_move_eligible = FALSE;
 
@@ -7714,7 +7716,7 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
 			in_node->is_switch_eligible = FALSE;
 
-			if(in_statement_members->current_index <= 4){
+			if(in_statement_members->current_index <= MIN_IN_SWITCH_MEMBERS){
 				in_node->is_conditional_move_eligible = TRUE;
 			} else {
 				in_node->is_conditional_move_eligible = FALSE;
@@ -7746,10 +7748,10 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		/**
 		 * At 5 members or less, we are fine to convert this into a conditional move 
 		 * chain. This amount will not cause any issues with register allocation, but
-		 * anything more would be pushing it. Otherwise, if it is more than 5, we will
+		 * anything more would be pushing it. Otherwise, if it is more than 4, we will
 		 * be converting this into an if-else-if chain
 		 */
-		if(in_statement_members->current_index <= 5){
+		if(in_statement_members->current_index <= MIN_IN_SWITCH_MEMBERS){
 			in_node->is_conditional_move_eligible = TRUE;
 		} else {
 			in_node->is_conditional_move_eligible = FALSE;
