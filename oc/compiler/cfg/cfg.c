@@ -5408,7 +5408,33 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 /**
  * Take an in expression and lower it into an if else chain.
  *
- * TODO GET EXAMPLE AND PUT HERE
+ * Here is an example:
+ * x in (-15, 33, 555, 176, 777, 911, 222)
+ *
+ * Will become:
+ *
+ * .L1:
+ * 	^t1_1 <- 0
+ *  t3 <- x_1 == -15
+ *  branch_ne .L2 else .L3
+ *
+ * .L3:
+ * 	^t1_2 <- 1
+ * 	jmp .L77
+ *
+ * .L2:
+ *  t3 <- x_1 == 33
+ *  branch_ne .L4 else .L5
+ * 
+ * .L4:
+ * 	^t1_3 <- 1
+ * 	jmp .L77
+ *
+ *
+ * ... And so on the idea is simple
+ *
+ * .L77:
+ * 	^t1_9 <- PHI(...)
  */
 static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
 	printf("TODO NOT IMPLEMENTED\n");
