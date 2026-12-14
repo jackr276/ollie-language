@@ -5414,7 +5414,6 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
  * Will become:
  *
  * .L1:
- * 	^t1_1 <- 0
  *  t3 <- x_1 == -15
  *  branch_ne .L2 else .L3
  *
@@ -5430,6 +5429,10 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
  * 	^t1_3 <- 1
  * 	jmp .L77
  *
+ *
+ * .L11:
+ * 	^t1_8 <-0
+ * 	jmp .L77
  *
  * ... And so on the idea is simple
  *
@@ -5461,15 +5464,6 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	 * type will always be an unsigned 8 bit integer
 	 */
 	symtab_variable_record_t* result_ssa_var = create_ssa_compatible_temp_var(current_function, u8, variable_symtab, get_next_variable_id());
-
-	/**
-	 * We initially assign the result to be false. We will need to be proven wrong by finding the
-	 * value that we are after to prove it true
-	 */
-	instruction_t* initial_false_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
-																						emit_direct_integer_or_char_constant(0, u8),
-																						line_number);
-	add_statement(current_block, initial_false_assignment);
 
 	/**
 	 * We need the overall end block for our uses. This will also be the final
@@ -5551,6 +5545,7 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 																				emit_direct_integer_or_char_constant(1, u8),
 																				line_number);
 		add_statement(if_condition_block, true_assignment);
+		emit_jump(if_condition_block, if_chain_end);
 
 		/**
 		 * The else block is now our current block. This is where the next branch will be setup
@@ -5564,9 +5559,13 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	}
 
 	/**
-	 * Once we've made it down here, our "current block" will be completely empty. We'll fix
-	 * this by making it jump to the final block
+	 * We need one final false assignment in this else block, since it has been proven to be false now. Once
+	 * that's in we should jump to the exit
 	 */
+	instruction_t* false_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(0, u8),
+																				line_number);
+	add_statement(current_block, false_assignment);
 	emit_jump(current_block, if_chain_end);
 
 	/**
@@ -13746,7 +13745,6 @@ static inline void convert_ast_to_cfg(cfg_t* cfg, front_end_results_package_t* r
 	 */
 	visit_prog_node(cfg, results->root);
 
-	print_all_cfg_blocks(cfg);
 	/**
 	 * Invoke the helper to perform all function inlining if there are inlined
 	 * functions at all
