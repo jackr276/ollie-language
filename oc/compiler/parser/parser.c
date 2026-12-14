@@ -7629,6 +7629,14 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
  */
 static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members){
 	/**
+	 * Step 0: just throw a warning if we have something like an in statement with only one member
+	 */
+	if(in_statement_members->current_index == 1){
+		print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
+		num_warnings++;
+	}
+
+	/**
 	 * Step 1: let's first spin through and determine if all of our values are switch eligible. This
 	 * is going to determine our level of processing going forward. We will use the helper to check
 	 * types for this
@@ -7667,50 +7675,50 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 			sorted_dynamic_integer_array_insert_unique(&sorted_in_member_values, member_value);
 		}
 
-
-		//By default assume we are contiguosu
-		u_int8_t is_contiguous = TRUE;
-
 		/**
-		 * If the user has done something silly like an in-statement with only one member, we will rewrite this for them
-		 */
-		if(sorted_in_member_values->current_index < MIN_IN_MEMBERS){
-			//If it's just 1 member we'll warn the user
-			if(sorted_in_member_values->current_index == 1){
-				print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
-				num_warnings++;
-			}
-
-			//Either way just fail out as it's not switch eligible
-			return FALSE;
-		}
-
-		/**
+		 * Now that we have everything sorted out, we need to do some checks
+		 * to see if this is a contiguous switch statement and to see if it
+		 * is dense enough to be treated as a switch
+		 *
 		 * If the average distance(sparseness) is greater than 30, we will
 		 * make this into an if-else statement. The sorted value array is 
 		 * important because we only care about the average distance between
 		 * values that are adjacent numerically. It doesn't matter if they're
 		 * out of order
 		 */
+		u_int8_t is_contiguous = TRUE;
 		int64_t average_distance = 0;
-		for(int32_t i = 1; i < sorted_in_member_values->current_index; i++){
-			int32_t first_value = sorted_in_member_values->internal_array[i - 1];
-			int32_t second_value = sorted_in_member_values->internal_array[i];
+		for(int32_t i = 1; i < sorted_in_member_values.current_index; i++){
+			int32_t first_value = sorted_in_member_values.internal_array[i - 1];
+			int32_t second_value = sorted_in_member_values.internal_array[i];
 
-			//Only takes one case for this to not work
+			/**
+			 * Only takes one case for this to not work
+			 */
 			if(second_value - first_value != 1){
 				is_contiguous = FALSE;
 			}
 
+			/**
+			 * Update the average distance sum
+			 */
 			average_distance += (second_value - first_value);
 		}
 
-		//Find the actual average
-		average_distance /= (sorted_in_member_values->current_index - 1);
-
-		//If it exceeds the max distance it is not switch eligible(too sparse)
+		/**
+		 * Find the actual average. If it exceeds the max distance 
+		 * it is not switch eligible(too sparse) and we will default
+		 * back into the conditional move logic
+		 */
+		average_distance /= (sorted_in_member_values.current_index - 1);
 		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
-			return FALSE;
+			in_node->is_switch_eligible = FALSE;
+
+			if(in_statement_members->current_index <= 5){
+				in_node->is_conditional_move_eligible = TRUE;
+			} else {
+				in_node->is_conditional_move_eligible = FALSE;
+			}
 		}
 
 		//Set this flag for it being contiguous as well
@@ -7742,7 +7750,6 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		}
 	}
 }
-
 
 
 /**
