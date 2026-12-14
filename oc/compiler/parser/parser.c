@@ -7627,33 +7627,13 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
  * Determine the eligibly level of the in statement. In statements may be converted to conditional
  * moves, swith statements or regular if else chains depending on their characteristics
  */
-static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members){
+static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members, u_int8_t all_members_switch_eligible){
 	/**
-	 * Step 0: just throw a warning if we have something like an in statement with only one member
+	 * Just throw a warning if we have something like an in statement with only one member
 	 */
 	if(in_statement_members->current_index == 1){
 		print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
 		num_warnings++;
-	}
-
-	/**
-	 * Step 1: let's first spin through and determine if all of our values are switch eligible. This
-	 * is going to determine our level of processing going forward. We will use the helper to check
-	 * types for this
-	 */
-	u_int8_t all_members_switch_eligible = TRUE;
-	for(int32_t i = 0; i < in_statement_members->current_index; i++){
-		generic_ast_node_t* member_node = dynamic_array_get_at(in_statement_members, i);
-
-		printf("MEMBER TYPE IS %s\n", member_node->inferred_type->type_name.string);
-
-		/**
-		 * One member being ineligible is enough for this entire thing to now be disqualified
-		 */
-		if(is_type_eligible_for_switch_statement(member_node->inferred_type) == FALSE){
-			all_members_switch_eligible = FALSE;
-			break;
-		}
 	}
 
 	/**
@@ -7739,7 +7719,7 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 	
 	/**
 	 * If we make it down to here, that means that we either have at least one switch
-	 * ineligible member *OR* we have less than 5 members, in which case a switch would not
+	 * ineligible member *OR* we have less than 4 members, in which case a switch would not
 	 * be profitable anyways
 	 */
 	} else {
@@ -7774,9 +7754,11 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
  */
 static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, side_type_t side){
 	/**
-	 * We'll need a space for all of our members and a sorted array
+	 * We'll need a space for all of our members and a sorted array. We will also
+	 * keep a flag that tracks if all members are switch eligible
 	 */
 	dynamic_array_t in_member_array = dynamic_array_alloc();
+	u_int8_t all_members_switch_eligible = TRUE;
 
 	/**
 	 * The first thing that we need to see is some kind of valid ternary expression
@@ -7857,6 +7839,13 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 				return print_and_return_error("In statement members must be constant expressions", parser_line_num);
 			}
 		}
+
+		/**
+		 * IMPORTANT: we will now take this node's raw type *BEFORE* coercion and determine if it is or is
+		 * not switch eligible. We need to do this now because the next step will coerce this constant, and
+		 * we'll lose the information forever
+		 */
+		all_members_switch_eligible &= is_type_eligible_for_switch_statement(expression->inferred_type);
 
 		/**
 		 * Let's now determine if the types in here are assignable or not. If they're not then we're out. This
@@ -7953,7 +7942,7 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * an in statement may be eligible to be converted to a switch, a conditional move chain, or an
 	 * if-else-if chain based on several different factors
 	 */
-	determine_in_statement_eligibility(root_node, &in_member_array);
+	determine_in_statement_eligibility(root_node, &in_member_array, all_members_switch_eligible);
 
 	/**
 	 * Destroy the member array and give back the root node
