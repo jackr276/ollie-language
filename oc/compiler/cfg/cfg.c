@@ -5406,18 +5406,6 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 
 /**
- * Is the given in-expression conditional move eligible? We only consider these to be conditional move
- * eligible if we have less than 5 members in the expression. With more than 5 members, the expression
- * when converted will become a large sequence of instruction with heavy register pressure. In that
- * event, it is preferable to use an if-else-if chain
- */
-static inline u_int8_t is_in_expression_conditional_move_eligible(generic_ast_node_t* in_expression){
-
-}
-
-
-
-/**
  * For an in expression, we have to options for lowering this language construct into OIR. For most cases,
  * we are able to translate this directly into a switch statement. However, for other cases where floats
  * are involved, we will need to lower this into a conditional move chain. This top level rule acts as a multiplexer between
@@ -5435,15 +5423,18 @@ static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_bl
 		} else {
 			return lower_contiguous_in_expression_to_oir_conditional_move_chain(starting_block, in_expression);
 		}
+
 	} else {
 		/**
 		 * Some in expressions(ones with less than 4 items) are conditional move conversion eligible. However, for
 		 * in expressions with more than 4 items, converting them into conditional moves would not be profitable due
 		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain
 		 */
-		if(is_in_expression_conditional_move_eligible(in_expression) == TRUE){
+		if(in_expression->is_conditional_move_eligible == TRUE){
 			return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
 		} else {
+			printf("TODO NOT IMPLEMENTED\n");
+			exit(1);
 			//TODO HERE - we need to generate if-else-if chains and this as well
 		}
 	}
