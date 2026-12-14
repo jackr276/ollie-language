@@ -7656,10 +7656,10 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 
 	/**
 	 * Here is where we separate out by processing type. If all members are switch
-	 * eligible *AND* we have more than 5 members, we will convert this into a switch
+	 * eligible *AND* we have more than 4 members, we will convert this into a switch
 	 * statement
 	 */
-	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 5){
+	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 4){
 		in_node->is_switch_eligible = TRUE;
 		in_node->is_conditional_move_eligible = FALSE;
 
@@ -7714,20 +7714,26 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
 			in_node->is_switch_eligible = FALSE;
 
-			if(in_statement_members->current_index <= 5){
+			if(in_statement_members->current_index <= 4){
 				in_node->is_conditional_move_eligible = TRUE;
 			} else {
 				in_node->is_conditional_move_eligible = FALSE;
 			}
 		}
 
-		//Set this flag for it being contiguous as well
-		in_statement_node->switch_in_values.is_contiguous_in = is_contiguous;
-		
-		//If we've made it here, we can populate the bounds and return success
-		in_statement_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values->internal_array[0];
-		in_statement_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values->internal_array[sorted_in_member_values->current_index - 1];
+		/**
+		 * Now that we've gotten here, we know that we are switch eligible. We will set
+		 * the contiguous flag based on our findings and store the lower and upper bound for
+		 * ease of use in the node as well
+		 */
+		in_node->switch_in_values.is_contiguous_in = is_contiguous;
+		in_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values.internal_array[0];
+		in_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values.internal_array[sorted_in_member_values.current_index - 1];
 
+		/**
+		 * Done with this now so release it
+		 */
+		dynamic_integer_array_dealloc(&sorted_in_member_values);
 	
 	/**
 	 * If we make it down to here, that means that we either have at least one switch
