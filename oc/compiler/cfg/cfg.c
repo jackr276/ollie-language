@@ -5452,6 +5452,7 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	cfg_result_package_t in_comparator_results = emit_expression(starting_block, in_cursor);
 	current_block = in_comparator_results.final_block;
 	three_addr_var_t* comparing_to_var = unpack_result_package(&in_comparator_results, current_block, line_number);
+	in_cursor = in_cursor->next_sibling;
 
 	/**
 	 * Now we will create an SSA compatible temporary variable that we can use for the results. The
@@ -5459,6 +5460,36 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	 */
 	symtab_variable_record_t* result_ssa_var = create_ssa_compatible_temp_var(current_function, u8, variable_symtab, get_next_variable_id());
 
+	/**
+	 * We initially assign the result to be false. We will need to be proven wrong by finding the
+	 * value that we are after to prove it true
+	 */
+	instruction_t* initial_false_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																						emit_direct_integer_or_char_constant(0, u8),
+																						line_number);
+	add_statement(current_block, initial_false_assignment);
+
+	/**
+	 * We need the overall end block for our uses. This will also be the final
+	 * block that we return
+	 */
+	basic_block_t* if_chain_end = basic_block_alloc_and_estimate(); 
+	if_chain_end->block_type = BLOCK_TYPE_IF_EXIT;
+
+	/**
+	 * The "current_block" that we maintain is always going to be where we put
+	 * our branching logic first
+	 */
+	while(in_cursor != NULL){
+
+
+
+
+		/**
+		 * Bump this up to the next sibling for processing
+		 */
+		in_cursor = in_cursor->next_sibling;
+	}
 
 
 
