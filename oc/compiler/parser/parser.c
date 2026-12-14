@@ -7695,14 +7695,33 @@ static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_nod
 static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members){
 	/**
 	 * Step 1: let's first spin through and determine if all of our values are switch eligible. This
-	 * is going to determine our level of processing going forward
+	 * is going to determine our level of processing going forward. We will use the helper to check
+	 * types for this
 	 */
 	u_int8_t all_members_switch_eligible = TRUE;
 	for(int32_t i = 0; i < in_statement_members->current_index; i++){
-		if(is_type_eli)
+		generic_ast_node_t* member_node = dynamic_array_get_at(in_statement_members, i);
 
+		/**
+		 * One member being ineligible is enough for this entire thing to now be disqualified
+		 */
+		if(is_type_eligible_for_switch_statement(member_node->inferred_type) == FALSE){
+			all_members_switch_eligible = FALSE;
+			break;
+		}
 	}
 
+	/**
+	 * Here is where we separate out by processing type. If all members are switch
+	 * eligible *AND* we have more than 5 members, we will convert this into a switch
+	 * statement
+	 */
+	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > 5){
+
+	
+	} else {
+
+	}
 }
 
 
