@@ -7562,10 +7562,6 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
-			//Once we're done we can assign and coerce our constant here
-			constant_node->inferred_type = result_type;
-			coerce_constant(constant_node);
-
 			/**
 			 * One last thing to check - if we have a constant value that literally does not exist in the enum
 			 * type, then we will fail out because we have an impossible in statement in that case
@@ -7577,6 +7573,11 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
+
+			//Once we're done we can assign and coerce our constant here
+			constant_node->inferred_type = result_type;
+			coerce_constant(constant_node);
+
 			//If we survived to here then this worked
 			return TRUE;
 		}
@@ -7586,8 +7587,7 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 		 */
 		case TYPE_CLASS_BASIC: {
 			/**
-			 * If our constant node was an enum, we bar it from being compared with floating point
-			 * values
+			 * If our constant node was an enum, we bar it from being compared with floating point values
 			 */
 			if(constant_node->optional_storage.enum_type != NULL){
 				if(IS_FLOATING_POINT(in_comparator_type) == TRUE){
@@ -7606,18 +7606,18 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
-			//Once we're done we can assign and coerce our constant here
+			/**
+			 * Once we're done we can assign and coerce our constant here
+			 */
 			constant_node->inferred_type = result_type;
 			coerce_constant(constant_node);
-
-			//If we survived to here then this worked
 			return TRUE;
 		}
 
 		//This should be impossible
 		default: {
-			printf("Fatal internal compiler error. Invalid in comparator type detected\n");
-			exit(1);
+			trigger_ice_panic("Invalid in comparator type detected");
+			return FALSE;
 		}
 	}
 }
