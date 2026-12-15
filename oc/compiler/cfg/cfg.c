@@ -5142,12 +5142,13 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	generic_ast_node_t* cursor = in_node->first_child;
 	cfg_result_package_t expression_results = emit_expression(starting_block, cursor);
 
-	//Update the current block and unpack the results
+	/**
+	 * Update the current block and unpack the results. We'll extract the type from here as
+	 * well
+	 */
 	current_block = expression_results.final_block;
 	three_addr_var_t* comparing_to_var = unpack_result_package(&expression_results, current_block, in_node->line_number);
-
-	//Store the operand type - this will determine what we use for signed/unsigned comparison
-	generic_type_t* operand_type = get_operand_type_for_relational_operation(type_symtab, comparing_to_var->type, i32);
+	generic_type_t* comparing_to_type = comparing_to_var->type;
 
 	/**
 	 * Step 2: Emit the true and false constants that we'll need for later on. 
@@ -5165,14 +5166,14 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	 * Step 3: Emit the lower than comparison. If we are lower than the lowest value, we will move
 	 * in a false constant. Otherwise, we move in true
 	 */
-	three_addr_const_t* min_value_constant = emit_direct_integer_or_char_constant(min_value, i32);
+	three_addr_const_t* min_value_constant = emit_direct_integer_or_char_constant(min_value, comparing_to_type);
 
 	//Emit and add the lower than comparison
 	instruction_t* first_comparison = emit_binary_operation_with_const_instruction(emit_temp_var(i8), comparing_to_var, L_THAN, min_value_constant, in_node->line_number);
 	add_statement(current_block, first_comparison);
 
 	//Determine the appropriate type based on operand signenedness
-	conditional_movement_type_t first_move_type = is_type_signed(operand_type) == TRUE ? MOVE_L : MOVE_B;
+	conditional_movement_type_t first_move_type = is_type_signed(comparing_to_type) == TRUE ? MOVE_L : MOVE_B;
 
 	//Now we can emit and add the first conditional variable
 	three_addr_var_t* result_var_1 = emit_temp_var(i8);
@@ -5189,14 +5190,14 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	 * Step 4: Emit the greater than comparison. If we are higher than the highest value, we will move
 	 * in a false constant. Otherwise, we defer to whatever the old value was
 	 */
-	three_addr_const_t* max_value_constant = emit_direct_integer_or_char_constant(max_value, i32);
+	three_addr_const_t* max_value_constant = emit_direct_integer_or_char_constant(max_value, comparing_to_type);
 
 	//Emit and add the greater than comparison
 	instruction_t* second_comparison = emit_binary_operation_with_const_instruction(emit_temp_var(i8), comparing_to_var, G_THAN, max_value_constant, in_node->line_number);
 	add_statement(current_block, second_comparison);
 
 	//Determine the appropriate type based on operand signenedness
-	conditional_movement_type_t second_move_type = is_type_signed(operand_type) == TRUE ? MOVE_G : MOVE_A;
+	conditional_movement_type_t second_move_type = is_type_signed(comparing_to_type) == TRUE ? MOVE_G : MOVE_A;
 
 	//Now we can emit and add the second conditional variable
 	three_addr_var_t* result_var_2 = emit_temp_var(i8);
