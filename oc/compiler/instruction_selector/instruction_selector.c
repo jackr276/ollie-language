@@ -687,19 +687,21 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 				if(instruction->operands.oir.operand2 != NULL){
 					op2_type = instruction->operands.oir.operand2->type;
 				} else {
+					if(instruction->memory_access_type == NO_MEMORY_ACCESS){
+						op2_type = instruction->operands.oir.constant_operand->type;
+					} else {
+						op2_type = instruction->type_storage.memory_read_write_type;
+					}
 
 				}
 
-				if(instruction->operands.oir.operand2 != NULL){
-					destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, 
-															   					 instruction->operands.oir.operand1->type,
-															   					 instruction->operands.oir.operand2->type);
-				} else {
-					destination_type = instruction->operands.oir.operand1->type;
-				}
-			}
+				/**
+				 * Use the helper to get the actual type regarldess of how we ended up here
+				 */
+				destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, op1_type, op2_type); 
 
 				break;
+			}
 
 			/**
 			 * For logical and/or, we will be grabbing the *assignee* type if we are unable to determine the
