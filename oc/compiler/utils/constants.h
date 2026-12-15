@@ -44,6 +44,12 @@
  */
 #define MIN_IN_SWITCH_MEMBERS 4
 
+/**
+ * The maximum member count that we can have for a conditional move chain for
+ * an in statement
+ */
+#define MAX_IN_CONDITIONAL_MOVE_MEMBERS 6
+
 //All error sizes are 2000
 #define ERROR_SIZE 2000
 

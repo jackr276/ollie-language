@@ -7696,7 +7696,7 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
 			in_node->is_switch_eligible = FALSE;
 
-			if(in_statement_members->current_index <= MIN_IN_SWITCH_MEMBERS){
+			if(in_statement_members->current_index <= MAX_IN_CONDITIONAL_MOVE_MEMBERS){
 				in_node->is_conditional_move_eligible = TRUE;
 			} else {
 				in_node->is_conditional_move_eligible = FALSE;
@@ -7731,7 +7731,7 @@ static inline void determine_in_statement_eligibility(generic_ast_node_t* in_nod
 		 * anything more would be pushing it. Otherwise, if it is more than 4, we will
 		 * be converting this into an if-else-if chain
 		 */
-		if(in_statement_members->current_index <= MIN_IN_SWITCH_MEMBERS){
+		if(in_statement_members->current_index <= MAX_IN_CONDITIONAL_MOVE_MEMBERS){
 			in_node->is_conditional_move_eligible = TRUE;
 		} else {
 			in_node->is_conditional_move_eligible = FALSE;
