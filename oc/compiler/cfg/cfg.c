@@ -5287,7 +5287,6 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 	//Unpack the variable and keep it on hand
 	three_addr_var_t* conditional_expression_variable = unpack_result_package(&in_expression_results, current_block, in_expression->line_number);
-	generic_type_t* conditional_type = conditional_expression_variable->type;
 
 	/**
 	 * Step 2: Emit the true and false constants that we'll need for later on. 
