@@ -9198,10 +9198,6 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 		result_package.final_block = function_exit_block;
 	}
 
-	//We'll need both of these as constants for our computation
-	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, i32);
-	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, i32);
-
 	/**
 	 * Now that we have our expression, we'll want to speed things up by seeing if our value is either below the lower
 	 * range or above the upper range. If it is, we jump to the very end
@@ -9212,12 +9208,14 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	 * are in the range
 	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, root_level_block, root_node->line_number);
-
-	//Grab the type our for convenience
 	generic_type_t* input_result_type = input_result->type;
-
-	//Grab the signedness of the result
 	u_int8_t is_signed = is_type_signed(input_result_type);
+
+	/**
+	 * We'll need both of these constants before going forward. They should match the input result's type.
+	 */
+	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, input_result_type);
+	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, input_result_type);
 
 	//This will be used for tracking
 	three_addr_var_t* lower_than_decider = emit_temp_var(input_result_type);
