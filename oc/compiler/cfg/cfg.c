@@ -4990,9 +4990,10 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	 * going into the switch table
 	 */
 	three_addr_var_t* conditional_variable = expression_results.result_value.result_var;
-	three_addr_const_t* lower_bound_constant_for_adjustment = emit_direct_integer_or_char_constant(lower_bound, i32);
-	three_addr_const_t* lower_bound_constant = emit_direct_integer_or_char_constant(lower_bound, i32);
-	three_addr_const_t* upper_bound_constant = emit_direct_integer_or_char_constant(upper_bound, i32);
+	generic_type_t* conditional_variable_type = conditional_variable->type;
+	three_addr_const_t* lower_bound_constant_for_adjustment = emit_direct_integer_or_char_constant(lower_bound, conditional_variable_type);
+	three_addr_const_t* lower_bound_constant = emit_direct_integer_or_char_constant(lower_bound, conditional_variable_type);
+	three_addr_const_t* upper_bound_constant = emit_direct_integer_or_char_constant(upper_bound, conditional_variable_type);
 	three_addr_var_t* lower_than_decider = emit_temp_var(i8);
 	three_addr_var_t* higher_than_decider = emit_temp_var(i8);
 
@@ -5285,6 +5286,7 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 	//Unpack the variable and keep it on hand
 	three_addr_var_t* conditional_expression_variable = unpack_result_package(&in_expression_results, current_block, in_expression->line_number);
+	generic_type_t* conditional_type = conditional_expression_variable->type;
 
 	/**
 	 * Step 2: Emit the true and false constants that we'll need for later on. 
