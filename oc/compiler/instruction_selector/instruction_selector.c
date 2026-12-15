@@ -5932,7 +5932,13 @@ static inline void combine_binary_operation_with_source_operand_load(instruction
 	binary_operation->memory_access_type = READ_FROM_MEMORY;
 
 	/**
-	 * Step 4: The load is now useless, so delete it and then rebuild the entire window around
+	 * Step 4: the type information here is just as important as it was for the original load. We will copy
+	 * over what we are expecting to load out from here
+	 */
+	binary_operation->type_storage.memory_read_write_type = load_operation->type_storage.memory_read_write_type;
+
+	/**
+	 * Step 5: The load is now useless, so delete it and then rebuild the entire window around
 	 * the binary operation
 	 */
 	delete_statement(load_operation);
