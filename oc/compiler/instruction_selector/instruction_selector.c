@@ -662,9 +662,10 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 			case CARROT:
 			case MOD:
 			case STAR:
-			case F_SLASH:
+			case F_SLASH: {
 				destination_type = instruction->operands.oir.assignee->type;
 				break;
+			}
 
 			/**
 			 * Relational operators follow a different pattern than above. We still
@@ -679,29 +680,42 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 			case L_THAN_OR_EQ:
 			case G_THAN_OR_EQ:
 			case DOUBLE_EQUALS:
-			case NOT_EQUALS:
+			case NOT_EQUALS: {
+				generic_type_t* op1_type = instruction->operands.oir.operand1->type;
+				generic_type_t* op2_type = NULL;
+
 				if(instruction->operands.oir.operand2 != NULL){
-					destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, 
-															   					 instruction->operands.oir.operand1->type,
-															   					 instruction->operands.oir.operand2->type);
+					op2_type = instruction->operands.oir.operand2->type;
 				} else {
-					destination_type = instruction->operands.oir.operand1->type;
+					if(instruction->memory_access_type == NO_MEMORY_ACCESS){
+						op2_type = instruction->operands.oir.constant_operand->type;
+					} else {
+						op2_type = instruction->type_storage.memory_read_write_type;
+					}
+
 				}
 
+				/**
+				 * Use the helper to get the actual type regarldess of how we ended up here
+				 */
+				destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, op1_type, op2_type); 
+
 				break;
+			}
 
 			/**
 			 * For logical and/or, we will be grabbing the *assignee* type if we are unable to determine the
 			 * destination type from the type storage field on the instruction
 			 */
 			case DOUBLE_AND:
-			case DOUBLE_OR:
+			case DOUBLE_OR: {
 				destination_type = instruction->operands.oir.assignee->type;
 				break;
+			}
 
-			default:
-				fprintf(stderr, "Fatal interal compiler error: unrecognzied binary operatore in destination type determinator\n");
-				exit(1);
+			default: {
+				trigger_ice_panic("Unrecognized binary operator in destination type determinator");
+			}
 		}
 	}
 
@@ -5929,7 +5943,13 @@ static inline void combine_binary_operation_with_source_operand_load(instruction
 	binary_operation->memory_access_type = READ_FROM_MEMORY;
 
 	/**
-	 * Step 4: The load is now useless, so delete it and then rebuild the entire window around
+	 * Step 4: the type information here is just as important as it was for the original load. We will copy
+	 * over what we are expecting to load out from here
+	 */
+	binary_operation->type_storage.memory_read_write_type = load_operation->type_storage.memory_read_write_type;
+
+	/**
+	 * Step 5: The load is now useless, so delete it and then rebuild the entire window around
 	 * the binary operation
 	 */
 	delete_statement(load_operation);
