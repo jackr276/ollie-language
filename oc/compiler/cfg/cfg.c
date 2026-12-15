@@ -5497,6 +5497,7 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 		 */
 		instruction_t* comparison_instruction = NULL;
 		three_addr_var_t* comparison_result = emit_temp_var(u8);
+		comparison_result->sets_cc = TRUE;
 		switch(in_member_result.type){
 			case CFG_RESULT_TYPE_CONST:{
 				comparison_instruction = emit_binary_operation_with_const_instruction(comparison_result,
