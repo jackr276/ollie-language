@@ -9260,10 +9260,11 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	/**
 	 * Emit the subtraction to cut this input down to our provided range
 	 */
+	three_addr_const_t* offset_constant = emit_direct_integer_or_char_constant(offset, input_result_type);
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																				input_result,
 																				MINUS,
-																				emit_direct_integer_or_char_constant(offset, i32),
+																				offset_constant,
 																				root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
@@ -9370,10 +9371,16 @@ static cfg_result_package_t visit_exhaustive_ollie_switch_statement(generic_ast_
 	 * offset that we've found earlier
 	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, jump_calculation_block, root_node->line_number);
+	generic_type_t* input_result_type = input_result->type;
+
+	/**
+	 * Now we'll emit the input adjustment using the offset constant
+	 */
+	three_addr_const_t* offset_constant = emit_direct_integer_or_char_constant(offset, input_result_type);
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																				input_result,
 																				MINUS,
-																				emit_direct_integer_or_char_constant(offset, i32),
+																				offset_constant,
 																				root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
