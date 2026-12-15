@@ -3852,6 +3852,14 @@ u_int8_t is_type_signed(generic_type_t* type){
 	//Call the dealiaser to be sure
 	type = dealias_type(type);
 
+	/**
+	 * If this is an enumerated type we need to extract the internal integer
+	 * type to determine signedness
+	 */
+	if(type->type_class == TYPE_CLASS_ENUMERATED){
+		type = type->internal_values.enum_integer_type;
+	}
+
 	//We must have a basic type for it to be signed
 	if(type->type_class != TYPE_CLASS_BASIC){
 		//By default everything else(addresses, etc) is not signed
