@@ -662,9 +662,10 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 			case CARROT:
 			case MOD:
 			case STAR:
-			case F_SLASH:
+			case F_SLASH: {
 				destination_type = instruction->operands.oir.assignee->type;
 				break;
+			}
 
 			/**
 			 * Relational operators follow a different pattern than above. We still
@@ -679,7 +680,16 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 			case L_THAN_OR_EQ:
 			case G_THAN_OR_EQ:
 			case DOUBLE_EQUALS:
-			case NOT_EQUALS:
+			case NOT_EQUALS: {
+				generic_type_t* op1_type = instruction->operands.oir.operand1->type;
+				generic_type_t* op2_type = NULL;
+
+				if(instruction->operands.oir.operand2 != NULL){
+					op2_type = instruction->operands.oir.operand2->type;
+				} else {
+
+				}
+
 				if(instruction->operands.oir.operand2 != NULL){
 					destination_type = get_operand_type_for_relational_operation(cfg_reference->type_symtab, 
 															   					 instruction->operands.oir.operand1->type,
@@ -687,6 +697,7 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 				} else {
 					destination_type = instruction->operands.oir.operand1->type;
 				}
+			}
 
 				break;
 
@@ -695,13 +706,14 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
 			 * destination type from the type storage field on the instruction
 			 */
 			case DOUBLE_AND:
-			case DOUBLE_OR:
+			case DOUBLE_OR: {
 				destination_type = instruction->operands.oir.assignee->type;
 				break;
+			}
 
-			default:
-				fprintf(stderr, "Fatal interal compiler error: unrecognzied binary operatore in destination type determinator\n");
-				exit(1);
+			default: {
+				trigger_ice_panic("Unrecognized binary operator in destination type determinator");
+			}
 		}
 	}
 
