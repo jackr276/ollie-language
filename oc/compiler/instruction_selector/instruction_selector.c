@@ -16,7 +16,6 @@
 #include "../optimizer/optimizer.h"
 #include "../utils/constants.h"
 #include "../utils/simulator/simulator.h"
-#include <iso646.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

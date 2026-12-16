@@ -5232,7 +5232,7 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  *
  * This will really only happen for floats, but sometimes for other types as well. The general structure of the translation is:
  *
- * x in (5.5, 1.1, 2.2, 3.3, 4.4)
+ * x in (5.5, 1.1, 2.2, 3.3)
  *
  * can become
  *
@@ -5246,8 +5246,6 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  * result3 <- cmov_ne result2 else t6 
  * x == 3.3
  * result4 <- cmov_ne result3 else t6 
- * x == 4.4
- * result5 <- cmov_ne result4 else t6 
  *
  * final_result <- result5
  *
@@ -5410,12 +5408,195 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 
 /**
+ * Take an in expression and lower it into an if else chain.
+ *
+ * Here is an example:
+ * x in (-15, 33, 555, 176, 777, 911, 222)
+ *
+ * Will become:
+ *
+ * .L1:
+ *  t3 <- x_1 == -15
+ *  branch_ne .L2 else .L3
+ *
+ * .L3:
+ * 	^t1_2 <- 1
+ * 	jmp .L77
+ *
+ * .L2:
+ *  t3 <- x_1 == 33
+ *  branch_ne .L4 else .L5
+ * 
+ * .L4:
+ * 	^t1_3 <- 1
+ * 	jmp .L77
+ *
+ *
+ * .L11:
+ * 	^t1_8 <-0
+ * 	jmp .L77
+ *
+ * ... And so on the idea is simple
+ *
+ * .L77:
+ * 	^t1_9 <- PHI(...)
+ */
+static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+	cfg_result_package_t result_package = INITIALIZE_CFG_RESULT_WITH_BLOCK(starting_block);
+
+	/**
+	 * Hang onto the current block and the line number. We'll also need
+	 * a cursor to the in members
+	 */
+	basic_block_t* current_block = starting_block;
+	u_int32_t line_number = in_expression->line_number;
+	generic_ast_node_t* in_cursor = in_expression->first_child;
+
+	/**
+	 * The first child is the in statement's comparator. We will emit this first and it will
+	 * give back the comparator that we are after
+	 */
+	cfg_result_package_t in_comparator_results = emit_expression(starting_block, in_cursor);
+	current_block = in_comparator_results.final_block;
+	three_addr_var_t* comparing_to_var = unpack_result_package(&in_comparator_results, current_block, line_number);
+	in_cursor = in_cursor->next_sibling;
+
+	/**
+	 * Now we will create an SSA compatible temporary variable that we can use for the results. The
+	 * type will always be an unsigned 8 bit integer
+	 */
+	symtab_variable_record_t* result_ssa_var = create_ssa_compatible_temp_var(current_function, u8, variable_symtab, get_next_variable_id());
+
+	/**
+	 * We need the overall end block for our uses. This will also be the final
+	 * block that we return
+	 */
+	basic_block_t* if_chain_end = basic_block_alloc_and_estimate(); 
+	if_chain_end->block_type = BLOCK_TYPE_IF_EXIT;
+
+	/**
+	 * The "current_block" that we maintain is always going to be where we put
+	 * our branching logic first
+	 */
+	while(in_cursor != NULL){
+		/**
+		 * We will always need 2 new blocks to branch to, so we'll create them now
+		 */
+		basic_block_t* if_condition_block = basic_block_alloc_and_estimate();
+		basic_block_t* else_condition_block = basic_block_alloc_and_estimate();
+
+		/**
+		 * We will emit the constant. Based on the type it may end up being a variable so
+		 * we'll have to treat accordingly
+		 */
+		cfg_result_package_t in_member_result = emit_constant_from_node(current_block, in_cursor);
+		
+		/**
+		 * Based on the result type we will need to emit the comparison
+		 * instruction accordingly
+		 */
+		instruction_t* comparison_instruction = NULL;
+		three_addr_var_t* comparison_result = emit_temp_var(u8);
+		comparison_result->sets_cc = TRUE;
+		switch(in_member_result.type){
+			case CFG_RESULT_TYPE_CONST:{
+				comparison_instruction = emit_binary_operation_with_const_instruction(comparison_result,
+																						emit_var_copy(comparing_to_var), 
+																						DOUBLE_EQUALS, in_member_result.result_value.result_const,
+																						line_number);
+				break;
+			}
+
+			case CFG_RESULT_TYPE_VAR:{
+				comparison_instruction = emit_binary_operation_instruction(comparison_result,
+																			emit_var_copy(comparing_to_var),
+																			DOUBLE_EQUALS,
+																			in_member_result.result_value.result_var,
+																			line_number);
+				break;
+			}
+
+			/**
+			 * There is no way that we should ever have this happen
+			 */
+			case CFG_RESULT_TYPE_INITIALIZER:{
+				trigger_ice_panic("Invalid initializer type seen in in-statement converter");
+			}
+		}
+
+		/**
+		 * Add the comparison into the block before our branch
+		 */
+		add_statement(current_block, comparison_instruction);
+
+		/**
+		 * Now we can create the branch. We will be using an inverse branch. That is, if the 
+		 * comparison does *NOT* work we jump to the physical if block. If it does work, we jump
+		 * to the else block
+		 */
+		branch_type_t branch_type = select_appropriate_branch_statement(DOUBLE_EQUALS, BRANCH_CATEGORY_INVERSE, is_type_signed(comparing_to_var->type));
+		instruction_t* branch = emit_branch_statement(else_condition_block, if_condition_block, comparison_result, branch_type, BRANCH_CATEGORY_INVERSE, line_number);
+		add_successor(current_block, if_condition_block, EDGE_TYPE_REAL);
+		add_successor(current_block, else_condition_block, EDGE_TYPE_REAL);
+		add_statement(current_block, branch);
+
+		/**
+		 * Now for the if condition block, we'll need to emit a true assignment to the result variable
+		 * and then jump to the final block
+		 */
+		instruction_t* true_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(1, u8),
+																				line_number);
+		add_statement(if_condition_block, true_assignment);
+		emit_jump(if_condition_block, if_chain_end);
+
+		/**
+		 * The else block is now our current block. This is where the next branch will be setup
+		 */
+		current_block = else_condition_block;
+
+		/**
+		 * Bump this up to the next sibling for processing
+		 */
+		in_cursor = in_cursor->next_sibling;
+	}
+
+	/**
+	 * We need one final false assignment in this else block, since it has been proven to be false now. Once
+	 * that's in we should jump to the exit
+	 */
+	instruction_t* false_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(0, u8),
+																				line_number);
+	add_statement(current_block, false_assignment);
+	emit_jump(current_block, if_chain_end);
+
+	/**
+	 * Now finally in the if-chain-end, we'll emit one final assignment from the SSA compatible
+	 * variable to a final temp var
+	 */
+	three_addr_var_t* final_returned_variable = emit_temp_var(u8);
+	instruction_t* final_assignment = emit_assignment_instruction(final_returned_variable, emit_var(result_ssa_var), line_number);
+	add_statement(if_chain_end, final_assignment);
+
+	/**
+	 * We will need to package up the if chain end block and the final variable
+	 * in our result package
+	 */
+	result_package.final_block = if_chain_end;
+	result_package.type = CFG_RESULT_TYPE_VAR;
+	result_package.result_value.result_var = final_returned_variable;
+	return result_package;
+}
+
+
+/**
  * For an in expression, we have to options for lowering this language construct into OIR. For most cases,
  * we are able to translate this directly into a switch statement. However, for other cases where floats
  * are involved, we will need to lower this into a conditional move chain. This top level rule acts as a multiplexer between
- * the two lowering rules
+ * the 4 lowering rules
  */
-static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
 	if(in_expression->is_switch_eligible == TRUE){
 		/**
 		 * If we have a "contiguous in", there is an optimization that we can
@@ -5427,8 +5608,19 @@ static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, ge
 		} else {
 			return lower_contiguous_in_expression_to_oir_conditional_move_chain(starting_block, in_expression);
 		}
+
 	} else {
-		return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		/**
+		 * Some in expressions(ones with less than 4 items) are conditional move conversion eligible. However, for
+		 * in expressions with more than 4 items, converting them into conditional moves would not be profitable due
+		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain. This
+		 * has all been determined by the parser by the time we arrived here, we just need to split out accordingly
+		 */
+		if(in_expression->is_conditional_move_eligible == TRUE){
+			return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		} else {
+			return lower_in_expression_to_if_else_chain(starting_block, in_expression);
+		}
 	}
 }
 

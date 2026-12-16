@@ -38,10 +38,17 @@
 #define MIN_CASE_MEMBERS 2
 
 /**
- * The minimum number of values that an in statement must have to be considered
- * internally as a switch statement
+ * The minimum number of members required for an in statement to be converted into
+ * a switch statement. Anything below this number will be taken for conditional move
+ * or if else if conversion
  */
-#define MIN_IN_MEMBERS 3
+#define MIN_IN_SWITCH_MEMBERS 4
+
+/**
+ * The maximum member count that we can have for a conditional move chain for
+ * an in statement
+ */
+#define MAX_IN_CONDITIONAL_MOVE_MEMBERS 6
 
 //All error sizes are 2000
 #define ERROR_SIZE 2000

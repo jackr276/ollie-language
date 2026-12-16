@@ -590,4 +590,56 @@ static inline u_int8_t is_type_conditional_move_compatible(generic_type_t* type)
 	}
 }
 
+
+/**
+ * Is the given type eligible to be switched on in a switch statement?
+ */
+static inline u_int8_t is_type_eligible_for_switch_statement(generic_type_t* type){
+	switch(type->type_class){
+		case TYPE_CLASS_BASIC:
+			//Only things that don't count are voids and floats
+			switch(type->basic_type_token){
+				case VOID:
+				case F32:
+				case F64:
+					return FALSE;
+				default:
+					return TRUE;
+			}
+
+		//All enumerated types are valid
+		case TYPE_CLASS_ENUMERATED:
+			return TRUE;
+
+		//Anything else is an immediate no
+		default:
+			return FALSE;
+	}
+}
+
+
+/**
+ * Is a given type "exhaustive switch eligible"?
+ *
+ * Remember that exhaustive switch statements do not require
+ * the user to enter a default clause. This will only ever
+ * work if we are confident that all possible values are
+ * accounted for within the switching on type's range
+ *
+ * Only enum types who have less than the MAX_SWITCH_RANGE members will
+ * even be considered. Even then, there will need to be *0* gaps
+ * in between the values for this to work
+ */
+static inline u_int8_t is_type_exhaustive_switch_eligible(generic_type_t* type){
+	//Make sure it's not aliased
+	type = dealias_type(type);
+
+	//If it's not an enum type then this isn't going to work
+	if(type->type_class != TYPE_CLASS_ENUMERATED){
+		return FALSE;
+	}
+	
+	//If the enum type is contiguous, then we do have an exhaustive switch eligible type
+	return type->is_contiguous_enum == TRUE ? TRUE: FALSE;
+}
 #endif /* TYPE_SYSTEM_H */
