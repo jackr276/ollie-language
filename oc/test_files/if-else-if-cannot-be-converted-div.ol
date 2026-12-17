@@ -21,6 +21,6 @@ pub fn invalid_if(x:i32) -> i32 {
 
 
 pub fn main() -> i32 {
-	OUNIT: [exit_status = 0]
+	OUNIT: [exit_status = 7]
 	ret @invalid_if(0);
 }
