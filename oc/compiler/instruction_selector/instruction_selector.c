@@ -9789,6 +9789,24 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		}
 	}
 
+	/**
+	 * We need to build a map of conditions to values *AND* we also need to verify that all of our
+	 * branching is going to be fine. There are some cases where the branching patterns themselves
+	 * exclude the subgraph from being optimized. Take for example:
+	 *
+	 * if(x == 0){
+	 *
+	 * } else if(10 / x == 2){
+	 *
+	 * } else {
+	 *
+	 * }
+	 *
+	 * We cannot optimize this because division by 0 would cause an error. For this reason, we will
+	 * generally exclude things like division, modulo, memory loads/stores, or anything else that could
+	 * unintentionally break while doing this
+	 */
+
 	printf("GIVEN PHI IS ELIGIBLE\n");
 	print_three_addr_code_stmt(stdout, phi_function);
 	printf("TOP LEVEL IF BLOCK IS .L%d\n", top_level_block->block_id);
