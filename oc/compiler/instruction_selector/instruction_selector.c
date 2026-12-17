@@ -9685,6 +9685,11 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 }
 
 
+static void capture_all_branching_blocks( dynamic_array_t* branching_blocks){
+
+}
+
+
 /**
  * If we have examples like below, we can optimize into converting moves where we avoid the jumping
  * altogether in favor of this kind of conditional assignment. This is a common pattern that we'll
@@ -9724,6 +9729,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	generic_type_t* phi_type = phi_function->operands.oir.assignee->type;
 
 	/**
+	 * We are going to limit this to if-else-if for now
+	 */
+	if(phi_block->block_type != BLOCK_TYPE_IF_EXIT){
+		return FALSE;
+	}
+
+	/**
 	 * Some types(like floats) are not compatible for conditional moves
 	 * at all. If we see something like this then there is nothing more
 	 * that we can do
@@ -9759,6 +9771,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	if(does_block_postdominate_given(phi_block, top_level_block) == FALSE){
 		return FALSE;
 	}
+
+	/**
+	 * Let's crawl through and find all of our branching blocks
+	 */
+	dynamic_array_t branching_blocks = dynamic_array_alloc();
+
+
 
 	/**
 	 * We need to validate the entire region which means validating every
