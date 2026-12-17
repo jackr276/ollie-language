@@ -9729,13 +9729,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	generic_type_t* phi_type = phi_function->operands.oir.assignee->type;
 
 	/**
-	 * We are going to limit this to if-else-if for now
-	 */
-	if(phi_block->block_type != BLOCK_TYPE_IF_EXIT){
-		return FALSE;
-	}
-
-	/**
 	 * Some types(like floats) are not compatible for conditional moves
 	 * at all. If we see something like this then there is nothing more
 	 * that we can do
@@ -9797,6 +9790,7 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		 * further to this
 		 */
 		if(get_use_count_for_variable(parameter->variable) > 1){
+			print_variable(stdout, parameter->variable, PRINTING_VAR_INLINE);
 			return FALSE;
 		}
 
