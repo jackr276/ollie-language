@@ -863,6 +863,18 @@ static inline u_int8_t is_integer_to_sse_conversion_instruction(instruction_type
 
 
 /**
+ * Simple helper to tell if a block ends in a branch or not
+ */
+static inline u_int8_t does_block_end_in_branch(basic_block_t* block){
+	if(block->exit_statement->statement_type == THREE_ADDR_CODE_BRANCH_STMT){
+		return TRUE;
+	} else {
+		return FALSE;
+	}
+}
+
+
+/**
  * Does the block that we're passing in end in a direct(jmp) jump to
  * the very next block. If so, we'll return what block the jump goes to.
  * If not, we'll return null.
@@ -9752,12 +9764,22 @@ static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement,
 	 */
 	phi_parameter_array_t* phi_parameters = &(phi_statement->parameters.phi_parameters);
 	for(int32_t i = 0; i < phi_parameters->current_index; i++){
+		/**
+		 * Extract the parameter and its associated block
+		 */
 		phi_parameter_t* phi_parameter = get_phi_parameter_at_index(phi_parameters, i);
+		basic_block_t* phi_block = phi_parameter->block;
 
-		basic_block_t* phi_para
+		if(does_block_end_in_branch(phi_block) == TRUE){
+			dynamic_array_add(&worklist, phi_block);
+		} else {
+
+		}
 
 
 	}
+	
+	//TODO 
 
 
 
