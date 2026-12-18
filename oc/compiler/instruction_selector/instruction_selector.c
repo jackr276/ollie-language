@@ -9609,6 +9609,16 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 	}
 
 	/**
+	 * Let's also make sure that the predecessor is not itself. It would
+	 * be unusual for this to happen but having it happen would trigger
+	 * some weird shenanigans
+	 */
+	basic_block_t* lone_predecessor = get_edge_at_index(&(predecessor->predecessors), 0)->block;
+	if(lone_predecessor == predecessor){
+		return FALSE;
+	}
+
+	/**
 	 * If we have more than one successor, then this also
 	 * isn't eligible because again we don't have the funnel
 	 * shape that we are looking for
@@ -9685,6 +9695,10 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 }
 
 
+/**
+ * Capture all of the branching blocks inside of an if-else-if style pattern. Branching
+ * blocks
+ */
 static void capture_all_branching_blocks( dynamic_array_t* branching_blocks){
 
 }
@@ -9790,7 +9804,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		 * further to this
 		 */
 		if(get_use_count_for_variable(parameter->variable) > 1){
-			print_variable(stdout, parameter->variable, PRINTING_VAR_INLINE);
 			return FALSE;
 		}
 
