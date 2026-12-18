@@ -9696,30 +9696,11 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 
 
 /**
- * Visit a conditional move region block. This will validate the block in two
- * ways:
+ * Find and validate all of the branching blocks within the given phi statement
  *
- * 	TODO
+ * TODO LOOK AT THE CHAT LOGS FOR THIS
  */
-static u_int8_t visit_cmove_region_block(basic_block_t* block_to_visit, basic_block_t* region_entry,
-											basic_block_t* region_exit, dynamic_array_t* branching_blocks){
-
-}
-
-
-/**
- * Validate the target conditional move region recursively. This is done via a forward
- * DFS traversal starting at the region entry and ending at the region exit. 
- */
-static u_int8_t validate_target_conditional_move_region(basic_block_t* region_entry, basic_block_t* region_exit, dynamic_array_t* branching_blocks){
-	/**
-	 * Hacky way to extract all of these function blocks but it will work for us. We'll need
-	 * to wipe the entire visited status for the function
-	 */
-	dynamic_array_t* function_blocks = &(region_entry->function_defined_in->function_blocks);
-	reset_visited_status_for_function(function_blocks);
-
-
+static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
 
 }
 
