@@ -50,6 +50,13 @@
  */
 #define MAX_IN_CONDITIONAL_MOVE_MEMBERS 6
 
+/**
+ * The maximum number of conditionals for an if to conditional move chain
+ * optimization. This is limited because conditional moves in excess
+ * can create massive live ranges and lead to spilling
+ */
+#define MAX_IF_TO_CMOV_CONDITIONALS 4
+
 //All error sizes are 2000
 #define ERROR_SIZE 2000
 

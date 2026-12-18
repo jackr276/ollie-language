@@ -9695,11 +9695,14 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 }
 
 
+
+
+
 /**
- * Capture all of the branching blocks inside of an if-else-if style pattern. Branching
- * blocks
+ * Validate the target conditional move region recursively. This is done via a forward
+ * DFS traversal starting at the region entry and ending at the region exit. 
  */
-static void capture_all_branching_blocks( dynamic_array_t* branching_blocks){
+static u_int8_t validate_target_conditional_move_region(basic_block_t* region_entry, basic_block_t* region_exit, dynamic_array_t* branching_blocks){
 
 }
 
@@ -9757,7 +9760,7 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 * block, the register pressure for that will be quite high(remember that we have to
 	 * keep the unconditionally moved else value alive)
 	 */
-	if(phi_parameters->current_index > 4){
+	if(phi_parameters->current_index > MAX_IF_TO_CMOV_CONDITIONALS){
 		return FALSE;
 	}
 
@@ -9778,13 +9781,6 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	if(does_block_postdominate_given(phi_block, top_level_block) == FALSE){
 		return FALSE;
 	}
-
-	/**
-	 * Let's crawl through and find all of our branching blocks
-	 */
-	dynamic_array_t branching_blocks = dynamic_array_alloc();
-
-
 
 	/**
 	 * We need to validate the entire region which means validating every
@@ -9814,6 +9810,11 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 			return FALSE;
 		}
 	}
+
+	/**
+	 * Following a successful validation of all of the phi parameters, we can now
+	 * start attempting to validate the branching blocks. We need to build a
+	 */
 
 	/**
 	 * We need to build a map of conditions to values *AND* we also need to verify that all of our
