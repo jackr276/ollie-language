@@ -9696,9 +9696,46 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 
 
 /**
- * Find and validate all of the branching blocks within the given phi statement
+ * Find and validate all of the branching blocks within the given phi statement. This general
+ * algorithm makes use of the reverse dominance frontier of each of the phi blocks. Remember
+ * that the reverse dominance frontier is the set of all blocks that are barely not postdominated
+ * by the current block. This will help us to identify the branching blocks that lead up to the
+ * given phi parameters.
  *
- * TODO LOOK AT THE CHAT LOGS FOR THIS
+ * Algorithm:
+ * 	exit = phi block
+ * 	entry = IDOM(exit)
+ *
+ * 	branching_blocks = {}
+ * 	worklist = {}
+ *
+ * 	for each phi parameter:
+ * 		source_block = phi parameter's block
+ *
+ * 		if block has a branch:
+ * 			add block to worklist
+ * 		else:
+ * 			for each block in the RDF of the source block:
+ * 				add the RDF block to worklist
+ *
+ * 	while worklist is not empty:
+ * 		block = remove from worklist
+ * 		
+ * 		if block in branching_blocks:
+ * 			continue
+ *
+ * 		if the block is not dominated by the entry block:
+ * 			continue
+ *
+ * 		add blocks to branching blocks
+ *
+ * 		if block == entry:
+ * 			continue
+ *
+ * 		for block in this block's RDF:
+ * 			add block to worklist
+ *
+ * We will also be performing branching block vlaidations
  */
 static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
 	return TRUE;
