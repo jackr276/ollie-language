@@ -9738,6 +9738,30 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * We will also be performing branching block vlaidations
  */
 static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
+	/**
+	 * We'll need a worklist, the merge(phi) block and the entry block
+	 * which should come as the IDOM
+	 */
+	dynamic_array_t worklist = dynamic_array_alloc();
+	basic_block_t* phi_block = phi_statement->block_contained_in;
+	basic_block_t* entry_block = phi_block->dominator_info.immediate_dominator;
+
+	/**
+	 * For each phi parameter, if the block has a branch, we'll add it to the worklist. Otherwise,
+	 * we'll run through the RDF of that block and add it to the worklist
+	 */
+	phi_parameter_array_t* phi_parameters = &(phi_statement->parameters.phi_parameters);
+	for(int32_t i = 0; i < phi_parameters->current_index; i++){
+		phi_parameter_t* phi_parameter = get_phi_parameter_at_index(phi_parameters, i);
+
+		basic_block_t* phi_para
+
+
+	}
+
+
+
+	dynamic_array_dealloc(&worklist);
 	return TRUE;
 }
 
