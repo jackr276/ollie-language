@@ -9695,7 +9695,16 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 }
 
 
+/**
+ * Visit a conditional move region block. This will validate the block in two
+ * ways:
+ *
+ * 	TODO
+ */
+static u_int8_t visit_cmove_region_block(basic_block_t* block_to_visit, basic_block_t* region_entry,
+											basic_block_t* region_exit, dynamic_array_t* branching_blocks){
 
+}
 
 
 /**
@@ -9703,6 +9712,14 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * DFS traversal starting at the region entry and ending at the region exit. 
  */
 static u_int8_t validate_target_conditional_move_region(basic_block_t* region_entry, basic_block_t* region_exit, dynamic_array_t* branching_blocks){
+	/**
+	 * Hacky way to extract all of these function blocks but it will work for us. We'll need
+	 * to wipe the entire visited status for the function
+	 */
+	dynamic_array_t* function_blocks = &(region_entry->function_defined_in->function_blocks);
+	reset_visited_status_for_function(function_blocks);
+
+
 
 }
 
@@ -9813,8 +9830,15 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 
 	/**
 	 * Following a successful validation of all of the phi parameters, we can now
-	 * start attempting to validate the branching blocks. We need to build a
+	 * start attempting to validate the branching blocks. We need to build a list of
+	 * all of our branching blocks inside of here. If we discover some invalid operations
+	 * along the way, the validator will return false and we'll know to get out
 	 */
+	dynamic_array_t branching_blocks = dynamic_array_alloc();
+	if(find_and_validate_branching_blocks(phi_function, &branching_blocks) == FALSE){
+		dynamic_array_dealloc(&branching_blocks);
+		return FALSE;
+	}
 
 	/**
 	 * We need to build a map of conditions to values *AND* we also need to verify that all of our
