@@ -9701,7 +9701,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * TODO LOOK AT THE CHAT LOGS FOR THIS
  */
 static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
-
+	return TRUE;
 }
 
 
