@@ -9614,112 +9614,6 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
 
 
 /**
- * Is the given predecessor block valid for branch assignment folding into conditional moves? 
- *
- * Our criteria for this is as follows:
- * 	1.) Each block must have one successor and one predecessor only
- * 	2.) The only non-jump instruction must be an assignment or constant assignment
- * 		instruction
- * 	3.) The assigned variable must be the parameter that we're looking for
- */
-static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_block_t* join_block, basic_block_t* predecessor, three_addr_var_t* target_variable){
-	/**
-	 * If this predecessor has more than one predecessor itself, this isn't
-	 * going to work because we don't have the kind of if-else-if funnel that we're
-	 * looking for
-	 */
-	if(predecessor->predecessors.current_index != 1){
-		return FALSE;
-	}
-
-	/**
-	 * Let's also make sure that the predecessor is not itself. It would
-	 * be unusual for this to happen but having it happen would trigger
-	 * some weird shenanigans
-	 */
-	basic_block_t* lone_predecessor = get_edge_at_index(&(predecessor->predecessors), 0)->block;
-	if(lone_predecessor == predecessor){
-		return FALSE;
-	}
-
-	/**
-	 * If we have more than one successor, then this also
-	 * isn't eligible because again we don't have the funnel
-	 * shape that we are looking for
-	 */
-	if(predecessor->successors.current_index != 1){
-		return FALSE;
-	}
-
-	/**
-	 * Following this we need to determine if the contents of the block
-	 * itself are eligible for this kind of optimization. These 
-	 * go as follows:
-	 *
-	 * 1.) The very last instruction is a direct jump to our candidate block
-	 * 2.) The block has a final non-temporary variable assignment with a viable type for this
-	 * 3.) The block takes no other actions besides these
-	 *
-	 * The last line is specifically important to avoid side effects of doing this
-	 */
-	instruction_t* cursor = predecessor->exit_statement;
-
-	/**
-	 * Check 1: exit statement must be an unconditional jump to 
-	 * our candidate block
-	 */
-	if(cursor->statement_type != THREE_ADDR_CODE_JUMP_STMT || cursor->branch_info.if_block != join_block){
-		return FALSE;
-	}
-
-	/**
-	 * Check 2: the second to last instruction is a non-temporary variable assignment
-	 * with a type that we specifically support for conditional movement
-	 */
-	cursor = cursor->previous_statement;
-	if(cursor == NULL){
-		return FALSE;
-	}
-
-	/**
-	 * If they aren't assignment expressions then we're done
-	 */
-	if(cursor->statement_type != THREE_ADDR_CODE_ASSN_STMT && cursor->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT){
-		return FALSE;
-	}
-
-	/**
-	 * Now let's see if we're able to invalidate the assignee's variable type or the actual type of the variable itself
-	 */
-	if(is_type_conditional_move_compatible(cursor->operands.oir.assignee->type) == FALSE){
-		return FALSE;
-	}
-
-	/**
-	 * Make sure that the variable being assigned is what we're after
-	 */
-	if(variables_equal(target_variable, cursor->operands.oir.assignee) == FALSE){
-		return FALSE;
-	}
-
-	/**
-	 * Check 3: verify that there is nothing else in this block besides the
-	 * assignment to our variable. That means that at this point, we should
-	 * see nothing here
-	 */
-	cursor = cursor->previous_statement;
-	if(cursor != NULL){
-		return FALSE;
-	}
-
-	/**
-	 * If we've survived all the way to down here, then we are good
-	 */
-	return TRUE;
-}
-
-
-/**
  * Centralized helper to tell us if an operation within a branching block is going
  * to be allowed for CMOV optimization
  */
@@ -9749,7 +9643,6 @@ static inline u_int8_t is_operation_cmov_optimization_valid(instruction_t* instr
 		}
 	}
 }
-
 
 
 /**
@@ -9806,6 +9699,112 @@ static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_bloc
 
 	/**
 	 *  If we survived all the way down here then this worked
+	 */
+	return TRUE;
+}
+
+
+/**
+ * Is the given predecessor block valid for branch assignment folding into conditional moves? 
+ *
+ * Our criteria for this is as follows:
+ * 	1.) Each block must have one successor and one predecessor only
+ * 	2.) The only non-jump instruction must be an assignment or constant assignment
+ * 		instruction
+ * 	3.) The assigned variable must be the parameter that we're looking for
+ */
+static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_block_t* phi_block, three_addr_var_t* target_variable){
+	/**
+	 * If this phi block has more than one predecessor itself, this isn't
+	 * going to work because we don't have the kind of if-else-if funnel that we're
+	 * looking for
+	 */
+	if(phi_block->predecessors.current_index != 1){
+		return FALSE;
+	}
+
+	/**
+	 * Let's also make sure that the phi block's predecessor is not itself. It would
+	 * be unusual for this to happen but having it happen would trigger
+	 * some weird shenanigans
+	 */
+	basic_block_t* lone_predecessor = get_edge_at_index(&(phi_block->predecessors), 0)->block;
+	if(lone_predecessor == phi_block){
+		return FALSE;
+	}
+
+	/**
+	 * If we have more than one successor, then this also
+	 * isn't eligible because again we don't have the funnel
+	 * shape that we are looking for
+	 */
+	if(phi_block->successors.current_index != 1){
+		return FALSE;
+	}
+
+	/**
+	 * Following this we need to determine if the contents of the block
+	 * itself are eligible for this kind of optimization. These 
+	 * go as follows:
+	 *
+	 * 1.) The very last instruction is a direct jump to our candidate block
+	 * 2.) The block has a final non-temporary variable assignment with a viable type for this
+	 * 3.) The block takes no other actions besides these
+	 *
+	 * The last line is specifically important to avoid side effects of doing this
+	 */
+	instruction_t* cursor = phi_block->exit_statement;
+
+	/**
+	 * Check 1: exit statement must be an unconditional jump to 
+	 * our candidate block
+	 */
+	if(cursor->statement_type != THREE_ADDR_CODE_JUMP_STMT){
+		return FALSE;
+	}
+
+	/**
+	 * Check 2: the second to last instruction is a non-temporary variable assignment
+	 * with a type that we specifically support for conditional movement
+	 */
+	cursor = cursor->previous_statement;
+	if(cursor == NULL){
+		return FALSE;
+	}
+
+	/**
+	 * If they aren't assignment expressions then we're done
+	 */
+	if(cursor->statement_type != THREE_ADDR_CODE_ASSN_STMT && cursor->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT){
+		return FALSE;
+	}
+
+	/**
+	 * Now let's see if we're able to invalidate the assignee's variable type or the actual type of the variable itself
+	 */
+	if(is_type_conditional_move_compatible(cursor->operands.oir.assignee->type) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Make sure that the variable being assigned is what we're after
+	 */
+	if(variables_equal(target_variable, cursor->operands.oir.assignee) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Check 3: verify that there is nothing else in this block besides the
+	 * assignment to our variable. That means that at this point, we should
+	 * see nothing here
+	 */
+	cursor = cursor->previous_statement;
+	if(cursor != NULL){
+		return FALSE;
+	}
+
+	/**
+	 * If we've survived all the way to down here, then we are good
 	 */
 	return TRUE;
 }
@@ -9887,13 +9886,29 @@ static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statem
 		 * that we end up with here
 		 */
 		if(does_block_end_in_branch(phi_block) == TRUE){
-			//TODO VALIDATE BRANCHING BLOCK
+			/**
+			 * If this block is not valid then toss the entire optimization out
+			 */
+			if(is_branching_block_valid_for_cmov_optimization(phi_block) == FALSE){
+				dynamic_array_dealloc(&worklist);
+				return FALSE;
+			}
 
 			dynamic_array_add(&worklist, phi_block);
 
+		/**
+		 * Otherwise if the block ends in an unconditional jump then this should
+		 * be our phi block. We will validate this and then add everything in its
+		 * reverse dominance frontier
+		 */
 		} else if(does_block_end_in_unconditional_jump(phi_block) == TRUE){
-			//TODO VALIDATE THIS BLOCK
-			//
+			/**
+			 * If we are unable to validate this phi block then we fail out right here
+			 */
+			if(is_phi_block_valid_for_assignment_branch_reduction(phi_block, phi_parameter->variable) == FALSE){
+				dynamic_array_dealloc(&worklist);
+				return FALSE;
+			}
 
 			/**
 			 * Now that we know the block is valid, we will add each of the blocks in its
@@ -9929,15 +9944,12 @@ static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statem
 			continue;
 		}
 
-
 	}
 
-
-	
-	//TODO 
-
-
-
+	/**
+	 * If we made it here then this whole thing worked and we will proceed with
+	 * optimizing this into a series of conditional moves
+	 */
 	dynamic_array_dealloc(&worklist);
 	return TRUE;
 }
