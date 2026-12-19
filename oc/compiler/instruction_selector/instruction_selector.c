@@ -9720,6 +9720,47 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 
 
 /**
+ * Is the given branching block valid for the conditional move optimization? To verify this we need
+ * to ensure that no instructions have branch external side effects *OR* instructions that may rely
+ * on the execution order of a branch. We are pretty restrictive here - we will stop optimizing if
+ * we see loads, stores, initializers, division, modulo, function calls, etc.
+ */
+static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_block_t* branching_block){
+	/**
+	 * We don't want multiple entries into this branching block itself. The block will
+	 * however have more than one successor
+	 */
+	if(branching_block->predecessors.current_index != 1){
+		return FALSE;
+	}
+
+	/**
+	 * Make sure that this isn't somehow self-referential or loop shaped
+	 */
+	basic_block_t* lone_predecessor = get_edge_at_index(&(branching_block->predecessors), 0)->block;
+	if(lone_predecessor == branching_block){
+		return FALSE;
+	}
+
+	/**
+	 * Now let's crawl through all of the instructions and see if they're on the banned
+	 * list or not
+	 */
+	instruction_t* cursor = branching_block->leader_statement;
+	while(cursor != NULL){
+
+		cursor = cursor->next_statement;
+	}
+
+
+	/**
+	 *  If we survived all the way down here then this worked
+	 */
+	return TRUE;
+}
+
+
+/**
  * Find and validate all of the branching blocks within the given phi statement. This general
  * algorithm makes use of the reverse dominance frontier of each of the phi blocks. Remember
  * that the reverse dominance frontier is the set of all blocks that are barely not postdominated
@@ -9753,7 +9794,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * 			continue
  *
  * 		if the block is not dominated by the entry block:
- * 			continue
+ * 			fail out - this is invalid
  *
  * 		validate the branching block
  *
@@ -9822,9 +9863,25 @@ static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statem
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
+	}
+
+	/**
+	 * So long as the worklist is not empty we keep iterating
+	 */
+	while(dynamic_array_is_empty(&worklist) == FALSE){
+		basic_block_t* current = dynamic_array_delete_from_back(&worklist);
+
+		/**
+		 * If we already have this as a branching block then skip ahead
+		 */
+		if(dynamic_array_contains(branching_blocks, current) == TRUE){
+			continue;
+		}
 
 
 	}
+
+
 	
 	//TODO 
 
