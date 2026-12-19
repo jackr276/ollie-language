@@ -9956,7 +9956,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * whole region is invalid
 		 */
 		if(does_block_dominate_given(entry_block, current) == FALSE){
-				printf("INVALID BLOCK .L%d NO DOMINANCE", current->block_id);
+				printf("INVALID BLOCK .L%d NO DOMINANCE FROM .L%d", current->block_id, entry_block->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
