@@ -9724,7 +9724,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * algorithm makes use of the reverse dominance frontier of each of the phi blocks. Remember
  * that the reverse dominance frontier is the set of all blocks that are barely not postdominated
  * by the current block. This will help us to identify the branching blocks that lead up to the
- * given phi parameters.
+ * given phi parameters. This
  *
  * Algorithm:
  * 	exit = phi block
@@ -9737,8 +9737,12 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * 		source_block = phi parameter's block
  *
  * 		if block has a branch:
+ * 			validate the branching block
  * 			add block to worklist
+ *
  * 		else:
+ * 			validate the non-branching block
+ *
  * 			for each block in the RDF of the source block:
  * 				add the RDF block to worklist
  *
@@ -9751,6 +9755,8 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * 		if the block is not dominated by the entry block:
  * 			continue
  *
+ * 		validate the branching block
+ *
  * 		add blocks to branching blocks
  *
  * 		if block == entry:
@@ -9762,7 +9768,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * We will also be performing branching block vlaidations and regular phi block validations along the way
  * whilst doing this
  */
-static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
+static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
 	/**
 	 * We'll need a worklist, the merge(phi) block and the entry block
 	 * which should come as the IDOM
@@ -9784,8 +9790,9 @@ static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement,
 		basic_block_t* phi_block = phi_parameter->block;
 
 		/**
-		 * If the block ends in a branch we just add it to the worklist. If not, then this
-		 *
+		 * If the block ends in a branch we just add it to the worklist. Before doing
+		 * so we'll validate this branching block to exclude any problematic branches 
+		 * that we end up with here
 		 */
 		if(does_block_end_in_branch(phi_block) == TRUE){
 			//TODO VALIDATE BRANCHING BLOCK
@@ -9793,6 +9800,17 @@ static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement,
 			dynamic_array_add(&worklist, phi_block);
 
 		} else if(does_block_end_in_unconditional_jump(phi_block) == TRUE){
+			//TODO VALIDATE THIS BLOCK
+			//
+
+			/**
+			 * Now that we know the block is valid, we will add each of the blocks in its
+			 * reverse dominance frontier to the worklist
+			 */
+			for(int32_t j = 0; j < phi_block->reverse_dominance_frontier.current_index; j++){
+				basic_block_t* reverse_rdf_block = dynamic_array_get_at(&(phi_block->reverse_dominance_frontier), j);
+				dynamic_array_add(&worklist, reverse_rdf_block);
+			}
 
 		/**
 		 * This is a final sanity check. If we get here, we may have a block that
@@ -9801,8 +9819,8 @@ static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement,
 		 * exit out
 		 */
 		} else {
-
-
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
 		}
 
 
@@ -9893,63 +9911,18 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	}
 
 	/**
-	 * We need to validate the entire region which means validating every
-	 * single block in this phi relationship and every single phi parameter
-	 * in this block. Our validation criteria for these blocks are:
-	 * 	1.) Each block must have one successor and one predecessor only
-	 * 	2.) The only non-jump instruction must be an assignment or constant assignment
-	 * 		instruction
-	 * 	3.) The assigned variable must be the parameter that we're looking for
-	 */
-	for(int32_t i = 0; i < phi_parameters->current_index; i++){
-		phi_parameter_t* parameter = get_phi_parameter_at_index(phi_parameters, i);
-		
-		/**
-		 * If the variable is being used more than once, that means that there must be
-		 * something else besides the phi that relies on this. We can't do anything
-		 * further to this
-		 */
-		if(get_use_count_for_variable(parameter->variable) > 1){
-			return FALSE;
-		}
-
-		/**
-		 * If the block itself is not valid, then we don't bother doing any more processing 
-		 */
-		if(is_phi_block_valid_for_assignment_branch_reduction(phi_block, parameter->block, parameter->variable) == FALSE){
-			return FALSE;
-		}
-	}
-
-	/**
-	 * Following a successful validation of all of the phi parameters, we can now
-	 * start attempting to validate the branching blocks. We need to build a list of
-	 * all of our branching blocks inside of here. If we discover some invalid operations
-	 * along the way, the validator will return false and we'll know to get out
+	 * Now that we know the entry and exit are valid, we will traverse everywhere from exit
+	 * to entry and validate all blocks inbetween. Along our traversal, we will also be validating
+	 * the branching and non-branching blocks to ensure that they are safe to optimize. If this
+	 * helper returns FALSE it means that we found something that prohibits us from doing this optimization,
+	 * so we will leave
 	 */
 	dynamic_array_t branching_blocks = dynamic_array_alloc();
-	if(find_and_validate_branching_blocks(phi_function, &branching_blocks) == FALSE){
+	if(traverse_and_validate_branching_blocks(phi_function, &branching_blocks) == FALSE){
 		dynamic_array_dealloc(&branching_blocks);
 		return FALSE;
 	}
 
-	/**
-	 * We need to build a map of conditions to values *AND* we also need to verify that all of our
-	 * branching is going to be fine. There are some cases where the branching patterns themselves
-	 * exclude the subgraph from being optimized. Take for example:
-	 *
-	 * if(x == 0){
-	 *
-	 * } else if(10 / x == 2){
-	 *
-	 * } else {
-	 *
-	 * }
-	 *
-	 * We cannot optimize this because division by 0 would cause an error. For this reason, we will
-	 * generally exclude things like division, modulo, memory loads/stores, or anything else that could
-	 * unintentionally break while doing this
-	 */
 
 	printf("GIVEN PHI IS ELIGIBLE\n");
 	print_three_addr_code_stmt(stdout, phi_function);
