@@ -9954,6 +9954,35 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			return FALSE;
 		}
 
+		/**
+		 * If this block is not valid then toss the entire optimization out
+		 */
+		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+
+		/**
+		 * If we survived to down here, then this branching block is valid and
+		 * we can add it to the set of all branching blocks
+		 */
+		dynamic_array_add(branching_blocks, current);
+
+		/**
+		 * If this is the entry block then we don't need to consider the RDF
+		 */
+		if(current == entry_block){
+			continue;
+		}
+
+		/**
+		 * Otherwise, we'll add everything else in this function's reverse dominance
+		 * frontier to the worklist
+		 */
+		for(int32_t i = 0; i < current->reverse_dominance_frontier.current_index; i++){
+			basic_block_t* rdf_block = dynamic_array_get_at(&(current->reverse_dominance_frontier), i);
+			dynamic_array_add(&worklist, rdf_block);
+		}
 	}
 
 	/**
