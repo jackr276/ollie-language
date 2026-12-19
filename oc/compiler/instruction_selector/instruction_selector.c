@@ -9720,10 +9720,55 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
 
 
 /**
+ * Centralized helper to tell us if an operation within a branching block is going
+ * to be allowed for CMOV optimization
+ */
+static inline u_int8_t is_operation_cmov_optimization_valid(instruction_t* instruction){
+	switch(instruction->instruction_type){
+		case THREE_ADDR_CODE_BIN_OP_STMT:
+		case THREE_ADDR_CODE_BIN_OP_WITH_CONST_STMT:{
+			if(instruction->op != F_SLASH && instruction->op != MOD){
+				return TRUE;
+			} else {
+				return FALSE;
+			}
+		}
+
+		case THREE_ADDR_CODE_FUNC_CALL:
+		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
+		case THREE_ADDR_CODE_ASM_INLINE_STMT:
+		case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
+		case THREE_ADDR_CODE_STORE_STATEMENT:
+		case THREE_ADDR_CODE_LOAD_STATEMENT:
+		case THREE_ADDR_CODE_INITIALIZER_STMT:{
+			return FALSE;
+		}
+	
+		default:{
+			return TRUE;
+		}
+	}
+}
+
+
+
+/**
  * Is the given branching block valid for the conditional move optimization? To verify this we need
  * to ensure that no instructions have branch external side effects *OR* instructions that may rely
  * on the execution order of a branch. We are pretty restrictive here - we will stop optimizing if
  * we see loads, stores, initializers, division, modulo, function calls, etc.
+ *
+ * For example:
+ *
+ * 	if(x == 0){
+ * 		result = 3;
+ * 	} else if(10 / x == 2){
+ * 		result = 4;
+ * 	} else {
+ * 		result = 5;
+ * 	}
+ *
+ * This is not safe to reorder because of the division operation
  */
 static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_block_t* branching_block){
 	/**
@@ -9748,10 +9793,16 @@ static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_bloc
 	 */
 	instruction_t* cursor = branching_block->leader_statement;
 	while(cursor != NULL){
+		/**
+		 * One failure is enough to toss the entire block and optimization
+		 * attempt out for good
+		 */
+		if(is_operation_cmov_optimization_valid(cursor) == FALSE){
+			return FALSE;
+		}
 
 		cursor = cursor->next_statement;
 	}
-
 
 	/**
 	 *  If we survived all the way down here then this worked
