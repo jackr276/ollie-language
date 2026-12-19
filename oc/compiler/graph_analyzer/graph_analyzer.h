@@ -30,11 +30,16 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 void get_post_order_traversal(dynamic_array_t* function_blocks, basic_block_t* function_entry_block, dynamic_array_t* post_order_traversal);
 
 /**
- * Does the given block postdominate the candidate block. Remember that the postdominance
- * relationship means that, in order to get to the given block from the entry, all blocks
- * must go through the postdominator. We will use the immediate postdominator to do this
+ * Does the candidate block postdominate the given block? This means that, in order to go from
+ * the given block to the function's exit, all paths must flow through the candidate block
  */
 u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* given);
+
+/**
+ * Does the candidate block dominate the given block? This means that, in order to go from the
+ * function entry to the given block, all paths must flow throw the candidate block
+ */
+u_int8_t does_block_dominate_given(basic_block_t* candidate, basic_block_t* given);
 
 /**
  * Get the reverse post order traversal over the reverse CFG(successors are predecessors and vice versa). This on-demand traversal

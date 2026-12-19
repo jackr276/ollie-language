@@ -9859,7 +9859,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * We will also be performing branching block vlaidations and regular phi block validations along the way
  * whilst doing this
  */
-static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
+static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
 	/**
 	 * We'll need a worklist, the merge(phi) block and the entry block
 	 * which should come as the IDOM
@@ -9942,6 +9942,16 @@ static u_int8_t traverse_and_validate_branching_blocks(instruction_t* phi_statem
 		 */
 		if(dynamic_array_contains(branching_blocks, current) == TRUE){
 			continue;
+		}
+
+		/**
+		 * If this branching block is not strictly dominated by the entry
+		 * block then we have some other entry into the region, and the
+		 * whole region is invalid
+		 */
+		if(does_block_dominate_given(entry_block, current) == FALSE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
 		}
 
 	}
@@ -10038,7 +10048,7 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 	 * so we will leave
 	 */
 	dynamic_array_t branching_blocks = dynamic_array_alloc();
-	if(traverse_and_validate_branching_blocks(phi_function, &branching_blocks) == FALSE){
+	if(traverse_and_validate_region_blocks(phi_function, &branching_blocks) == FALSE){
 		dynamic_array_dealloc(&branching_blocks);
 		return FALSE;
 	}
