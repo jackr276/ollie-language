@@ -9865,8 +9865,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 	 * which should come as the IDOM
 	 */
 	dynamic_array_t worklist = dynamic_array_alloc();
-	basic_block_t* phi_block = phi_statement->block_contained_in;
-	basic_block_t* entry_block = phi_block->dominator_info.immediate_dominator;
+	basic_block_t* exit_block = phi_statement->block_contained_in;
+	basic_block_t* entry_block = exit_block->dominator_info.immediate_dominator;
 
 	/**
 	 * For each phi parameter, if the block has a branch, we'll add it to the worklist. Otherwise,
@@ -9878,34 +9878,34 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * Extract the parameter and its associated block
 		 */
 		phi_parameter_t* phi_parameter = get_phi_parameter_at_index(phi_parameters, i);
-		basic_block_t* phi_block = phi_parameter->block;
+		basic_block_t* phi_parameter_block = phi_parameter->block;
 
 		/**
 		 * If the block ends in a branch we just add it to the worklist. Before doing
 		 * so we'll validate this branching block to exclude any problematic branches 
 		 * that we end up with here
 		 */
-		if(does_block_end_in_branch(phi_block) == TRUE){
+		if(does_block_end_in_branch(phi_parameter_block) == TRUE){
 			/**
 			 * If this block is not valid then toss the entire optimization out
 			 */
-			if(is_branching_block_valid_for_cmov_optimization(phi_block) == FALSE){
+			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
 
-			dynamic_array_add(&worklist, phi_block);
+			dynamic_array_add(&worklist, phi_parameter_block);
 
 		/**
 		 * Otherwise if the block ends in an unconditional jump then this should
 		 * be our phi block. We will validate this and then add everything in its
 		 * reverse dominance frontier
 		 */
-		} else if(does_block_end_in_unconditional_jump(phi_block) == TRUE){
+		} else if(does_block_end_in_unconditional_jump(phi_parameter_block) == TRUE){
 			/**
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
-			if(is_phi_block_valid_for_assignment_branch_reduction(phi_block, phi_parameter->variable) == FALSE){
+			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9914,9 +9914,9 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * Now that we know the block is valid, we will add each of the blocks in its
 			 * reverse dominance frontier to the worklist
 			 */
-			for(int32_t j = 0; j < phi_block->reverse_dominance_frontier.current_index; j++){
-				basic_block_t* reverse_rdf_block = dynamic_array_get_at(&(phi_block->reverse_dominance_frontier), j);
-				dynamic_array_add(&worklist, reverse_rdf_block);
+			for(int32_t j = 0; j < phi_parameter_block->reverse_dominance_frontier.current_index; j++){
+				basic_block_t* rdf_block = dynamic_array_get_at(&(phi_parameter_block->reverse_dominance_frontier), j);
+				dynamic_array_add(&worklist, rdf_block);
 			}
 
 		/**
