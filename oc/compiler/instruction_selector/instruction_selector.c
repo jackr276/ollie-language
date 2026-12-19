@@ -9668,16 +9668,20 @@ static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_bloc
 	 * We don't want multiple entries into this branching block itself. The block will
 	 * however have more than one successor
 	 */
-	if(branching_block->predecessors.current_index != 1){
+	if(branching_block->predecessors.current_index > 1){
 		return FALSE;
 	}
 
 	/**
-	 * Make sure that this isn't somehow self-referential or loop shaped
+	 * Make sure that this isn't somehow self-referential or loop shaped. Remember that we
+	 * may have a function entry block here, in which case the predecessor count would be 0,
+	 * so only check if we actually have predecessors
 	 */
-	basic_block_t* lone_predecessor = get_edge_at_index(&(branching_block->predecessors), 0)->block;
-	if(lone_predecessor == branching_block){
-		return FALSE;
+	if(branching_block->predecessors.current_index == 1){
+		basic_block_t* lone_predecessor = get_edge_at_index(&(branching_block->predecessors), 0)->block;
+		if(lone_predecessor == branching_block){
+			return FALSE;
+		}
 	}
 
 	/**
@@ -9890,6 +9894,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If this block is not valid then toss the entire optimization out
 			 */
 			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
+				printf("INVALID BRANCHING BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9906,6 +9911,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
 			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
+				printf("INVALID PHI BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9950,6 +9956,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * whole region is invalid
 		 */
 		if(does_block_dominate_given(entry_block, current) == FALSE){
+				printf("INVALID BLOCK .L%d NO DOMINANCE", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -9958,6 +9965,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * If this block is not valid then toss the entire optimization out
 		 */
 		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
+				printf("INVALID BLOCK .L%d BRANCHING BAD", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
