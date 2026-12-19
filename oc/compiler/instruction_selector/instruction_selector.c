@@ -875,6 +875,18 @@ static inline u_int8_t does_block_end_in_branch(basic_block_t* block){
 
 
 /**
+ * Simple helper to tell if a block ends in an unconditional jump or not
+ */
+static inline u_int8_t does_block_end_in_unconditional_jump(basic_block_t* block){
+	if(block->exit_statement->statement_type == THREE_ADDR_CODE_JUMP_STMT){
+		return TRUE;
+	} else {
+		return FALSE;
+	}
+}
+
+
+/**
  * Does the block that we're passing in end in a direct(jmp) jump to
  * the very next block. If so, we'll return what block the jump goes to.
  * If not, we'll return null.
@@ -9747,7 +9759,8 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * 		for block in this block's RDF:
  * 			add block to worklist
  *
- * We will also be performing branching block vlaidations
+ * We will also be performing branching block vlaidations and regular phi block validations along the way
+ * whilst doing this
  */
 static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
 	/**
@@ -9770,9 +9783,25 @@ static u_int8_t find_and_validate_branching_blocks(instruction_t* phi_statement,
 		phi_parameter_t* phi_parameter = get_phi_parameter_at_index(phi_parameters, i);
 		basic_block_t* phi_block = phi_parameter->block;
 
+		/**
+		 * If the block ends in a branch we just add it to the worklist. If not, then this
+		 *
+		 */
 		if(does_block_end_in_branch(phi_block) == TRUE){
+			//TODO VALIDATE BRANCHING BLOCK
+
 			dynamic_array_add(&worklist, phi_block);
+
+		} else if(does_block_end_in_unconditional_jump(phi_block) == TRUE){
+
+		/**
+		 * This is a final sanity check. If we get here, we may have a block that
+		 * ends in a user defined jump or an indirect jump. Either way, we don't 
+		 * want to be messing with those in this algorithm, so we'll
+		 * exit out
+		 */
 		} else {
+
 
 		}
 
