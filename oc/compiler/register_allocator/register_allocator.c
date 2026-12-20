@@ -4001,6 +4001,25 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 
 
 /**
+ * TODO DOCUMENT
+ */
+static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_record_t* caller, instruction_t* syscall_instruction){
+	/**
+	 * Extract the destination live range and the block that we're in
+	 */
+	live_range_t* destination_lr = syscall_instruction->operands.x86.destination_register->associated_live_range;
+	basic_block_t* block = syscall_instruction->block_contained_in;
+
+	/**
+	 * Now we need to get the set of all live ranges that are alive after the syscall. These are the 
+	 * live ranges that we want to have survive after the syscall itself executes
+	 */
+	dynamic_array_t live_after = calculate_live_after_for_block(block, syscall_instruction);
+
+}
+
+
+/**
  * Function calls and system calls require us to implement caller/callee saving procedures.
  * These procedures are distinct for function calls/system calls. This pass will run through
  * and update all of the caller/callee saving
@@ -4038,6 +4057,15 @@ static inline void insert_caller_saved_register_logic(basic_block_t* function_en
 				 */
 				case INDIRECT_CALL: {
 					instruction = insert_caller_saved_logic_for_indirect_call(caller, instruction);
+					break;
+				}
+
+				/**
+				 * System calls have their own unique form of register clobbering that is distinct
+				 * from regular function calls. As such we will need to adjust around syscalls here
+				 */
+				case SYSTEM_CALL: {
+					instruction = insert_caller_saved_logic_for_system_call(caller, instruction);
 					break;
 				}
 
