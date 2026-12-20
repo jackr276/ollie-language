@@ -5004,9 +5004,10 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	 * going into the switch table
 	 */
 	three_addr_var_t* conditional_variable = expression_results.result_value.result_var;
-	three_addr_const_t* lower_bound_constant_for_adjustment = emit_direct_integer_or_char_constant(lower_bound, i32);
-	three_addr_const_t* lower_bound_constant = emit_direct_integer_or_char_constant(lower_bound, i32);
-	three_addr_const_t* upper_bound_constant = emit_direct_integer_or_char_constant(upper_bound, i32);
+	generic_type_t* conditional_variable_type = conditional_variable->type;
+	three_addr_const_t* lower_bound_constant_for_adjustment = emit_direct_integer_or_char_constant(lower_bound, conditional_variable_type);
+	three_addr_const_t* lower_bound_constant = emit_direct_integer_or_char_constant(lower_bound, conditional_variable_type);
+	three_addr_const_t* upper_bound_constant = emit_direct_integer_or_char_constant(upper_bound, conditional_variable_type);
 	three_addr_var_t* lower_than_decider = emit_temp_var(i8);
 	three_addr_var_t* higher_than_decider = emit_temp_var(i8);
 
@@ -5155,12 +5156,13 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	generic_ast_node_t* cursor = in_node->first_child;
 	cfg_result_package_t expression_results = emit_expression(starting_block, cursor);
 
-	//Update the current block and unpack the results
+	/**
+	 * Update the current block and unpack the results. We'll extract the type from here as
+	 * well
+	 */
 	current_block = expression_results.final_block;
 	three_addr_var_t* comparing_to_var = unpack_result_package(&expression_results, current_block, in_node->line_number);
-
-	//Store the operand type - this will determine what we use for signed/unsigned comparison
-	generic_type_t* operand_type = get_operand_type_for_relational_operation(type_symtab, comparing_to_var->type, i32);
+	generic_type_t* comparing_to_type = comparing_to_var->type;
 
 	/**
 	 * Step 2: Emit the true and false constants that we'll need for later on. 
@@ -5178,14 +5180,14 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	 * Step 3: Emit the lower than comparison. If we are lower than the lowest value, we will move
 	 * in a false constant. Otherwise, we move in true
 	 */
-	three_addr_const_t* min_value_constant = emit_direct_integer_or_char_constant(min_value, i32);
+	three_addr_const_t* min_value_constant = emit_direct_integer_or_char_constant(min_value, comparing_to_type);
 
 	//Emit and add the lower than comparison
 	instruction_t* first_comparison = emit_binary_operation_with_const_instruction(emit_temp_var(i8), comparing_to_var, L_THAN, min_value_constant, in_node->line_number);
 	add_statement(current_block, first_comparison);
 
 	//Determine the appropriate type based on operand signenedness
-	conditional_movement_type_t first_move_type = is_type_signed(operand_type) == TRUE ? MOVE_L : MOVE_B;
+	conditional_movement_type_t first_move_type = is_type_signed(comparing_to_type) == TRUE ? MOVE_L : MOVE_B;
 
 	//Now we can emit and add the first conditional variable
 	three_addr_var_t* result_var_1 = emit_temp_var(i8);
@@ -5202,14 +5204,14 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
 	 * Step 4: Emit the greater than comparison. If we are higher than the highest value, we will move
 	 * in a false constant. Otherwise, we defer to whatever the old value was
 	 */
-	three_addr_const_t* max_value_constant = emit_direct_integer_or_char_constant(max_value, i32);
+	three_addr_const_t* max_value_constant = emit_direct_integer_or_char_constant(max_value, comparing_to_type);
 
 	//Emit and add the greater than comparison
 	instruction_t* second_comparison = emit_binary_operation_with_const_instruction(emit_temp_var(i8), comparing_to_var, G_THAN, max_value_constant, in_node->line_number);
 	add_statement(current_block, second_comparison);
 
 	//Determine the appropriate type based on operand signenedness
-	conditional_movement_type_t second_move_type = is_type_signed(operand_type) == TRUE ? MOVE_G : MOVE_A;
+	conditional_movement_type_t second_move_type = is_type_signed(comparing_to_type) == TRUE ? MOVE_G : MOVE_A;
 
 	//Now we can emit and add the second conditional variable
 	three_addr_var_t* result_var_2 = emit_temp_var(i8);
@@ -5244,7 +5246,7 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  *
  * This will really only happen for floats, but sometimes for other types as well. The general structure of the translation is:
  *
- * x in (5.5, 1.1, 2.2, 3.3, 4.4)
+ * x in (5.5, 1.1, 2.2, 3.3)
  *
  * can become
  *
@@ -5258,8 +5260,6 @@ static inline cfg_result_package_t lower_contiguous_in_expression_to_oir_conditi
  * result3 <- cmov_ne result2 else t6 
  * x == 3.3
  * result4 <- cmov_ne result3 else t6 
- * x == 4.4
- * result5 <- cmov_ne result4 else t6 
  *
  * final_result <- result5
  *
@@ -5422,12 +5422,195 @@ static inline cfg_result_package_t lower_in_expression_to_conditional_move_chain
 
 
 /**
+ * Take an in expression and lower it into an if else chain.
+ *
+ * Here is an example:
+ * x in (-15, 33, 555, 176, 777, 911, 222)
+ *
+ * Will become:
+ *
+ * .L1:
+ *  t3 <- x_1 == -15
+ *  branch_ne .L2 else .L3
+ *
+ * .L3:
+ * 	^t1_2 <- 1
+ * 	jmp .L77
+ *
+ * .L2:
+ *  t3 <- x_1 == 33
+ *  branch_ne .L4 else .L5
+ * 
+ * .L4:
+ * 	^t1_3 <- 1
+ * 	jmp .L77
+ *
+ *
+ * .L11:
+ * 	^t1_8 <-0
+ * 	jmp .L77
+ *
+ * ... And so on the idea is simple
+ *
+ * .L77:
+ * 	^t1_9 <- PHI(...)
+ */
+static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+	cfg_result_package_t result_package = INITIALIZE_CFG_RESULT_WITH_BLOCK(starting_block);
+
+	/**
+	 * Hang onto the current block and the line number. We'll also need
+	 * a cursor to the in members
+	 */
+	basic_block_t* current_block = starting_block;
+	u_int32_t line_number = in_expression->line_number;
+	generic_ast_node_t* in_cursor = in_expression->first_child;
+
+	/**
+	 * The first child is the in statement's comparator. We will emit this first and it will
+	 * give back the comparator that we are after
+	 */
+	cfg_result_package_t in_comparator_results = emit_expression(starting_block, in_cursor);
+	current_block = in_comparator_results.final_block;
+	three_addr_var_t* comparing_to_var = unpack_result_package(&in_comparator_results, current_block, line_number);
+	in_cursor = in_cursor->next_sibling;
+
+	/**
+	 * Now we will create an SSA compatible temporary variable that we can use for the results. The
+	 * type will always be an unsigned 8 bit integer
+	 */
+	symtab_variable_record_t* result_ssa_var = create_ssa_compatible_temp_var(current_function, u8, variable_symtab, get_next_variable_id());
+
+	/**
+	 * We need the overall end block for our uses. This will also be the final
+	 * block that we return
+	 */
+	basic_block_t* if_chain_end = basic_block_alloc_and_estimate(); 
+	if_chain_end->block_type = BLOCK_TYPE_IF_EXIT;
+
+	/**
+	 * The "current_block" that we maintain is always going to be where we put
+	 * our branching logic first
+	 */
+	while(in_cursor != NULL){
+		/**
+		 * We will always need 2 new blocks to branch to, so we'll create them now
+		 */
+		basic_block_t* if_condition_block = basic_block_alloc_and_estimate();
+		basic_block_t* else_condition_block = basic_block_alloc_and_estimate();
+
+		/**
+		 * We will emit the constant. Based on the type it may end up being a variable so
+		 * we'll have to treat accordingly
+		 */
+		cfg_result_package_t in_member_result = emit_constant_from_node(current_block, in_cursor);
+		
+		/**
+		 * Based on the result type we will need to emit the comparison
+		 * instruction accordingly
+		 */
+		instruction_t* comparison_instruction = NULL;
+		three_addr_var_t* comparison_result = emit_temp_var(u8);
+		comparison_result->sets_cc = TRUE;
+		switch(in_member_result.type){
+			case CFG_RESULT_TYPE_CONST:{
+				comparison_instruction = emit_binary_operation_with_const_instruction(comparison_result,
+																						emit_var_copy(comparing_to_var), 
+																						DOUBLE_EQUALS, in_member_result.result_value.result_const,
+																						line_number);
+				break;
+			}
+
+			case CFG_RESULT_TYPE_VAR:{
+				comparison_instruction = emit_binary_operation_instruction(comparison_result,
+																			emit_var_copy(comparing_to_var),
+																			DOUBLE_EQUALS,
+																			in_member_result.result_value.result_var,
+																			line_number);
+				break;
+			}
+
+			/**
+			 * There is no way that we should ever have this happen
+			 */
+			case CFG_RESULT_TYPE_INITIALIZER:{
+				trigger_ice_panic("Invalid initializer type seen in in-statement converter");
+			}
+		}
+
+		/**
+		 * Add the comparison into the block before our branch
+		 */
+		add_statement(current_block, comparison_instruction);
+
+		/**
+		 * Now we can create the branch. We will be using an inverse branch. That is, if the 
+		 * comparison does *NOT* work we jump to the physical if block. If it does work, we jump
+		 * to the else block
+		 */
+		branch_type_t branch_type = select_appropriate_branch_statement(DOUBLE_EQUALS, BRANCH_CATEGORY_INVERSE, is_type_signed(comparing_to_var->type));
+		instruction_t* branch = emit_branch_statement(else_condition_block, if_condition_block, comparison_result, branch_type, BRANCH_CATEGORY_INVERSE, line_number);
+		add_successor(current_block, if_condition_block, EDGE_TYPE_REAL);
+		add_successor(current_block, else_condition_block, EDGE_TYPE_REAL);
+		add_statement(current_block, branch);
+
+		/**
+		 * Now for the if condition block, we'll need to emit a true assignment to the result variable
+		 * and then jump to the final block
+		 */
+		instruction_t* true_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(1, u8),
+																				line_number);
+		add_statement(if_condition_block, true_assignment);
+		emit_jump(if_condition_block, if_chain_end);
+
+		/**
+		 * The else block is now our current block. This is where the next branch will be setup
+		 */
+		current_block = else_condition_block;
+
+		/**
+		 * Bump this up to the next sibling for processing
+		 */
+		in_cursor = in_cursor->next_sibling;
+	}
+
+	/**
+	 * We need one final false assignment in this else block, since it has been proven to be false now. Once
+	 * that's in we should jump to the exit
+	 */
+	instruction_t* false_assignment = emit_assignment_with_const_instruction(emit_var(result_ssa_var),
+																				emit_direct_integer_or_char_constant(0, u8),
+																				line_number);
+	add_statement(current_block, false_assignment);
+	emit_jump(current_block, if_chain_end);
+
+	/**
+	 * Now finally in the if-chain-end, we'll emit one final assignment from the SSA compatible
+	 * variable to a final temp var
+	 */
+	three_addr_var_t* final_returned_variable = emit_temp_var(u8);
+	instruction_t* final_assignment = emit_assignment_instruction(final_returned_variable, emit_var(result_ssa_var), line_number);
+	add_statement(if_chain_end, final_assignment);
+
+	/**
+	 * We will need to package up the if chain end block and the final variable
+	 * in our result package
+	 */
+	result_package.final_block = if_chain_end;
+	result_package.type = CFG_RESULT_TYPE_VAR;
+	result_package.result_value.result_var = final_returned_variable;
+	return result_package;
+}
+
+
+/**
  * For an in expression, we have to options for lowering this language construct into OIR. For most cases,
  * we are able to translate this directly into a switch statement. However, for other cases where floats
  * are involved, we will need to lower this into a conditional move chain. This top level rule acts as a multiplexer between
- * the two lowering rules
+ * the 4 lowering rules
  */
-static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
+static inline cfg_result_package_t emit_in_expression(basic_block_t* starting_block, generic_ast_node_t* in_expression){
 	if(in_expression->is_switch_eligible == TRUE){
 		/**
 		 * If we have a "contiguous in", there is an optimization that we can
@@ -5439,8 +5622,19 @@ static cfg_result_package_t emit_in_expression(basic_block_t* starting_block, ge
 		} else {
 			return lower_contiguous_in_expression_to_oir_conditional_move_chain(starting_block, in_expression);
 		}
+
 	} else {
-		return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		/**
+		 * Some in expressions(ones with less than 4 items) are conditional move conversion eligible. However, for
+		 * in expressions with more than 4 items, converting them into conditional moves would not be profitable due
+		 * to excessive register allocation pressure. In that event, we'll need to convert to an if-else-if chain. This
+		 * has all been determined by the parser by the time we arrived here, we just need to split out accordingly
+		 */
+		if(in_expression->is_conditional_move_eligible == TRUE){
+			return lower_in_expression_to_conditional_move_chain(starting_block, in_expression);
+		} else {
+			return lower_in_expression_to_if_else_chain(starting_block, in_expression);
+		}
 	}
 }
 
@@ -8491,10 +8685,6 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 		add_real_successor(jump_calculation_block, default_block);
 	}
 
-	//We'll need both of these as constants for our computation
-	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, i32);
-	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, i32);
-
 	/**
 	 * Now that we have our expression, we'll want to speed things up by seeing if our value is either below the lower
 	 * range or above the upper range. If it is, we jump to the very end
@@ -8504,15 +8694,13 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	 * jumps. We will emit a jump if we are: lower, higher or an indirect jump if we
 	 * are in the range
 	 */
-
-	//Unpack the results from the result package
 	three_addr_var_t* input_result = unpack_result_package(&input_results, root_level_block, root_node->line_number);
-
-	//Grab the type our for convenience
 	generic_type_t* input_result_type = input_result->type;
-
-	//Grab the signedness of the result
 	u_int8_t is_signed = is_type_signed(input_result_type);
+
+	//We'll need both of these as constants for our computation
+	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, input_result_type);
+	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, input_result_type);
 
 	//This will be used for tracking
 	three_addr_var_t* lower_than_decider = emit_temp_var(input_result_type);
@@ -8557,10 +8745,11 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	/**
 	 * Emit our subtraction statement using the offset to cut this input down to the needed range
 	 */
+	three_addr_const_t* offset_constant = emit_direct_integer_or_char_constant(offset, input_result_type);
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																			input_result,
 																			MINUS,
-																			emit_direct_integer_or_char_constant(offset, i32),
+																			offset_constant,
 																			root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
@@ -8609,6 +8798,7 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 
 	//Unpack this for later
 	three_addr_var_t* input_result = unpack_result_package(&input_results, starting_block, root_node->line_number);
+	generic_type_t* input_result_type = input_result->type;
 
 	//Jump from our starting block into the jump calculation block
 	emit_jump(starting_block, jump_calculation_block);
@@ -8686,7 +8876,7 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																				input_result,
 																				MINUS, 
-																				emit_direct_integer_or_char_constant(offset, i32),
+																				emit_direct_integer_or_char_constant(offset, input_result_type),
 																				root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
@@ -9272,10 +9462,6 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 		result_package.final_block = function_exit_block;
 	}
 
-	//We'll need both of these as constants for our computation
-	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, i32);
-	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, i32);
-
 	/**
 	 * Now that we have our expression, we'll want to speed things up by seeing if our value is either below the lower
 	 * range or above the upper range. If it is, we jump to the very end
@@ -9286,12 +9472,14 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	 * are in the range
 	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, root_level_block, root_node->line_number);
-
-	//Grab the type our for convenience
 	generic_type_t* input_result_type = input_result->type;
-
-	//Grab the signedness of the result
 	u_int8_t is_signed = is_type_signed(input_result_type);
+
+	/**
+	 * We'll need both of these constants before going forward. They should match the input result's type.
+	 */
+	three_addr_const_t* lower_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.lower_bound, input_result_type);
+	three_addr_const_t* upper_bound = emit_direct_integer_or_char_constant(root_node->optional_storage.switch_bounds.upper_bound, input_result_type);
 
 	//This will be used for tracking
 	three_addr_var_t* lower_than_decider = emit_temp_var(input_result_type);
@@ -9336,10 +9524,11 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	/**
 	 * Emit the subtraction to cut this input down to our provided range
 	 */
+	three_addr_const_t* offset_constant = emit_direct_integer_or_char_constant(offset, input_result_type);
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																				input_result,
 																				MINUS,
-																				emit_direct_integer_or_char_constant(offset, i32),
+																				offset_constant,
 																				root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;
@@ -9446,10 +9635,16 @@ static cfg_result_package_t visit_exhaustive_ollie_switch_statement(generic_ast_
 	 * offset that we've found earlier
 	 */
 	three_addr_var_t* input_result = unpack_result_package(&input_results, jump_calculation_block, root_node->line_number);
+	generic_type_t* input_result_type = input_result->type;
+
+	/**
+	 * Now we'll emit the input adjustment using the offset constant
+	 */
+	three_addr_const_t* offset_constant = emit_direct_integer_or_char_constant(offset, input_result_type);
 	instruction_t* adjust_input = emit_binary_operation_with_const_instruction(emit_temp_var(input_result->type),
 																				input_result,
 																				MINUS,
-																				emit_direct_integer_or_char_constant(offset, i32),
+																				offset_constant,
 																				root_node->line_number);
 	add_statement(jump_calculation_block, adjust_input);
 	three_addr_var_t* input = adjust_input->operands.oir.assignee;

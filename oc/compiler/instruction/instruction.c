@@ -6643,6 +6643,11 @@ three_addr_const_t* emit_direct_integer_or_char_constant(int64_t value, generic_
 	//First allocate it
 	three_addr_const_t* constant = calloc(1, sizeof(three_addr_const_t));
 
+	//Enums all have internal integers that they translate to
+	if(type->type_class == TYPE_CLASS_ENUMERATED){
+		type = type->internal_values.enum_integer_type;
+	}
+
 	//Store the type here
 	constant->type = type;
 

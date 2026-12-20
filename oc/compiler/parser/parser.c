@@ -7666,10 +7666,6 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
-			//Once we're done we can assign and coerce our constant here
-			constant_node->inferred_type = result_type;
-			coerce_constant(constant_node);
-
 			/**
 			 * One last thing to check - if we have a constant value that literally does not exist in the enum
 			 * type, then we will fail out because we have an impossible in statement in that case
@@ -7681,6 +7677,11 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
+
+			//Once we're done we can assign and coerce our constant here
+			constant_node->inferred_type = result_type;
+			coerce_constant(constant_node);
+
 			//If we survived to here then this worked
 			return TRUE;
 		}
@@ -7690,8 +7691,7 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 		 */
 		case TYPE_CLASS_BASIC: {
 			/**
-			 * If our constant node was an enum, we bar it from being compared with floating point
-			 * values
+			 * If our constant node was an enum, we bar it from being compared with floating point values
 			 */
 			if(constant_node->optional_storage.enum_type != NULL){
 				if(IS_FLOATING_POINT(in_comparator_type) == TRUE){
@@ -7710,85 +7710,137 @@ static inline u_int8_t is_constant_valid_for_in_statement_type(generic_type_t* i
 				return print_and_return_failure(info, parser_line_num);
 			}
 
-			//Once we're done we can assign and coerce our constant here
+			/**
+			 * Once we're done we can assign and coerce our constant here
+			 */
 			constant_node->inferred_type = result_type;
 			coerce_constant(constant_node);
-
-			//If we survived to here then this worked
 			return TRUE;
 		}
 
 		//This should be impossible
 		default: {
-			printf("Fatal internal compiler error. Invalid in comparator type detected\n");
-			exit(1);
+			trigger_ice_panic("Invalid in comparator type detected");
+			return FALSE;
 		}
 	}
 }
 
 
 /**
- * Determine whether an in-statement's values are eligible to be considered as
- * a switch statement internally, or if we will instead use an if-else statement
- * to handle this
- *
- * This rule will also leverage the traversal of the in members that it is already
- * doing to determine a min and max value, and to determine if the in statement
- * is a contiguous in statement(this is needed for optimizations down the road)
+ * Determine the eligibly level of the in statement. In statements may be converted to conditional
+ * moves, swith statements or regular if else chains depending on their characteristics
  */
-static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_node_t* in_statement_node, dynamic_integer_array_t* sorted_in_member_values){
-	//By default assume we are contiguosu
-	u_int8_t is_contiguous = TRUE;
-
+static inline void determine_in_statement_eligibility(generic_ast_node_t* in_node, dynamic_array_t* in_statement_members, u_int8_t all_members_switch_eligible){
 	/**
-	 * If the user has done something silly like an in-statement with only one member, we will rewrite this for them
+	 * Just throw a warning if we have something like an in statement with only one member
 	 */
-	if(sorted_in_member_values->current_index < MIN_IN_MEMBERS){
-		//If it's just 1 member we'll warn the user
-		if(sorted_in_member_values->current_index == 1){
-			print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
-			num_warnings++;
-		}
-
-		//Either way just fail out as it's not switch eligible
-		return FALSE;
+	if(in_statement_members->current_index == 1){
+		print_parse_message(MESSAGE_TYPE_WARNING, "Consider rewrite of in statment with 1 member into a regular comparison expression", parser_line_num);
+		num_warnings++;
 	}
 
 	/**
-	 * If the average distance(sparseness) is greater than 30, we will
-	 * make this into an if-else statement. The sorted value array is 
-	 * important because we only care about the average distance between
-	 * values that are adjacent numerically. It doesn't matter if they're
-	 * out of order
+	 * Here is where we separate out by processing type. If all members are switch
+	 * eligible *AND* we have more than 4 members, we will convert this into a switch
+	 * statement
 	 */
-	int64_t average_distance = 0;
-	for(int32_t i = 1; i < sorted_in_member_values->current_index; i++){
-		int32_t first_value = sorted_in_member_values->internal_array[i - 1];
-		int32_t second_value = sorted_in_member_values->internal_array[i];
+	if(all_members_switch_eligible == TRUE && in_statement_members->current_index > MIN_IN_SWITCH_MEMBERS){
+		in_node->is_switch_eligible = TRUE;
+		in_node->is_conditional_move_eligible = FALSE;
 
-		//Only takes one case for this to not work
-		if(second_value - first_value != 1){
-			is_contiguous = FALSE;
+		/**
+		 * We are going to need a sorted array to do this properly. We will sort the array by inserting
+		 * the integer values of its members into a new dynamic integer array in a sorted fashion
+		 */
+		dynamic_integer_array_t sorted_in_member_values = dynamic_integer_array_alloc_initial_size(in_statement_members->current_index);
+		for(int32_t i = 0; i < in_statement_members->current_index; i++){
+			generic_ast_node_t* member_node = dynamic_array_get_at(in_statement_members, i);
+			int32_t member_value = member_node->constant_value.signed_int_value;
+
+			sorted_dynamic_integer_array_insert_unique(&sorted_in_member_values, member_value);
 		}
 
-		average_distance += (second_value - first_value);
-	}
+		/**
+		 * Now that we have everything sorted out, we need to do some checks
+		 * to see if this is a contiguous switch statement and to see if it
+		 * is dense enough to be treated as a switch
+		 *
+		 * If the average distance(sparseness) is greater than 30, we will
+		 * make this into an if-else statement. The sorted value array is 
+		 * important because we only care about the average distance between
+		 * values that are adjacent numerically. It doesn't matter if they're
+		 * out of order
+		 */
+		u_int8_t is_contiguous = TRUE;
+		int64_t average_distance = 0;
+		for(int32_t i = 1; i < sorted_in_member_values.current_index; i++){
+			int32_t first_value = sorted_in_member_values.internal_array[i - 1];
+			int32_t second_value = sorted_in_member_values.internal_array[i];
 
-	//Find the actual average
-	average_distance /= (sorted_in_member_values->current_index - 1);
+			/**
+			 * Only takes one case for this to not work
+			 */
+			if(second_value - first_value != 1){
+				is_contiguous = FALSE;
+			}
 
-	//If it exceeds the max distance it is not switch eligible(too sparse)
-	if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
-		return FALSE;
-	}
+			/**
+			 * Update the average distance sum
+			 */
+			average_distance += (second_value - first_value);
+		}
 
-	//Set this flag for it being contiguous as well
-	in_statement_node->switch_in_values.is_contiguous_in = is_contiguous;
+		/**
+		 * Find the actual average. If it exceeds the max distance 
+		 * it is not switch eligible(too sparse) and we will default
+		 * back into the conditional move logic
+		 */
+		average_distance /= (sorted_in_member_values.current_index - 1);
+		if(average_distance > MAX_AVERAGE_CASE_DIFFERENCE){
+			in_node->is_switch_eligible = FALSE;
+
+			if(in_statement_members->current_index <= MAX_IN_CONDITIONAL_MOVE_MEMBERS){
+				in_node->is_conditional_move_eligible = TRUE;
+			} else {
+				in_node->is_conditional_move_eligible = FALSE;
+			}
+		}
+
+		/**
+		 * Now that we've gotten here, we know that we are switch eligible. We will set
+		 * the contiguous flag based on our findings and store the lower and upper bound for
+		 * ease of use in the node as well
+		 */
+		in_node->switch_in_values.is_contiguous_in = is_contiguous;
+		in_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values.internal_array[0];
+		in_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values.internal_array[sorted_in_member_values.current_index - 1];
+
+		/**
+		 * Done with this now so release it
+		 */
+		dynamic_integer_array_dealloc(&sorted_in_member_values);
 	
-	//If we've made it here, we can populate the bounds and return success
-	in_statement_node->optional_storage.switch_bounds.lower_bound = sorted_in_member_values->internal_array[0];
-	in_statement_node->optional_storage.switch_bounds.upper_bound = sorted_in_member_values->internal_array[sorted_in_member_values->current_index - 1];
-	return TRUE;
+	/**
+	 * If we make it down to here, that means that we either have at least one switch
+	 * ineligible member *OR* we have less than 4 members, in which case a switch would not
+	 * be profitable anyways
+	 */
+	} else {
+		in_node->is_switch_eligible = FALSE;
+
+		/**
+		 * At 5 members or less, we are fine to convert this into a conditional move 
+		 * chain. This amount will not cause any issues with register allocation, but
+		 * anything more would be pushing it. Otherwise, if it is more than 4, we will
+		 * be converting this into an if-else-if chain
+		 */
+		if(in_statement_members->current_index <= MAX_IN_CONDITIONAL_MOVE_MEMBERS){
+			in_node->is_conditional_move_eligible = TRUE;
+		} else {
+			in_node->is_conditional_move_eligible = FALSE;
+		}
+	}
 }
 
 
@@ -7805,55 +7857,50 @@ static inline u_int8_t determine_in_statement_switch_eligibility(generic_ast_nod
  * The logical or expressions must be either constants or enumerated values to make this work
  */
 static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, side_type_t side){
-	//Our lookahead token
-	lexitem_t lookahead;
-	//Allocate space to hold all of the current constant values
+	/**
+	 * We'll need a space for all of our members and a sorted array. We will also
+	 * keep a flag that tracks if all members are switch eligible
+	 */
 	dynamic_array_t in_member_array = dynamic_array_alloc();
-	//Allocate more space for all of our integer values
-	dynamic_integer_array_t sorted_in_member_array = dynamic_integer_array_alloc();
-	//Are all of the members switch eligible? Assume true by default
-	u_int8_t are_all_members_switch_eligible = TRUE;
+	u_int8_t all_members_switch_eligible = TRUE;
 
-	//The first thing that we need to see is some kind of valid ternary expression
+	/**
+	 * The first thing that we need to see is some kind of valid ternary expression
+	 */
 	generic_ast_node_t* starting_expression = ternary_expression(token_stream, side);
-
-	//Fail out at the top level here if we see this
 	if(starting_expression->ast_node_type == AST_NODE_TYPE_ERR_NODE){
 		return starting_expression;
 	}
 
-	//Now that we have the expression, we need to search for the "in" keyword
-	lookahead = get_next_token(token_stream, &parser_line_num);
-
 	/**
-	 * If we don't have anything then push it back and be done with this
+	 * Now that we have the expression, we need to search for the "in" keyword. If we
+	 * don't see it then we're out of here
 	 */
+	lexitem_t lookahead = get_next_token(token_stream, &parser_line_num);
 	if(lookahead.tok != IN){
 		push_back_token(token_stream, &parser_line_num);
 		return starting_expression;
 	}
 
-	//Extract the type that we're comparing to 
-	generic_type_t* comparing_to_type = starting_expression->inferred_type;
-
 	/**
-	 * If the type is not valid for an in statement then we have an issue here
+	 * Extract the type that we're comparing to. If the type is not valid for an
+	 * in statement then we have an issue here
 	 */
+	generic_type_t* comparing_to_type = starting_expression->inferred_type;
 	if(is_type_valid_for_in_statement(comparing_to_type) == FALSE){
 		sprintf(info, "The type \"%s\" may not be used with an in statement", get_full_type_name_from_type(comparing_to_type));
 		return print_and_return_error(info, parser_line_num);
 	}
 
-	//Now that we're here we can allocate the node
+	/**
+	 * Valid so far so we can allocate. The return type is always an immutable u8
+	 */
 	generic_ast_node_t* root_node = ast_node_alloc(AST_NODE_TYPE_IN_EXPRESSION, side); 
+	root_node->inferred_type = immut_u8;
 
 	/**
-	 * An in statement will always give back a return type of an immutable 8 bit integer. This is because we've only
-	 * got TRUE or FALSE to work with
+	 * The starting expression is always our very first child
 	 */
-	root_node->inferred_type = immut_i8;
-
-	//The starting expression is always our very first child
 	add_child_node(root_node, starting_expression);
 
 	/**
@@ -7875,35 +7922,34 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * none then this is invalid
 	 */
 	do {
-		//First we need to see an expression
-		generic_ast_node_t* expression = logical_or_expression(token_stream, parser_line_num);
-
 		/**
 		 * The only valid kind of expression is one that reduces to a constant. If whatever we have does not reduce
 		 * to a constant then this is all wrong
 		 */
+		generic_ast_node_t* expression = logical_or_expression(token_stream, parser_line_num);
 		switch(expression->ast_node_type){
-			case AST_NODE_TYPE_ERR_NODE:
+			case AST_NODE_TYPE_ERR_NODE: {
 				return print_and_return_error("Invalid expression given in in statement value list", parser_line_num);
+			}
 
-			//Constant is valid
-			case AST_NODE_TYPE_CONSTANT:
+			/**
+			 * Only thing that is valid to see is a constant
+			 */
+			case AST_NODE_TYPE_CONSTANT: {
 				break;
+			}
 
-			default:
+			default: {
 				return print_and_return_error("In statement members must be constant expressions", parser_line_num);
+			}
 		}
 
 		/**
-		 * If we see *at least one* floating point number before we coerce, then this
-		 * whole thing is going to be forced to use the if chain
-		 *
-		 * NOTE: we *must* do this before the is_constant_valid check because that
-		 * check will perform coercion. We need the raw type for this to be accurate
+		 * IMPORTANT: we will now take this node's raw type *BEFORE* coercion and determine if it is or is
+		 * not switch eligible. We need to do this now because the next step will coerce this constant, and
+		 * we'll lose the information forever
 		 */
-		if(IS_FLOATING_POINT(expression->inferred_type) == TRUE){
-			are_all_members_switch_eligible = FALSE;
-		}
+		all_members_switch_eligible &= is_type_eligible_for_switch_statement(expression->inferred_type);
 
 		/**
 		 * Let's now determine if the types in here are assignable or not. If they're not then we're out. This
@@ -7923,25 +7969,19 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 		for(int32_t i = 0; i < in_member_array.current_index; i++){
 			generic_ast_node_t* member = dynamic_array_get_at(&in_member_array, i);
 
-			//Fail out if they are equal
+			/**
+			 * We do not allow duplicates, so if there is one we fail out
+			 */
 			if(constant_nodes_equal(member, expression) == TRUE){
 				return print_and_return_error("Duplicate member values detected in in statement", parser_line_num);
 			}
 		}
 
-		//Now that we know this is valid we can add it as a child to the in statement
-		add_child_node(root_node, expression);
-
-		//Also add this in as a member to our list of all current members
-		dynamic_array_add(&in_member_array, expression);
-
 		/**
-		 * If we're still switch eligible, add the integer constant into
-		 * the sorted array in a sorted fashion
+		 * Add this as a child node to our expression. Also add this to our in member array
 		 */
-		if(are_all_members_switch_eligible == TRUE){
-			sorted_dynamic_integer_array_insert_unique(&sorted_in_member_array, expression->constant_value.signed_int_value);
-		}
+		add_child_node(root_node, expression);
+		dynamic_array_add(&in_member_array, expression);
 
 		//Now we can either see a comma or a closing parenthesis
 		lookahead = get_next_token(token_stream, &parser_line_num);
@@ -7973,50 +8013,45 @@ static generic_ast_node_t* in_expression(ollie_token_stream_t* token_stream, sid
 	 * in statement here and just give back a final constant
 	 */
 	if(root_node->first_child->ast_node_type == AST_NODE_TYPE_CONSTANT){
-		//Extract the constant that we're comparing to
+		/**
+		 * Extract the constant that we're comparing to(it's always the first child)
+		 */
 		generic_ast_node_t* comparing_to_constant = root_node->first_child;
-
-		//By default assume we found nothing
 		u_int8_t found = FALSE;
 
-		//The first member comes right after the expression
+		/**
+		 * Crawl through all of the members searching for a match in them
+		 */
 		generic_ast_node_t* member_cursor = comparing_to_constant->next_sibling; 
-
-		//Crawl through the entire list of members
 		while(member_cursor != NULL){
-			//Break out if we do have a match
 			if(constant_nodes_equal(member_cursor, comparing_to_constant) == TRUE){
 				found = TRUE;
 				break;
 			}
 
-			//Bump it up to the next one
 			member_cursor = member_cursor->next_sibling;
 		}
 
-		//Match or no match, we will now rework the root node into being just a plain constant
+		/**
+		 * Match or no match, we will now rework the root node into being just a plain constant
+		 */
 		root_node->ast_node_type = AST_NODE_TYPE_CONSTANT;
 		root_node->constant_type = BYTE_CONST;
 		root_node->constant_value.signed_byte_value = found;
-		root_node->inferred_type = immut_i8;
+		root_node->inferred_type = immut_u8;
 	}
 
 	/**
-	 * Let the helper determine our eligiblity for a switch and deal with the min/max determinations. If
-	 * we've found at least one floating point value we will skip this entire thing and just flag
-	 * it as not eligible
+	 * Let the helper determine the different eligibility levels for this in statement. As a reminder,
+	 * an in statement may be eligible to be converted to a switch, a conditional move chain, or an
+	 * if-else-if chain based on several different factors
 	 */
-	if(are_all_members_switch_eligible == TRUE){
-		root_node->is_switch_eligible = determine_in_statement_switch_eligibility(root_node, &sorted_in_member_array);
-	} else {
-		root_node->is_switch_eligible = FALSE;
-	}
+	determine_in_statement_eligibility(root_node, &in_member_array, all_members_switch_eligible);
 
-	//Destroy these now that we're done
+	/**
+	 * Destroy the member array and give back the root node
+	 */
 	dynamic_array_dealloc(&in_member_array);
-	dynamic_integer_array_dealloc(&sorted_in_member_array);
-
-	//Give back the root of this node
 	return root_node;
 }
 
@@ -11506,33 +11541,6 @@ static generic_ast_node_t* raise_statement(ollie_token_stream_t* token_stream){
 
 
 /**
- * Is the given type eligible to be switched on in a switch statement?
- */
-static inline u_int8_t is_type_eligible_for_switch_statement(generic_type_t* type){
-	switch(type->type_class){
-		case TYPE_CLASS_BASIC:
-			//Only things that don't count are voids and floats
-			switch(type->basic_type_token){
-				case VOID:
-				case F32:
-				case F64:
-					return FALSE;
-				default:
-					return TRUE;
-			}
-
-		//All enumerated types are valid
-		case TYPE_CLASS_ENUMERATED:
-			return TRUE;
-
-		//Anything else is an immediate no
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
  * Determine whether or not the (sorted) list of switch statement values is eligible 
  * to be internally considered as a switch statement, or if the switch statement should
  * instead be internally converted to an if-else statement.
@@ -11582,32 +11590,6 @@ static inline u_int8_t determine_switch_eligibility(dynamic_integer_array_t* swi
 
 	//If we survived to down here then we are switch eligible
 	return TRUE;
-}
-
-
-/**
- * Is a given type "exhaustive switch eligible"?
- *
- * Remember that exhaustive switch statements do not require
- * the user to enter a default clause. This will only ever
- * work if we are confident that all possible values are
- * accounted for within the switching on type's range
- *
- * Only enum types who have less than the MAX_SWITCH_RANGE members will
- * even be considered. Even then, there will need to be *0* gaps
- * in between the values for this to work
- */
-static inline u_int8_t is_type_exhaustive_switch_eligible(generic_type_t* type){
-	//Make sure it's not aliased
-	type = dealias_type(type);
-
-	//If it's not an enum type then this isn't going to work
-	if(type->type_class != TYPE_CLASS_ENUMERATED){
-		return FALSE;
-	}
-	
-	//If the enum type is contiguous, then we do have an exhaustive switch eligible type
-	return type->is_contiguous_enum == TRUE ? TRUE: FALSE;
 }
 
 

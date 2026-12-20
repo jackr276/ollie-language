@@ -615,4 +615,31 @@ static inline u_int8_t is_binary_operator_commutative(ollie_token_t op, generic_
 	}
 }
 
+
+/**
+ * A helper function to determine if something is or is not
+ * a jump
+ */
+static inline u_int8_t is_jump_instruction(instruction_t* instruction){
+	switch(instruction->instruction_type){
+		case JMP:
+		case JNE:
+		case JE:
+		case JNZ:
+		case JZ:
+		case JGE:
+		case JG:
+		case JLE:
+		case JL:
+		case JA:
+		case JP:
+		case JAE:
+		case JB:
+		case JBE:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
 #endif /* OLLIE_INSTRUCTION_H */

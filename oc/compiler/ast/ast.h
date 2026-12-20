@@ -175,6 +175,8 @@ struct generic_ast_node_t{
 	u_int8_t memory_access_required;
 	//Is the given statement(switch or in) eligible to internally be a true switch?
 	u_int8_t is_switch_eligible;
+	//Is the given in statement eligible to be turned into a conditional move chain
+	u_int8_t is_conditional_move_eligible;
 	/**
 	 * Was this given node casted?
 	 */
