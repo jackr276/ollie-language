@@ -1642,17 +1642,29 @@ u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* 
  */
 u_int8_t does_block_dominate_given(basic_block_t* candidate, basic_block_t* given){
 	/**
-	 * All blocks dominate themselves
+	 * So long as we have dominators to check we will keep checking
 	 */
-	if(candidate == given){
-		return TRUE;
+	basic_block_t* dominator_cursor = given;
+	while(dominator_cursor != NULL){
+		/**
+		 * If the candidate is equal to the cursor block, then we have
+		 * a match and the candidate does dominate the given block
+		 */
+		if(candidate == dominator_cursor){
+			return TRUE;
+		}
+
+		/**
+		 * Otherwise we need to go one level up the dominator chain
+		 * and consider the current cursor's immediate dominator
+		 */
+		dominator_cursor = dominator_cursor->dominator_info.immediate_postdominator;
 	}
 
-	if(dynamic_array_contains(&(candidate->dominator_children), given) != NOT_FOUND){
-		return TRUE;
-	} else {
-		return FALSE;
-	}
+	/**
+	 * If we made it here then the given block does not dominate the candidate
+	 */
+	return FALSE;
 }
 
 
