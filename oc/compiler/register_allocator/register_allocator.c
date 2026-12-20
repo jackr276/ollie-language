@@ -4011,11 +4011,43 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 	basic_block_t* block = syscall_instruction->block_contained_in;
 
 	/**
+	 * Keep track of the current first/last instructions. As of right now the syscall
+	 * is both the first and last instruction in our little chain
+	 */
+	instruction_t* first_instruction = syscall_instruction;
+	instruction_t* last_instruction = syscall_instruction;
+
+	/**
 	 * Now we need to get the set of all live ranges that are alive after the syscall. These are the 
 	 * live ranges that we want to have survive after the syscall itself executes
+	 *
+	 * TODO DOUBLE CHECK THAT DELETION
 	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(block, syscall_instruction);
+	dynamic_array_delete(&live_after, destination_lr);
 
+	/**
+	 * Now spin through all of the live after live ranges and see if we have any that
+	 * collide with the clobbered register
+	 */
+	for(int32_t i = 0; i < live_after.current_index; i++){
+		live_range_t* live_after_lr = dynamic_array_get_at(&live_after, i);
+
+		/**
+		 * Nothing that isn't general purpose is clobbered by a syscall
+		 */
+		if(live_after_lr->live_range_class != LIVE_RANGE_CLASS_GEN_PURPOSE){
+			continue;
+		}
+
+	}
+
+
+	/**
+	 * Give back whatever the last instruction is so that the caller knows where to pick its
+	 * search back up at
+	 */
+	return last_instruction;
 }
 
 
