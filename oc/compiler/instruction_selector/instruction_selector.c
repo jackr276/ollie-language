@@ -9894,7 +9894,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If this block is not valid then toss the entire optimization out
 			 */
 			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
-				//printf("INVALID BRANCHING BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9911,7 +9910,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
 			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
-				//printf("INVALID PHI BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9956,7 +9954,16 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * whole region is invalid
 		 */
 		if(does_block_dominate_given(entry_block, current) == FALSE){
-				printf("INVALID BLOCK .L%d NO DOMINANCE FROM .L%d", current->block_id, entry_block->block_id);
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+
+		/**
+		 * Another check - if the branching block is not strictly postdominated
+		 * by the exit block then this entire region is also invalid because we
+		 * must have some other exit point somewhere
+		 */
+		if(does_block_postdominate_given(exit_block, current) == FALSE){
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -9965,7 +9972,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * If this block is not valid then toss the entire optimization out
 		 */
 		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
-				//printf("INVALID BLOCK .L%d BRANCHING BAD", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
