@@ -2104,16 +2104,26 @@ static void precolor_instruction(instruction_t* instruction){
 			break;
 		}
 
-		//TODO NEED TO DO THIS FOR SYSCALLS
-		//
 		/**
-		 * System call statements require precoloring for their return values and their parameters
+		 * System call statements require precoloring for their return values and their parameters. System 
+		 * call parameter passing convention is distinct from that of a function's passing convention, which
+		 * is why it's separated here
 		 */
 		case SYSTEM_CALL: {
 			/**
-			 * A sy
+			 * A system call will always return a result inside of the %rax register. The should never be 
+			 * a case where a system call has no return register
 			 */
-						//TODO
+			instruction->operands.x86.destination_register->associated_live_range->reg.gen_purpose = RAX;
+
+			/**
+			 * Spin through the syscall parameters and precolor using the given legend
+			 */
+			dynamic_array_t* syscall_parameters = &(instruction->parameters.function_call_parameters);
+			for(int32_t i = 0; i < syscall_parameters->current_index; i++){
+				three_addr_var_t* syscall_parameter = dynamic_array_get_at(syscall_parameters, i);
+				syscall_parameter->associated_live_range->reg.gen_purpose = syscall_parameter_registers[i];
+			}
 
 			break;
 		}
@@ -2140,8 +2150,6 @@ static void precolor_instruction(instruction_t* instruction){
 			 * they are already stored for us so we don't need to do anything like
 			 * what we had to do for pre-allocating function parameters
 			 */
-
-			//Grab the parameters out
 			dynamic_array_t* function_params = &(instruction->parameters.function_call_parameters);
 
 			int32_t general_purpose_parameter_order = 0;
@@ -2158,12 +2166,10 @@ static void precolor_instruction(instruction_t* instruction){
 				//Precolor and increment the appropriate counter based on the type
 				if(param_live_range->live_range_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
 					param_live_range->reg.gen_purpose = gen_purpose_parameter_registers[general_purpose_parameter_order];
-
 					general_purpose_parameter_order++;
 
 				} else {
 					param_live_range->reg.sse_reg = sse_parameter_registers[sse_parameter_order];
-
 					sse_parameter_order++;
 				}
 			}
