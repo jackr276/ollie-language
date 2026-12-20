@@ -715,11 +715,13 @@ static void assign_live_range_to_variable(dynamic_array_t* SSE_live_ranges, dyna
  * do with updating the USE/DEF for the LR, that comes after
  */
 static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_ranges, dynamic_array_t* gp_live_ranges, basic_block_t* block, instruction_t* instruction){
-	//Go based on the type for some special exceptions
 	switch(instruction->instruction_type){
-		//Skip it entirely
-		case PHI_FUNCTION:
+		/**
+		 * Phi functions are irrelevant at this point
+		 */
+		case PHI_FUNCTION: {
 			return;
+		}
 
 		/**
 		 * These instructions are special cases because they only have one 
@@ -742,13 +744,17 @@ static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_
 		case NOTB:
 		case NOTW:
 		case NOTL:
-		case NOTQ:
-			//For non-temp vars, this should take care of itself
+		case NOTQ: {
+			/**
+			 * For non-temp vars, this should take care of itself
+			 */
 			if(instruction->operands.x86.destination_register->variable_type == VARIABLE_TYPE_NON_TEMP){
 				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
 				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register1);
 
-			//For temp vars, we have to cook the books a bit
+			/**
+			 * For temp vars, we have to cook the books a bit by forcing the two temporaries to go to the same area
+			 */
 			} else {
 				//Do the destination first
 				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
@@ -762,29 +768,75 @@ static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_
 
 			//Completely done after this
 			return;
+		}
 
-		//We'll be using the default rules
-		default:
-			break;
-	}
+		/**
+		 * Call statements have values in both destination registers and the parameters
+		 */
+		case CALL: {
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register2);
 
-	/**
-	 * For each of the variables, we will try to assign a live range to it
-	 */
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register1);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register2);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.higher_order_dividend_bits);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.address_register1);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.address_register2);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
-	assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register2);
+			/**
+			 * There may be function params. If there are just spin through and handle them
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, parameter);
+			}
 
-	/**
-	 * There may be function params. If there are just spin through and handle them
-	 */
-	for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
-		three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
-		assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, parameter);
+			return;
+		}
+
+		/**
+		 * Indirect call statements have values in both destination registers, the source register, and the parameters
+		 */
+		case INDIRECT_CALL: {
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register1);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register2);
+
+			/**
+			 * There may be function params. If there are just spin through and handle them
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, parameter);
+			}
+
+			return;
+		}
+
+		/**
+		 * System call statements have values in the first destination register and the parameters
+		 */
+		case SYSTEM_CALL: {
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
+
+			/**
+			 * There may be function params. If there are just spin through and handle them
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, parameter);
+			}
+
+			return;
+		}
+
+		/**
+		 * Default rules - everything else falls here
+		 */
+		default: {
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register1);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.source_register2);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.higher_order_dividend_bits);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.address_register1);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.address_register2);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register);
+			assign_live_range_to_variable(SSE_live_ranges, gp_live_ranges, block, instruction->operands.x86.destination_register2);
+			return;
+		}
 	}
 }
 
@@ -804,18 +856,22 @@ static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_
  * is the criteria for USE that is eventually going to help us in our liveness analysis
  */
 static void construct_live_ranges_in_block(basic_block_t* basic_block, dynamic_array_t* general_purpose_live_ranges, dynamic_array_t* sse_live_ranges){
-	//Call the helper API to wipe out any old variable tracking in here
+	/**
+	 * Call the helper API to wipe out any old variable tracking in here
+	 */
 	reset_block_variable_tracking(basic_block);
 
-	//Grab a pointer to the head
+	/**
+	 * Now spin through every instruction to build live ranges
+	 */
 	instruction_t* current = basic_block->leader_statement;
-
-	//Run through every instruction in the block
 	while(current != NULL){
 		/**
 		 * The first thing that we need to do is just get the live ranges added for the function, and that's all
 		 */
 		handle_live_ranges_for_instruction(sse_live_ranges, general_purpose_live_ranges, basic_block, current);
+
+		//TODO UPDATE STUFF BELOW HERE
 
 		/**
 		 * Once every variable that we may care about has a live range associated to it, we can now hitch
