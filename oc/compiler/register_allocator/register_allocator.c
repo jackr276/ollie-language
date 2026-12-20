@@ -1357,6 +1357,8 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 * SPECIAL CASES:
 		 *
 		 * Function calls(direct/indirect) have function parameters that are being used
+		 *
+		 * TODO UPDATE THIS
 		 */
 		switch(operation->instruction_type){
 			case CALL:
@@ -1617,6 +1619,8 @@ static void calculate_all_interference_in_block(basic_block_t* block){
 		 * SPECIAL CASES:
 		 *
 		 * Function calls(direct/indirect) have function parameters that are being used
+		 *
+		 * TODO UPDATE THIS
 		 */
 		switch(operation->instruction_type){
 			case CALL:
@@ -1812,6 +1816,8 @@ static void calculate_target_interference_in_block(basic_block_t* block, live_ra
 		 * SPECIAL CASES:
 		 *
 		 * Function calls(direct/indirect) have function parameters that are being used
+		 *
+		 * TODO UPDATE THIS
 		 */
 		switch(operation->instruction_type){
 			case CALL:
@@ -2039,6 +2045,10 @@ static void precolor_instruction(instruction_t* instruction){
 			instruction->operands.x86.destination_register2->associated_live_range->reg.gen_purpose = RDX;
 
 			break;
+
+		//TODO NEED TO DO THIS FOR SYSCALLS
+
+
 
 		//Function calls always return through rax
 		case CALL:
@@ -4148,6 +4158,8 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 /**
  * Run through the current function and insert all needed save/restore logic
  * for caller-saved registers
+ *
+ * TODO NEED TO DO ALL OF THIS FOR SYSCALL
  */
 static inline void insert_caller_saved_register_logic(basic_block_t* function_entry_block){
 	//Extract for convenience
@@ -4606,6 +4618,8 @@ static inline void finalize_local_and_parameter_stack_logic(cfg_t* cfg, basic_bl
 
 /**
  * Perform our function level allocation process
+ *
+ * TODO I WANT SOME CLEANUP HERE
  */
 static void allocate_registers_for_function(compiler_options_t* options, cfg_t* cfg, basic_block_t* function_entry, basic_block_t* function_exit){
 	//Extract the function blocks
@@ -4636,7 +4650,6 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 		print_blocks_with_live_ranges(stdout, function_entry);
 		printf("============= Before Liveness ==============\n");
 	}
-
 
 	/**
 	 * STEP 2: Compute spill costs for live ranges
