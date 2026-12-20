@@ -18022,6 +18022,15 @@ static inline void handle_indirect_function_call(instruction_t* instruction){
 
 
 /**
+ * TODO
+ */
+static inline void handle_system_call(instruction_t* instruction){
+	printf("TODO NOT IMPL\n");
+	exit(1);
+}
+
+
+/**
  *	//=========================== Logical Notting =============================
  * Although it may not seem like it, logical not is actually a multiple instruction
  * pattern. Note that logical not can take different forms for GP and SSE registers.
@@ -19341,6 +19350,9 @@ static void select_instruction_patterns(instruction_window_t* window, symtab_fun
 			break;
 		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
 			handle_indirect_function_call(instruction);
+			break;
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
+			handle_system_call(instruction);
 			break;
 		case THREE_ADDR_CODE_INC_STMT:
 			handle_inc_instruction(instruction);
