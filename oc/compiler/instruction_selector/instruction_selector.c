@@ -9894,7 +9894,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If this block is not valid then toss the entire optimization out
 			 */
 			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
-				printf("INVALID BRANCHING BLOCK .L%d", phi_parameter_block->block_id);
+				//printf("INVALID BRANCHING BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9911,7 +9911,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
 			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
-				printf("INVALID PHI BLOCK .L%d", phi_parameter_block->block_id);
+				//printf("INVALID PHI BLOCK .L%d", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9965,7 +9965,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * If this block is not valid then toss the entire optimization out
 		 */
 		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
-				printf("INVALID BLOCK .L%d BRANCHING BAD", current->block_id);
+				//printf("INVALID BLOCK .L%d BRANCHING BAD", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
