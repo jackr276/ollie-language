@@ -1319,13 +1319,16 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	//We will crawl our way up backwards through the CFG
 	instruction_t* operation = block->exit_statement;
 
-	//Run through backwards until we reach the instruction that
-	//will stop us
+	/**
+	 * Run through backwards until we reach the instruction that
+	 * will stop us
+	 */
 	while(operation != NULL && operation != instruction){
-		//If we have an exact copy operation, we can
-		//skip it as it won't create any interference
+		/**
+		 * If we have a phi operation, we can
+		 * skip it as it won't create any interference
+		 */
 		if(operation->instruction_type == PHI_FUNCTION){
-			//Skip it
 			operation = operation->previous_statement;
 			continue;
 		}
@@ -1360,7 +1363,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 			 * between the destination and LIVE_NOW and then delete the destination from live_now
 			 */
 			} else {
-				//And then scrap it from live_now
 				dynamic_array_delete(&live_after, operation->operands.x86.destination_register->associated_live_range);
 			}
 		}
@@ -1370,7 +1372,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 * unlike the first, will never have any dual purpose, so we can just add the interference and delete
 		 */
 		if(operation->operands.x86.destination_register2 != NULL){
-			//And then scrap it from live_now
 			dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
 		}
 
@@ -1406,11 +1407,10 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		/**
 		 * SPECIAL CASES:
 		 *
-		 * Function calls(direct/indirect) have function parameters that are being used
-		 *
-		 * TODO UPDATE THIS
+		 * Function calls(direct/indirect) and system calls have function parameters that are being used
 		 */
 		switch(operation->instruction_type){
+			case SYSTEM_CALL:
 			case CALL:
 			case INDIRECT_CALL: {
 				//Grab it out
@@ -1668,13 +1668,12 @@ static void calculate_all_interference_in_block(basic_block_t* block){
 		/**
 		 * SPECIAL CASES:
 		 *
-		 * Function calls(direct/indirect) have function parameters that are being used
-		 *
-		 * TODO UPDATE THIS
+		 * Function calls(direct/indirect) and system calls have function parameters that are being used
 		 */
 		switch(operation->instruction_type){
+			case SYSTEM_CALL:
 			case CALL:
-			case INDIRECT_CALL:
+			case INDIRECT_CALL: {
 				//Let's go through all of these and add them to LIVE_NOW
 				for(int32_t i = 0; i < operation->parameters.function_call_parameters.current_index; i++){
 					//Extract the variable
@@ -1689,6 +1688,7 @@ static void calculate_all_interference_in_block(basic_block_t* block){
 				}
 
 				break;
+			}
 
 			//By default do nothing
 			default:
@@ -4472,8 +4472,6 @@ static inline void finalize_local_and_parameter_stack_logic(cfg_t* cfg, basic_bl
 
 /**
  * Perform our function level allocation process
- *
- * TODO I WANT SOME CLEANUP HERE
  */
 static void allocate_registers_for_function(compiler_options_t* options, cfg_t* cfg, basic_block_t* function_entry, basic_block_t* function_exit){
 	//Extract the function blocks
@@ -4556,11 +4554,12 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 	 *
 	 * Again, this is required every single time we need to retry after a spill
 	*/
-	//First, calculate all of our interferences
 	calculate_all_interferences_in_function(function_entry);
 
-	//Once we have that done, we can construct 2 separate graphs. One graph is for SSE live ranges,
-	//and the other is for general purpose live ranges
+	/**
+	 * Once we have that done, we can construct 2 separate graphs. One graph is for SSE live ranges,
+	 * and the other is for general purpose live ranges
+	 */
 	interference_graph_t* general_purpose_graph = construct_interference_graph_from_adjacency_lists(&general_purpose_live_ranges);
 	interference_graph_t* sse_graph = construct_interference_graph_from_adjacency_lists(&sse_live_ranges);
 
@@ -4617,7 +4616,7 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 	 */
 	while(coalescence_result != COALESCENCE_RESULT_NONE){
 		switch(coalescence_result){
-			case COALESCENCE_RESULT_GP_ONLY:
+			case COALESCENCE_RESULT_GP_ONLY: {
 				//Only redo the general purpose live ranges
 				reset_all_live_ranges(&general_purpose_live_ranges);
 
@@ -4641,10 +4640,10 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 				//Now we coalesce for the GP result only. We do this because in theory, we should not
 				//be able to do anything else with the other class of registers
 				coalescence_result = perform_live_range_coalescence_for_target(function_entry, general_purpose_graph, LIVE_RANGE_CLASS_GEN_PURPOSE, debug_printing);
-
 				break;
+			}
 
-			case COALESCENCE_RESULT_SSE_ONLY:
+			case COALESCENCE_RESULT_SSE_ONLY: {
 				//Only redo the SSE live ranges
 				reset_all_live_ranges(&sse_live_ranges);
 
@@ -4668,12 +4667,12 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 				//Now we coalesce for the SSE result only. We do this because in theory, we should not
 				//be able to do anything else with the other class of registers
 				coalescence_result = perform_live_range_coalescence_for_target(function_entry, sse_graph, LIVE_RANGE_CLASS_SSE, debug_printing);
-
 				break;
+			}
 
 			//We were able to coalesce *at least one* SSE and *at least one* GP
 			//live range, so we need to redo everything
-			case COALESCENCE_RESULT_BOTH:
+			case COALESCENCE_RESULT_BOTH: {
 				//Reset all of our live ranges
 				reset_all_live_ranges(&general_purpose_live_ranges);
 				reset_all_live_ranges(&sse_live_ranges);
@@ -4697,12 +4696,13 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 
 				//And finally - invoke the coalescer again to see what we get
 				coalescence_result = perform_live_range_coalescence(function_entry, general_purpose_graph, sse_graph, debug_printing);
-
 				break;
+			}
 
 			//Should be unreachable based on the while loop logic
-			default:
+			default: {
 				break;
+			}
 		}
 	}
 
@@ -4796,7 +4796,6 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 		colorable_general_purpose = graph_color_and_allocate_general_purpose(function_entry, &general_purpose_live_ranges);
 	}
 
-	
 	/**
 	 * STEP 8: Invoke the actual allocator for SSE registers
 	 *
@@ -4879,7 +4878,7 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 	dynamic_array_dealloc(&sse_live_ranges);
 
 	/**
-	 * STEP 8: caller/callee saving logic
+	 * STEP 9: caller/callee saving logic
 	 *
 	 * Once we make it down here, we have colored the entire graph successfully. But,
 	 * we still need to insert any caller/callee saving logic that is needed
@@ -4891,7 +4890,7 @@ static void allocate_registers_for_function(compiler_options_t* options, cfg_t* 
 	insert_saving_logic(function_entry, function_exit);
 
 	/**
-	 * STEP 9: function local stack alignment and stack passed parameter offset updates
+	 * STEP 10: function local stack alignment and stack passed parameter offset updates
 	 *
 	 * Now that we've done any spilling that we need to do, we'll need to finalize the
 	 * local stack for this function. In addition to that, we're also going to need to 
