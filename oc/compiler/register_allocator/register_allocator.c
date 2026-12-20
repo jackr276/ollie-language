@@ -4034,50 +4034,57 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 
 
 /**
- * Run through the current function and insert all needed save/restore logic
- * for caller-saved registers
- *
- * TODO NEED TO DO ALL OF THIS FOR SYSCALL
+ * Function calls and system calls require us to implement caller/callee saving procedures.
+ * These procedures are distinct for function calls/system calls. This pass will run through
+ * and update all of the caller/callee saving
  */
 static inline void insert_caller_saved_register_logic(basic_block_t* function_entry_block){
-	//Extract for convenience
-	symtab_function_record_t* function = function_entry_block->function_defined_in;
+	/**
+	 * Get this out just for convenience
+	 */
+	symtab_function_record_t* caller = function_entry_block->function_defined_in;
 
-	//Define a cursor for crawling
+	/**
+	 * Crawl over the entire function using the direct successor pattern
+	 */
 	basic_block_t* cursor = function_entry_block;
-
-	//So long as we're in this current function, keep going
-	while(cursor != NULL && cursor->function_defined_in == function){
-		//Now we'll grab a hook to the first statement
+	while(cursor != NULL){
+		/**
+		 * Crawl over every instruction in this block
+		 */
 		instruction_t* instruction = cursor->leader_statement;
-
-		//Now we'll run through every single instruction in here
 		while(instruction != NULL){
 			switch(instruction->instruction_type){
-				//Use the helper for a direct call
-				case CALL:
-					instruction = insert_caller_saved_logic_for_direct_call(function, instruction);
+				/**
+				 * Use the helper for a direct call. For direct calls we usually have a lot
+				 * more information than indirect calls which is why this is distinct
+				 */
+				case CALL: {
+					instruction = insert_caller_saved_logic_for_direct_call(caller, instruction);
 					break;
+				}
 					
 				/**
 				 * Use the helper for an indirect call. Indirect calls differ slightly
 				 * from direct ones because we have less information, so we'll need a different
 				 * helper here
 				 */
-				case INDIRECT_CALL:
-					instruction = insert_caller_saved_logic_for_indirect_call(function, instruction);
+				case INDIRECT_CALL: {
+					instruction = insert_caller_saved_logic_for_indirect_call(caller, instruction);
 					break;
+				}
 
-				//By default we leave and just advance
-				default:
+				/**
+				 * Not a call so move along
+				 */
+				default: {
 					break;
+				}
 			}
 
-			//Onto the next instruction
 			instruction = instruction->next_statement;
 		}
 
-		//Advance down to the direct successor
 		cursor = cursor->direct_successor;
 	}
 }
