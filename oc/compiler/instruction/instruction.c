@@ -5099,6 +5099,19 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 		case ASM_INLINE:
 			fprintf(fl, "%s\n", instruction->optional_storage.inlined_assembly.string);
 			break;
+		case SYSTEM_CALL:
+			fprintf(fl, "syscall");
+
+			if(instruction->operands.x86.destination_register != NULL){
+				fprintf(fl, " /* --> ");
+				print_variable(fl, instruction->operands.x86.destination_register, mode);
+				fprintf(fl, "*/");
+			} else {
+				fprintf(fl, " /* --> void */ ");
+			}
+
+			break;
+
 		case CALL:
 			fprintf(fl, "call %s", instruction->call_storage.called_function->func_name.string);
 
