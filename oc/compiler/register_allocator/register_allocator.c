@@ -3824,6 +3824,8 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 	dynamic_array_delete(&live_after, destination_lr);
 	dynamic_array_delete(&live_after, error_lr);
 
+	//TODO IS THERE A BETTER WAY TO DO THE BELOW??J
+
 	/**
 	 * Now we will run through every live range in live_after and check if it is caller-saved or not
 	 * We are not able to fine-tune things here like we are in the the direct call unfortunately
@@ -4039,6 +4041,13 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 		if(live_after_lr->live_range_class != LIVE_RANGE_CLASS_GEN_PURPOSE){
 			continue;
 		}
+	
+		for(int32_t j = 0; j < 3; j++){
+			if()
+
+
+		}
+
 
 	}
 
