@@ -12753,9 +12753,61 @@ static inline void clone_instruction_into_block(symtab_function_record_t* functi
 			break;
 		}
 
-	//TODO WE NEED SYSTEM CALL INLINING SUPPORT
+		/**
+		 * Just like function calls, system calls store their parameters inside of a parameter
+		 * results array. We will need to clone the parameter results array over in the same way
+		 * that we do for functions
+		 */
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:{
+			instruction_t* new_instruction = calloc(1, sizeof(instruction_t));
 
+			//Copy all of the basic instruction info over as well
+			new_instruction->statement_type = source_instruction->statement_type;
+			new_instruction->line_number = source_instruction->line_number;
 
+			//Clone over the assignee
+			new_instruction->operands.oir.assignee = clone_variable(source_instruction->operands.oir.assignee, variable_map);
+
+			//Allocate a fresh parameter results array so that we can clone over the parameters
+			new_instruction->call_storage.parameter_results = parameter_results_array_alloc(source_instruction->call_storage.parameter_results.current_index);
+
+			/**
+			 * Now we're going to run through and clone all of the parameter results over one
+			 * by one in the same order
+			 */
+			for(int32_t i = 0; i < source_instruction->call_storage.parameter_results.current_index; i++){
+				//Get the source result
+				parameter_result_t* source_result = get_result_at_index(&(source_instruction->call_storage.parameter_results), i);
+
+				/**
+				 * Clone over by type. Note that we do need to clone even for constants because we need distinct
+				 * memory areas for each constant in case of future optimizations
+				 */
+				switch(source_result->result_type){
+					case PARAM_RESULT_TYPE_CONST:{
+						three_addr_const_t* cloned_constant = clone_constant(source_result->param_result.constant_result);
+						add_parameter_result_to_results_array(&(new_instruction->call_storage.parameter_results), cloned_constant, PARAM_RESULT_TYPE_CONST);
+						break;
+					}
+
+					case PARAM_RESULT_TYPE_VAR:{
+						three_addr_var_t* cloned_variable = clone_variable(source_result->param_result.variable_result, variable_map);
+						add_parameter_result_to_results_array(&(new_instruction->call_storage.parameter_results), cloned_variable, PARAM_RESULT_TYPE_VAR);
+						break;
+					}
+
+					case PARAM_RESULT_TYPE_INITIALIZER: {
+						three_addr_initializer_t* cloned_initializer = clone_initializer(source_result->param_result.initializer_result, variable_map);
+						add_parameter_result_to_results_array(&(new_instruction->call_storage.parameter_results), cloned_initializer, PARAM_RESULT_TYPE_INITIALIZER);
+						break;
+					}
+				}
+			}
+
+			//Finally we can add it into the block
+			add_statement(cloning_into_block, new_instruction);
+			break;
+		}
 
 		/**
 		 * Memory copy statements touch memory so we'll
