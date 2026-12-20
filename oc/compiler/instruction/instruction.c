@@ -5105,9 +5105,9 @@ void print_instruction(FILE* fl, instruction_t* instruction, variable_printing_m
 			if(instruction->operands.x86.destination_register != NULL){
 				fprintf(fl, " /* --> ");
 				print_variable(fl, instruction->operands.x86.destination_register, mode);
-				fprintf(fl, "*/");
+				fprintf(fl, " */\n");
 			} else {
-				fprintf(fl, " /* --> void */ ");
+				fprintf(fl, " /* --> void */\n");
 			}
 
 			break;

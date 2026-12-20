@@ -18022,11 +18022,11 @@ static inline void handle_indirect_function_call(instruction_t* instruction){
 
 
 /**
- * TODO
+ * Handle a system call instruction
  */
 static inline void handle_system_call(instruction_t* instruction){
-	printf("TODO NOT IMPL\n");
-	exit(1);
+	instruction->instruction_type = SYSTEM_CALL;
+	instruction->operands.x86.destination_register = instruction->operands.oir.assignee;
 }
 
 
