@@ -842,6 +842,205 @@ static inline void handle_live_ranges_for_instruction(dynamic_array_t* SSE_live_
 
 
 /**
+ * Reusable inline helper to update the use/assign sets for a given instruction. Some instructions have special
+ * values like additional destinations and parameters. All special cases are handled in here
+ */
+static inline void update_use_and_assign_sets_for_instruction(basic_block_t* block, instruction_t* instruction){
+	switch(instruction->instruction_type){
+		/**
+		 * For a phi-function we can skip it, it won't affect us
+		 */
+		case PHI_FUNCTION: {
+			break;
+		}
+			
+		/**
+		 * These instructions have assignees who are also used. We always
+		 * count the RHS(uses) first before the assignments
+		 */
+		case INCB:
+		case INCW:
+		case INCL:
+		case INCQ:
+		case DECB:
+		case DECW:
+		case DECL:
+		case DECQ:
+		case NEGB:
+		case NEGW:
+		case NEGL:
+		case NEGQ: {
+			//The use comes first
+			add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
+
+			//And then the assignment
+			add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
+			break;
+		}
+
+		/**
+		 * PXOR/XORQ clear is a very unique case because it is used to define a register. In this
+		 * one case, the destination will come first, and then the use
+		 */
+		case PXOR_CLEAR:
+		case XORQ_CLEAR:
+		case XORL_CLEAR:
+		case XORW_CLEAR:
+		case XORB_CLEAR: {
+			//Do the def first(very unique)
+			add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
+
+			//And then the use
+			add_live_range_to_use_set(instruction->operands.x86.destination_register->associated_live_range, block);
+
+			break;
+		}
+
+		/**
+		 * Function calls have a destination that was assigned and parameters that need
+		 * to be accounted for. Like always, we *must* handle the sources before the destination
+		 */
+		case CALL: {
+			/**
+			 * Do all of the parameters first
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				add_live_range_to_use_set(parameter->associated_live_range, block);
+			}
+
+			/**
+			 * Now the destination if one exists
+			 */
+			if(instruction->operands.x86.destination_register != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
+			}
+
+			/**
+			 * Add the error destination too if one exists
+			 */
+			if(instruction->operands.x86.destination_register2 != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
+			}
+
+			break;
+		}
+
+		/**
+		 * Indirect function calls have a destination that was assigned and parameters that need
+		 * to be accounted for, as well as a source register that holds the function pointer for
+		 * us. Like always, we *must* handle the sources before the destination
+		 */
+		case INDIRECT_CALL: {
+			/**
+			 * First add the function pointer as a use
+			 */
+			add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
+
+			/**
+			 * Then spin through all of the parameters
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				add_live_range_to_use_set(parameter->associated_live_range, block);
+			}
+
+			/**
+			 * Add the destination if one exists
+			 */
+			if(instruction->operands.x86.destination_register != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
+			}
+
+			/**
+			 * Add the second(error) destination if one exists
+			 */
+			if(instruction->operands.x86.destination_register2 != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
+			}
+
+			break;
+		}
+
+		/**
+		 * System call statements accept parameters and return through a register as well
+		 */
+		case SYSTEM_CALL: {
+			/**
+			 * Do all of the parameters first
+			 */
+			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
+				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
+				add_live_range_to_use_set(parameter->associated_live_range, block);
+			}
+
+			/**
+			 * Now the destination if one exists
+			 */
+			if(instruction->operands.x86.destination_register != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
+			}
+
+			break;
+		}
+
+		default: {
+			if(instruction->operands.x86.source_register1 != NULL){
+				add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
+			}
+
+			if(instruction->operands.x86.source_register2 != NULL){
+				add_live_range_to_use_set(instruction->operands.x86.source_register2->associated_live_range, block);
+			}
+
+			if(instruction->operands.x86.address_register1 != NULL){
+				add_live_range_to_use_set(instruction->operands.x86.address_register1->associated_live_range, block);
+			}
+
+			if(instruction->operands.x86.address_register2 != NULL){
+				add_live_range_to_use_set(instruction->operands.x86.address_register2->associated_live_range, block);
+			}
+
+			if(instruction->operands.x86.higher_order_dividend_bits != NULL){
+				add_live_range_to_use_set(instruction->operands.x86.higher_order_dividend_bits->associated_live_range, block);
+			}
+
+			/**
+			 * Now handle the destination registers. For the second destination this is easy because
+			 * it can only ever be assigned. For the first destination, there is some nuance
+			 * because it can be treated as an operand also
+			 */
+			if(instruction->operands.x86.destination_register != NULL){
+				live_range_t* destination_lr = instruction->operands.x86.destination_register->associated_live_range;
+
+				/**
+				 * Handle the case where it's also an operand(think add, sub, etc). If this is
+				 * the case, then it is essential that the use comes first
+				 */
+				if(is_destination_also_operand(instruction) == TRUE){
+					add_live_range_to_use_set(destination_lr, block);
+					add_live_range_to_def_set(destination_lr, block);
+
+				//If we get all the way to here, then it was truly assigned
+				} else {
+					add_live_range_to_def_set(destination_lr, block);
+				}
+			}
+
+			/**
+			 * This one is easier, if it's not null then it was assigned
+			 */
+			if(instruction->operands.x86.destination_register2 != NULL){
+				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
+			}
+				
+			break;
+		}
+	}
+}
+
+
+/**
  * Run through every instruction in a block and construct the live ranges. This is a 2-for-1 function. In
  * doing this live range construction, we also handle the construction of the USE/DEF sets for the function
  *
@@ -871,162 +1070,13 @@ static void construct_live_ranges_in_block(basic_block_t* basic_block, dynamic_a
 		 */
 		handle_live_ranges_for_instruction(sse_live_ranges, general_purpose_live_ranges, basic_block, current);
 
-		//TODO UPDATE STUFF BELOW HERE
-
 		/**
-		 * Once every variable that we may care about has a live range associated to it, we can now hitch
-		 * a ride on this and update any/all USE/DEf live-ranges based on the kind of instruciton that
-		 * we have
+		 * Now call into the helper to update the use/assign sets for all live ranges that we've just assigned. Doing
+		 * this here allows us to assign the live ranges and update the use/def counts all in one go, avoiding an extra
+		 * crawl of the function
 		 */
-		switch(current->instruction_type){
-			//For a phi-function we can skip it, it won't affect us
-			case PHI_FUNCTION:
-				break;
-				
-			/**
-			 * These instructions have assignees who are also used. We always
-			 * count the RHS(uses) first before the assignments
-			 */
-			case INCB:
-			case INCW:
-			case INCL:
-			case INCQ:
-			case DECB:
-			case DECW:
-			case DECL:
-			case DECQ:
-			case NEGB:
-			case NEGW:
-			case NEGL:
-			case NEGQ:
-				//The use comes first
-				add_live_range_to_use_set(current->operands.x86.source_register1->associated_live_range, basic_block);
+		update_use_and_assign_sets_for_instruction(basic_block, current);
 
-				//And then the assignment
-				add_live_range_to_def_set(current->operands.x86.destination_register->associated_live_range, basic_block);
-
-				break;
-
-			/**
-			 * This is a unique case. PXOR/XORQ clear is often used to define a register. As such, we'll put the
-			 * destination before the use in this one case
-			 */
-			case PXOR_CLEAR:
-			case XORQ_CLEAR:
-			case XORL_CLEAR:
-			case XORW_CLEAR:
-			case XORB_CLEAR:
-				//First the def
-				add_live_range_to_def_set(current->operands.x86.destination_register->associated_live_range, basic_block);
-
-				//Then the use
-				add_live_range_to_use_set(current->operands.x86.destination_register->associated_live_range, basic_block);
-
-				break;
-
-			/**
-			 * Function calls have a destination that was assigned and parameters that need
-			 * to be accounted for. Like always, we *must* handle the sources before the destination
-			 */
-			case CALL:
-				//Do all of the parameters first
-				for(int32_t i = 0; i < current->parameters.function_call_parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters.function_call_parameters), i);
-
-					//This should never be null so we don't need to check
-					add_live_range_to_use_set(parameter->associated_live_range, basic_block);
-				}
-
-				//Now the destination if one exists
-				if(current->operands.x86.destination_register != NULL){
-					add_live_range_to_def_set(current->operands.x86.destination_register->associated_live_range, basic_block);
-				}
-
-				//Now the error destination as well if one exists
-				if(current->operands.x86.destination_register2 != NULL){
-					add_live_range_to_def_set(current->operands.x86.destination_register2->associated_live_range, basic_block);
-				}
-
-				break;
-
-			/**
-			 * Indirect function calls have a destination that was assigned and parameters that need
-			 * to be accounted for, as well as a source register that holds the function pointer for
-			 * us. Like always, we *must* handle the sources before the destination
-			 */
-			case INDIRECT_CALL:
-				//Handle the function pointer
-				add_live_range_to_use_set(current->operands.x86.source_register1->associated_live_range, basic_block);
-
-				//Do all of the parameters first
-				for(int32_t i = 0; i < current->parameters.function_call_parameters.current_index; i++){
-					three_addr_var_t* parameter = dynamic_array_get_at(&(current->parameters.function_call_parameters), i);
-
-					//This should never be null so we don't need to check
-					add_live_range_to_use_set(parameter->associated_live_range, basic_block);
-				}
-
-				//Now the destination if one exists
-				if(current->operands.x86.destination_register != NULL){
-					add_live_range_to_def_set(current->operands.x86.destination_register->associated_live_range, basic_block);
-				}
-
-				//Now the error destination as well if one exists
-				if(current->operands.x86.destination_register2 != NULL){
-					add_live_range_to_def_set(current->operands.x86.destination_register2->associated_live_range, basic_block);
-				}
-
-				break;
-
-			default:
-				//Add all of the source *first*
-				if(current->operands.x86.source_register1 != NULL){
-					add_live_range_to_use_set(current->operands.x86.source_register1->associated_live_range, basic_block);
-				}
-
-				if(current->operands.x86.source_register2 != NULL){
-					add_live_range_to_use_set(current->operands.x86.source_register2->associated_live_range, basic_block);
-				}
-
-				if(current->operands.x86.address_register1 != NULL){
-					add_live_range_to_use_set(current->operands.x86.address_register1->associated_live_range, basic_block);
-				}
-
-				if(current->operands.x86.address_register2 != NULL){
-					add_live_range_to_use_set(current->operands.x86.address_register2->associated_live_range, basic_block);
-				}
-
-				/**
-				 * Now handle the destination registers. For the second destination this is easy because
-				 * it can only ever be assigned. For the first destination, there is some nuance
-				 * because it can be treated as an operand also
-				 */
-				if(current->operands.x86.destination_register != NULL){
-					live_range_t* destination_lr = current->operands.x86.destination_register->associated_live_range;
-
-					/**
-					 * Handle the case where it's also an operand(think add, sub, etc). If this is
-					 * the case, then it is essential that the use comes first
-					 */
-					if(is_destination_also_operand(current) == TRUE){
-						add_live_range_to_use_set(destination_lr, basic_block);
-						add_live_range_to_def_set(destination_lr, basic_block);
-
-					//If we get all the way to here, then it was truly assigned
-					} else {
-						add_live_range_to_def_set(destination_lr, basic_block);
-					}
-				}
-
-				//This one is easier, if it's not null then it was assigned
-				if(current->operands.x86.destination_register2 != NULL){
-					add_live_range_to_def_set(current->operands.x86.destination_register2->associated_live_range, basic_block);
-				}
-					
-				break;
-		}
-
-		//Advance it down
 		current = current->next_statement;
 	}
 }
@@ -2141,205 +2191,6 @@ static void precolor_function(basic_block_t* function_entry, dynamic_array_t* ge
 
 		//Push onto the next statement
 		cursor = cursor->direct_successor;
-	}
-}
-
-
-/**
- * Reusable inline helper to update the use/assign sets for a given instruction. Some instructions have special
- * values like additional destinations and parameters. All special cases are handled in here
- */
-static inline void update_use_and_assign_sets_for_instruction(basic_block_t* block, instruction_t* instruction){
-	switch(instruction->instruction_type){
-		/**
-		 * For a phi-function we can skip it, it won't affect us
-		 */
-		case PHI_FUNCTION: {
-			break;
-		}
-			
-		/**
-		 * These instructions have assignees who are also used. We always
-		 * count the RHS(uses) first before the assignments
-		 */
-		case INCB:
-		case INCW:
-		case INCL:
-		case INCQ:
-		case DECB:
-		case DECW:
-		case DECL:
-		case DECQ:
-		case NEGB:
-		case NEGW:
-		case NEGL:
-		case NEGQ: {
-			//The use comes first
-			add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
-
-			//And then the assignment
-			add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
-			break;
-		}
-
-		/**
-		 * PXOR/XORQ clear is a very unique case because it is used to define a register. In this
-		 * one case, the destination will come first, and then the use
-		 */
-		case PXOR_CLEAR:
-		case XORQ_CLEAR:
-		case XORL_CLEAR:
-		case XORW_CLEAR:
-		case XORB_CLEAR: {
-			//Do the def first(very unique)
-			add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
-
-			//And then the use
-			add_live_range_to_use_set(instruction->operands.x86.destination_register->associated_live_range, block);
-
-			break;
-		}
-
-		/**
-		 * Function calls have a destination that was assigned and parameters that need
-		 * to be accounted for. Like always, we *must* handle the sources before the destination
-		 */
-		case CALL: {
-			/**
-			 * Do all of the parameters first
-			 */
-			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
-				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
-				add_live_range_to_use_set(parameter->associated_live_range, block);
-			}
-
-			/**
-			 * Now the destination if one exists
-			 */
-			if(instruction->operands.x86.destination_register != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
-			}
-
-			/**
-			 * Add the error destination too if one exists
-			 */
-			if(instruction->operands.x86.destination_register2 != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
-			}
-
-			break;
-		}
-
-		/**
-		 * Indirect function calls have a destination that was assigned and parameters that need
-		 * to be accounted for, as well as a source register that holds the function pointer for
-		 * us. Like always, we *must* handle the sources before the destination
-		 */
-		case INDIRECT_CALL: {
-			/**
-			 * First add the function pointer as a use
-			 */
-			add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
-
-			/**
-			 * Then spin through all of the parameters
-			 */
-			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
-				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
-				add_live_range_to_use_set(parameter->associated_live_range, block);
-			}
-
-			/**
-			 * Add the destination if one exists
-			 */
-			if(instruction->operands.x86.destination_register != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
-			}
-
-			/**
-			 * Add the second(error) destination if one exists
-			 */
-			if(instruction->operands.x86.destination_register2 != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
-			}
-
-			break;
-		}
-
-		/**
-		 * System call statements accept parameters and return through a register as well
-		 */
-		case SYSTEM_CALL: {
-			/**
-			 * Do all of the parameters first
-			 */
-			for(int32_t i = 0; i < instruction->parameters.function_call_parameters.current_index; i++){
-				three_addr_var_t* parameter = dynamic_array_get_at(&(instruction->parameters.function_call_parameters), i);
-				add_live_range_to_use_set(parameter->associated_live_range, block);
-			}
-
-			/**
-			 * Now the destination if one exists
-			 */
-			if(instruction->operands.x86.destination_register != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register->associated_live_range, block);
-			}
-
-			break;
-		}
-
-		default: {
-			if(instruction->operands.x86.source_register1 != NULL){
-				add_live_range_to_use_set(instruction->operands.x86.source_register1->associated_live_range, block);
-			}
-
-			if(instruction->operands.x86.source_register2 != NULL){
-				add_live_range_to_use_set(instruction->operands.x86.source_register2->associated_live_range, block);
-			}
-
-			if(instruction->operands.x86.address_register1 != NULL){
-				add_live_range_to_use_set(instruction->operands.x86.address_register1->associated_live_range, block);
-			}
-
-			if(instruction->operands.x86.address_register2 != NULL){
-				add_live_range_to_use_set(instruction->operands.x86.address_register2->associated_live_range, block);
-			}
-
-			if(instruction->operands.x86.higher_order_dividend_bits != NULL){
-				add_live_range_to_use_set(instruction->operands.x86.higher_order_dividend_bits->associated_live_range, block);
-			}
-
-			/**
-			 * Now handle the destination registers. For the second destination this is easy because
-			 * it can only ever be assigned. For the first destination, there is some nuance
-			 * because it can be treated as an operand also
-			 */
-			if(instruction->operands.x86.destination_register != NULL){
-				live_range_t* destination_lr = instruction->operands.x86.destination_register->associated_live_range;
-
-				/**
-				 * Handle the case where it's also an operand(think add, sub, etc). If this is
-				 * the case, then it is essential that the use comes first
-				 */
-				if(is_destination_also_operand(instruction) == TRUE){
-					add_live_range_to_use_set(destination_lr, block);
-					add_live_range_to_def_set(destination_lr, block);
-
-				//If we get all the way to here, then it was truly assigned
-				} else {
-					add_live_range_to_def_set(destination_lr, block);
-				}
-			}
-
-			/**
-			 * This one is easier, if it's not null then it was assigned
-			 */
-			if(instruction->operands.x86.destination_register2 != NULL){
-				add_live_range_to_def_set(instruction->operands.x86.destination_register2->associated_live_range, block);
-			}
-				
-			break;
-		}
 	}
 }
 
