@@ -37,6 +37,13 @@ const sse_register_t sse_parameter_registers[] = {XMM0, XMM1, XMM2, XMM3, XMM4, 
 const general_purpose_register_t syscall_parameter_registers[] = {RAX, RDI, RSI, RDX, R10, R8, R9};
 
 /**
+ * Maintain a list of the registers that a syscall instruction will clobber. If LRs with these registers
+ * remain live across the syscall boundary, we will need to emit push/pop around the syscall to save and
+ * restore
+ */
+const general_purpose_register_t sycall_clobbered_registers[] = {RAX, RCX, R11};
+
+/**
  * Our dummy push register(if one is needed) will always be R12 for caller
  * saving and r8 for callee saving
  */
@@ -274,46 +281,6 @@ static inline live_range_class_t get_live_range_class_for_variable(three_addr_va
 		default:
 			printf("Fatal internal compiler error: undefined variable size of %d given for live range class determination\n", variable->variable_size);
 			exit(1);
-	}
-}
-
-
-/**
- * Is the given general purpose register caller saved?
- */
-static inline u_int8_t is_general_purpose_register_caller_saved(general_purpose_register_t reg){
-	switch(reg){
-		case RAX:
-		case RDI:
-		case RSI:
-		case RDX:
-		case RCX:
-		case R8:
-		case R9:
-		case R10:
-		case R11:
-			return TRUE;
-		default:
-			return FALSE;
-	}
-}
-
-
-/**
- * Is the given general purpose register callee saved?
- */
-static inline u_int8_t is_general_purpose_register_callee_saved(general_purpose_register_t reg){
-	//This is all determined based on the register type
-	switch(reg){
-		case RBX:
-		case RBP:
-		case R12:
-		case R13:
-		case R14:
-		case R15:
-			return TRUE;
-		default:
-			return FALSE;
 	}
 }
 
