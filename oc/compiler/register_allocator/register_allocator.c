@@ -31,6 +31,12 @@ const general_purpose_register_t gen_purpose_parameter_registers[] = {RDI, RSI, 
 const sse_register_t sse_parameter_registers[] = {XMM0, XMM1, XMM2, XMM3, XMM4, XMM5, XMM6, XMM7};
 
 /**
+ * For precoloring our syscall parameters. Note the difference between syscalls and regular calls. This
+ * is a difference that will need to be respected throughout the system
+ */
+const general_purpose_register_t syscall_parameter_registers[] = {RAX, RDI, RSI, RDX, R10, R8, R9};
+
+/**
  * Our dummy push register(if one is needed) will always be R12 for caller
  * saving and r8 for callee saving
  */
@@ -2099,10 +2105,19 @@ static void precolor_instruction(instruction_t* instruction){
 		}
 
 		//TODO NEED TO DO THIS FOR SYSCALLS
+		//
+		/**
+		 * System call statements require precoloring for their return values and their parameters
+		 */
+		case SYSTEM_CALL: {
+			/**
+			 * A sy
+			 */
+						//TODO
 
+			break;
+		}
 
-
-		//Function calls always return through rax
 		case CALL:
 		case INDIRECT_CALL: {
 			//We could have a void return, but usually we'll give something
