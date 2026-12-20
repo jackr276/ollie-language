@@ -10108,7 +10108,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
  * This function returns true if we were able to optimize at least one branching assignment and false if we
  * were not
  */
-static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks){
+static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
+	/**
+	 * Before going forward, we'll need to update the control flow relations for this given function. We rely
+	 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+	 */
+	recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
+
 	/**
 	 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
 	 * time we try to optimize this
@@ -11217,8 +11223,7 @@ static void simplify(cfg_t* cfg){
 		/**
 		 * TODO DOCUMENT
 		 */
-		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
-		if(optimize_branching_assignments_where_possible(function_blocks) == TRUE){
+		if(optimize_branching_assignments_where_possible(function_blocks, function_entry, function_exit) == TRUE){
 			/**
 			 * We need to recompute all control flow relations ones before running mark and sweep and then
 			 * again after in the event that we have a further control flow simplification
