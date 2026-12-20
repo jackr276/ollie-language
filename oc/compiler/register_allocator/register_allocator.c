@@ -2193,7 +2193,7 @@ static void compute_block_level_used_and_assigned_sets(basic_block_t* block){
 			 * to be accounted for, as well as a source register that holds the function pointer for
 			 * us. Like always, we *must* handle the sources before the destination
 			 */
-			case INDIRECT_CALL:
+			case INDIRECT_CALL: {
 				/**
 				 * First add the function pointer as a use
 				 */
@@ -2222,6 +2222,29 @@ static void compute_block_level_used_and_assigned_sets(basic_block_t* block){
 				}
 
 				break;
+			}
+
+			/**
+			 * System call statements accept parameters and return through a register as well
+			 */
+			case SYSTEM_CALL: {
+				/**
+				 * Do all of the parameters first
+				 */
+				for(int32_t i = 0; i < cursor->parameters.function_call_parameters.current_index; i++){
+					three_addr_var_t* parameter = dynamic_array_get_at(&(cursor->parameters.function_call_parameters), i);
+					add_live_range_to_use_set(parameter->associated_live_range, block);
+				}
+
+				/**
+				 * Now the destination if one exists
+				 */
+				if(cursor->operands.x86.destination_register != NULL){
+					add_live_range_to_def_set(cursor->operands.x86.destination_register->associated_live_range, block);
+				}
+
+				break;
+			}
 
 			default: {
 				if(cursor->operands.x86.source_register1 != NULL){
