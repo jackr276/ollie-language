@@ -1755,15 +1755,16 @@ static void calculate_target_interference_in_block(basic_block_t* block, live_ra
 	//Get the specific live_now bucket based on the target class
 	dynamic_array_t target_live_now = get_live_ranges_from_given_class(&(block->live_out), target_class);
 
-	//We will crawl our way up backwards through the CFG
+	/**
+	 * We will crawl our way up backwards through the CFG
+	 */
 	instruction_t* operation = block->exit_statement;
-
-	//Run through backwards
 	while(operation != NULL){
-		//If we have an exact copy operation, we can
-		//skip it as it won't create any interference
+		/**
+		 * If we have an exact copy operation, we can
+		 * skip it as it won't create any interference
+		 */
 		if(operation->instruction_type == PHI_FUNCTION){
-			//Skip it
 			operation = operation->previous_statement;
 			continue;
 		}
@@ -1866,12 +1867,11 @@ static void calculate_target_interference_in_block(basic_block_t* block, live_ra
 		 * SPECIAL CASES:
 		 *
 		 * Function calls(direct/indirect) have function parameters that are being used
-		 *
-		 * TODO UPDATE THIS
 		 */
 		switch(operation->instruction_type){
+			case SYSTEM_CALL:
 			case CALL:
-			case INDIRECT_CALL:
+			case INDIRECT_CALL: {
 				//Let's go through all of these and add them to LIVE_NOW
 				for(int32_t i = 0; i < operation->parameters.function_call_parameters.current_index; i++){
 					//Extract the variable
@@ -1884,6 +1884,7 @@ static void calculate_target_interference_in_block(basic_block_t* block, live_ra
 				}
 
 				break;
+			}
 
 			//By default do nothing
 			default:
@@ -2042,7 +2043,7 @@ static void precolor_instruction(instruction_t* instruction){
 		case SHRB:
 		case SHRW:
 		case SHRL:
-		case SHRQ:
+		case SHRQ: {
 			//Do we have a register source?
 			if(instruction->operands.x86.source_register1 != NULL){
 				//Due to a quirk in old x86, shift instructions must have their source in RCX
@@ -2050,6 +2051,7 @@ static void precolor_instruction(instruction_t* instruction){
 			}
 		
 			break;
+		}
 
 		/**
 		 * These converter instructions only operate on general purpose registers
@@ -2058,7 +2060,7 @@ static void precolor_instruction(instruction_t* instruction){
 		case CQTO:
 		case CLTD:
 		case CWTL:
-		case CBTW:
+		case CBTW: {
 			//Source is always %RAX
 			instruction->operands.x86.source_register1->associated_live_range->reg.gen_purpose = RAX;
 
@@ -2068,8 +2070,8 @@ static void precolor_instruction(instruction_t* instruction){
 
 			//Higher order bits
 			instruction->operands.x86.destination_register2->associated_live_range->reg.gen_purpose = RDX;
-
 			break;
+		}
 
 		case DIVB:
 		case DIVW:
@@ -2078,7 +2080,7 @@ static void precolor_instruction(instruction_t* instruction){
 		case IDIVB:
 		case IDIVW:
 		case IDIVL:
-		case IDIVQ:
+		case IDIVQ: {
 			//The dividend is in RAX
 			instruction->operands.x86.source_register1->associated_live_range->reg.gen_purpose = RAX;
 
@@ -2093,8 +2095,8 @@ static void precolor_instruction(instruction_t* instruction){
 
 			//The second destination register is the remainder, and is in RDX
 			instruction->operands.x86.destination_register2->associated_live_range->reg.gen_purpose = RDX;
-
 			break;
+		}
 
 		//TODO NEED TO DO THIS FOR SYSCALLS
 
@@ -2102,7 +2104,7 @@ static void precolor_instruction(instruction_t* instruction){
 
 		//Function calls always return through rax
 		case CALL:
-		case INDIRECT_CALL:
+		case INDIRECT_CALL: {
 			//We could have a void return, but usually we'll give something
 			if(instruction->operands.x86.destination_register != NULL){
 				//Go based on the type
@@ -2152,6 +2154,7 @@ static void precolor_instruction(instruction_t* instruction){
 			}
 
 			break;
+		}
 
 		//Most of the time we will get here
 		default:
