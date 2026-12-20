@@ -1081,6 +1081,8 @@ static inline void build_dominator_trees(dynamic_array_t* function_blocks){
 		//Grab out whatever block we're on
 		basic_block_t* current = dynamic_array_get_at(function_blocks, i);
 
+		printf("CHECKING BLOCK .L%d\n", current->block_id);
+
 		/**
 		 * We will find this block's "immediate dominator". Once we have that,
 		 * we will add this block to the "dominator children" set of said immediate
@@ -1095,6 +1097,8 @@ static inline void build_dominator_trees(dynamic_array_t* function_blocks){
 		 */
 		if(immediate_dominator != NULL){
 			add_dominator_child(immediate_dominator, current);
+		} else {
+			printf(".L%d HAS NO IDOM", current->block_id);
 		}
 	}
 }

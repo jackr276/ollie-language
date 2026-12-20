@@ -11217,6 +11217,7 @@ static void simplify(cfg_t* cfg){
 		/**
 		 * TODO DOCUMENT
 		 */
+		recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
 		if(optimize_branching_assignments_where_possible(function_blocks) == TRUE){
 			/**
 			 * We need to recompute all control flow relations ones before running mark and sweep and then
