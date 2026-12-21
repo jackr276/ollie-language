@@ -3971,8 +3971,14 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 		if(live_after_lr->live_range_class != LIVE_RANGE_CLASS_GEN_PURPOSE){
 			continue;
 		}
-	}
 
+		/**
+		 * If this register is syscall clobbered then we need to save it
+		 */
+		if(is_register_syscall_clobbered(live_after_lr->reg.gen_purpose) == TRUE){
+			printf("TODO HERE\n");
+		}
+	}
 
 	/**
 	 * Give back whatever the last instruction is so that the caller knows where to pick its
