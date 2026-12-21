@@ -75,4 +75,20 @@ static inline u_int8_t is_general_purpose_register_callee_saved(general_purpose_
 	}
 }
 
+
+/**
+ * Will the given register be clobbered by a syscall?
+ *
+ */
+static inline u_int8_t is_register_syscall_clobbered(general_purpose_register_t reg){
+	switch(reg){
+		case RAX:
+		case RCX:
+		case R11:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
 #endif /* X86_GENPURPOSE_REGISTERS_H */

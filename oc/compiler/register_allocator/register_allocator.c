@@ -37,13 +37,6 @@ const sse_register_t sse_parameter_registers[] = {XMM0, XMM1, XMM2, XMM3, XMM4, 
 const general_purpose_register_t syscall_parameter_registers[] = {RAX, RDI, RSI, RDX, R10, R8, R9};
 
 /**
- * Maintain a list of the registers that a syscall instruction will clobber. If LRs with these registers
- * remain live across the syscall boundary, we will need to emit push/pop around the syscall to save and
- * restore
- */
-const general_purpose_register_t sycall_clobbered_registers[] = {RAX, RCX, R11};
-
-/**
  * Our dummy push register(if one is needed) will always be R12 for caller
  * saving and r8 for callee saving
  */
@@ -3786,8 +3779,6 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(function_call->block_contained_in, function_call);
 
-	//TODO IS THERE A BETTER WAY TO DO THE BELOW??J
-
 	/**
 	 * Now we will run through every live range in live_after and check if it is caller-saved or not
 	 * We are not able to fine-tune things here like we are in the the direct call unfortunately
@@ -3964,11 +3955,8 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 	/**
 	 * Now we need to get the set of all live ranges that are alive after the syscall. These are the 
 	 * live ranges that we want to have survive after the syscall itself executes
-	 *
-	 * TODO DOUBLE CHECK THAT DELETION
 	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(block, syscall_instruction);
-	dynamic_array_delete(&live_after, destination_lr);
 
 	/**
 	 * Now spin through all of the live after live ranges and see if we have any that
