@@ -4041,14 +4041,6 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 		if(live_after_lr->live_range_class != LIVE_RANGE_CLASS_GEN_PURPOSE){
 			continue;
 		}
-	
-		for(int32_t j = 0; j < 3; j++){
-			if()
-
-
-		}
-
-
 	}
 
 
