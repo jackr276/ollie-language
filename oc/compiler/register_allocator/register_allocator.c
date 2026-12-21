@@ -1356,16 +1356,16 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	}
 
 	/**
-	 * TODO EXPERIMENTAL
+	 * Our "operation" should now be the "stopper" operation. The last thing that we need to do from here is
+	 * remove it's destination LR(s) from the live after set.
 	 */
 	if(operation->operands.x86.destination_register != NULL){
-		if(is_destination_also_operand(operation) == TRUE){
-			add_live_now_live_range(operation->operands.x86.destination_register->associated_live_range, &live_after);
-		} else {
-			dynamic_array_delete(&live_after, operation->operands.x86.destination_register->associated_live_range);
-		}
+		dynamic_array_delete(&live_after, operation->operands.x86.destination_register->associated_live_range);
 	}
 
+	/**
+	 * Do the same thing if we have a second destination register
+	 */
 	if(operation->operands.x86.destination_register2 != NULL){
 		dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
 	}
