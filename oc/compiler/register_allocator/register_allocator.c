@@ -3552,30 +3552,6 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 	 */
 	u_int32_t gp_caller_saved_space = 0;
 
-	//Grab out this LR for reference later on. Remember that this is nullable, so we 
-	//need to account for that
-	live_range_t* destination_lr = NULL;
-	live_range_t* error_lr = NULL;
-
-	//What type of LR is the destination register
-	live_range_class_t destination_lr_class;
-	
-	//Assign if it's not null
-	if(function_call->operands.x86.destination_register != NULL){
-		//Extract the destination LR for our uses later
-		destination_lr = function_call->operands.x86.destination_register->associated_live_range;
-
-		//Cache the class as well
-		destination_lr_class = destination_lr->live_range_class;
-	}
-
-	//Assign the error LR if it's also non-null
-	if(function_call->operands.x86.destination_register2 != NULL){
-		//Extract this for later. We don't need to worry about the class - it's always gen purpose
-		error_lr = function_call->operands.x86.destination_register2->associated_live_range;
-	}
-
-
 	/**
 	 * Keep track of what is immediately before and after
 	 * our stack param setup. In the event that there
@@ -3625,38 +3601,20 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 	 * and check if we need to save any registers from that set
 	 */
 	for(int32_t i = 0; i < live_after.current_index; i++){
-		//Extract it
 		live_range_t* lr = dynamic_array_get_at(&live_after, i);
 
-		//Holders for our different register types
-		general_purpose_register_t general_purpose_reg;
-		sse_register_t sse_reg;
+		switch(lr->live_range_class){ 
+			case LIVE_RANGE_CLASS_GEN_PURPOSE: {
+				/**
+				 * Get the general purpose register out for ease of use
+				 */
+				general_purpose_register_t general_purpose_reg = lr->reg.gen_purpose;
 
-		//Go based on the class that we've got
-		switch(lr->live_range_class){
-			case LIVE_RANGE_CLASS_GEN_PURPOSE:
-				//Extract the general purpose register
-				general_purpose_reg = lr->reg.gen_purpose;
-
-				//If it's not caller-saved, it's irrelevant to us
+				/**
+				 * If it's not caller-saved, it's irrelevant to us
+				 */
 				if(is_general_purpose_register_caller_saved(general_purpose_reg) == FALSE){
 					continue;
-				}
-
-				//There's also no point in saving this. This could happen if we have precoloring
-				//We'll only check this if the classes match though
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
-					//Skip it
-					if(general_purpose_reg == destination_lr->reg.gen_purpose){
-						//continue;
-					}
-				}
-
-				//There's also no point in saving the error LR if real. This could happen if we have precoloring
-				if(error_lr != NULL){
-					if(general_purpose_reg == error_lr->reg.gen_purpose){
-						//continue;
-					}
 				}
 
 				/**
@@ -3671,29 +3629,25 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 					}
 
 					/**
-					 * We have seen 8 more bytes that we need to save
+					 * We have seen 8 more bytes that we need to save. We can now 
+					 * add this to our list of general purpose LRs to save
 					 */
 					gp_caller_saved_space += 8;
-
-					//Add this into our list of GP LRs to save
 					dynamic_array_add(&general_purpose_lrs_to_save, lr);
 				}
 
 				break;
+			}
 
-			//We know that *all* SSE registers are caller saved. As such, we will
-			//need to save anything/everything that is live after for these
-			case LIVE_RANGE_CLASS_SSE:
-				//Extract the SSE register
-				sse_reg = lr->reg.sse_reg;
-
-				//There's also no point in saving this. This could happen if we have precoloring
-				//We'll only check this if the classes match though
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
-					if(sse_reg == destination_lr->reg.sse_reg){
-						//continue;
-					}
-				}
+			/**
+			 * We know that *all* SSE registers are caller saved. As such, we will
+			 * need to save anything/everything that is live after for these
+			 */
+			case LIVE_RANGE_CLASS_SSE: {
+				/**
+				 * Extract the SSE register
+				 */
+				sse_register_t sse_reg = lr->reg.sse_reg;
 
 				/**
 				 * Once we get past here, we know that we need to save this
@@ -3701,16 +3655,15 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 				 * value it has that we're relying on would not survive the call
 				 */
 				if(get_bitmap_at_index(callee->assigned_sse_registers, sse_reg - 1) == TRUE){
-					//Allocate here if need be
 					if(SSE_lrs_to_save.internal_array == NULL){
 						SSE_lrs_to_save = dynamic_array_alloc();
 					}
 
-					//Add this into our list of GP LRs to save
 					dynamic_array_add(&SSE_lrs_to_save, lr);
 				}
 
 				break;
+			}
 		}
 	}
 
