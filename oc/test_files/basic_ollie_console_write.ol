@@ -5,7 +5,7 @@
 
 
 pub fn write_string(string:char*, length:i32) -> i32 {
-	ret <i32>syscall(1, 1, <u64>string, length);
+	ret <i32>syscall(1, 1, string, length);
 }
 
 
