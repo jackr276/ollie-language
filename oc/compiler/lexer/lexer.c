@@ -1681,7 +1681,9 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				break;
 
 			case IN_STRING:
-				//If we see the end of the string
+				/**
+				 * Once we've seen the double quotes we're at the end of a string
+				 */
 				if(ch == '"'){ 
 					lex_item.tok = STR_CONST;
 					lex_item.lexeme = lexeme;
@@ -1690,17 +1692,15 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 
 					//IMPORTANT - reset the state here
 					current_state = IN_START;
+				}
 
-				//Escape char
-				} else if (ch == '\\'){
-					//Consume the next character, whatever it is
-					is_whitespace(fgetc(fl), &line_number);
-
-				} else {
-					//Otherwise we'll just keep adding here
-					//Just for line counting
-					is_whitespace(ch, &line_number);
+				/**
+				 * We need to be able to handle escape characters accordingly
+				 */
+				if(ch != '\\'){
 					dynamic_string_add_char_to_back(&lexeme, ch);
+				} else {
+					//TODO ESCAPE CHARACTER HANDLING
 				}
 
 				break;
