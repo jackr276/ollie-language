@@ -1202,16 +1202,22 @@ static void reset_all_live_ranges(dynamic_array_t* live_ranges){
  * that will survive "after" a function runs
  *
  * Algorithm:
- * 	create an interference graph
- * 	for each block b:
- * 		LIVEAFTER <- LIVEOUT(b)
- * 		for each operation with form op LA, LB -> LC:
-* 			if operation = stopper:
- * 				exit
- * 			for each LRi in LIVEAFTER:
- * 				add(LC, LRi) to Interference Graph E 
- * 			remove LC from LIVEAFTER 
- * 			Add LA an LB to LIVEAFTER 
+ * 	live_after = live_out
+ * 	cursor <- exit instruction
+ * 	while cursor not null and cursor not "stopper":
+ * 		for each destination LRi in cursor:
+ * 			remove LRi from live_after
+ * 		for each operand LRi in cursor:
+ * 			add LRi to live_after
+ *
+ * 		cursor = cursor->previous
+ *
+ * 	for each destination LRi in "stopper":
+ * 		remove LRi from live after
+ *
+ * Note the end part which is very important. We want to remove the destination(s) of the stopper
+ * instruction from live_after. We do this because, since those are going to be assigned by the
+ * stopper, we do not need to account for them inside of the live after set
  */
 static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, instruction_t* instruction){
 	/**
@@ -1363,7 +1369,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	if(operation->operands.x86.destination_register2 != NULL){
 		dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
 	}
-
 
 	return live_after;
 }
@@ -3643,14 +3648,14 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
 					//Skip it
 					if(general_purpose_reg == destination_lr->reg.gen_purpose){
-						continue;
+						//continue;
 					}
 				}
 
 				//There's also no point in saving the error LR if real. This could happen if we have precoloring
 				if(error_lr != NULL){
 					if(general_purpose_reg == error_lr->reg.gen_purpose){
-						continue;
+						//continue;
 					}
 				}
 
@@ -3686,7 +3691,7 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 				//We'll only check this if the classes match though
 				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
 					if(sse_reg == destination_lr->reg.sse_reg){
-						continue;
+						//continue;
 					}
 				}
 
@@ -3926,14 +3931,14 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 				//does, we'll bail
 				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
 					if(destination_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						continue;
+						//continue;
 					}
 				}
 
 				//Skip over the error LR here as well
 				if(error_lr != NULL){
 					if(error_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						continue;
+						//continue;
 					}
 				}
 
@@ -3958,7 +3963,7 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 				//does, we'll bail
 				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
 					if(destination_lr->reg.sse_reg == lr->reg.sse_reg){
-						continue;
+						//continue;
 					}
 				}
 
