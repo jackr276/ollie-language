@@ -68,6 +68,17 @@ typedef enum {
 } coalescence_result_t;
 
 
+/**
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
+ */
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
+
+
 // ============================================================= Printing Utilities =====================================================
 /**
  * Run through using the direct successor strategy and print all ordered blocks.
@@ -1191,16 +1202,22 @@ static void reset_all_live_ranges(dynamic_array_t* live_ranges){
  * that will survive "after" a function runs
  *
  * Algorithm:
- * 	create an interference graph
- * 	for each block b:
- * 		LIVEAFTER <- LIVEOUT(b)
- * 		for each operation with form op LA, LB -> LC:
-* 			if operation = stopper:
- * 				exit
- * 			for each LRi in LIVEAFTER:
- * 				add(LC, LRi) to Interference Graph E 
- * 			remove LC from LIVEAFTER 
- * 			Add LA an LB to LIVEAFTER 
+ * 	live_after = live_out
+ * 	cursor <- exit instruction
+ * 	while cursor not null and cursor not "stopper":
+ * 		for each destination LRi in cursor:
+ * 			remove LRi from live_after
+ * 		for each operand LRi in cursor:
+ * 			add LRi to live_after
+ *
+ * 		cursor = cursor->previous
+ *
+ * 	for each destination LRi in "stopper":
+ * 		remove LRi from live after
+ *
+ * Note the end part which is very important. We want to remove the destination(s) of the stopper
+ * instruction from live_after. We do this because, since those are going to be assigned by the
+ * stopper, we do not need to account for them inside of the live after set
  */
 static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, instruction_t* instruction){
 	/**
@@ -1210,16 +1227,16 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	 */
 	dynamic_array_t live_after = clone_dynamic_array(&(block->live_out));
 
-	//We will crawl our way up backwards through the CFG
+	/**
+	 * Crawl our way backwards through the entire block
+	 */
 	instruction_t* operation = block->exit_statement;
-
-	//Run through backwards until we reach the instruction that
-	//will stop us
 	while(operation != NULL && operation != instruction){
-		//If we have an exact copy operation, we can
-		//skip it as it won't create any interference
+		/**
+		 * All phi operations are now irrelevant and can
+		 * be skipped
+		 */
 		if(operation->instruction_type == PHI_FUNCTION){
-			//Skip it
 			operation = operation->previous_statement;
 			continue;
 		}
@@ -1245,7 +1262,9 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 			 * *not* delete this after we add our interference
 			 */
 			if(is_destination_also_operand(operation) == TRUE){
-				//Since this is *also* an operand, it needs to be added to the LIVE_NOW array. It would not be picked up any other way
+				/**
+				 * Since this is *also* an operand, it needs to be added to the LIVE_NOW array. It would not be picked up any other way
+				 */
 				add_live_now_live_range(operation->operands.x86.destination_register->associated_live_range, &live_after);
 
 			/**
@@ -1264,7 +1283,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 * unlike the first, will never have any dual purpose, so we can just add the interference and delete
 		 */
 		if(operation->operands.x86.destination_register2 != NULL){
-			//And then scrap it from live_now
 			dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
 		}
 
@@ -1305,15 +1323,12 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		switch(operation->instruction_type){
 			case CALL:
 			case INDIRECT_CALL: {
-				//Grab it out
+				/**
+				 * Spin through all parameters and add to LIVE_NOW
+				 */
 				dynamic_array_t* operation_function_parameters = &(operation->parameters.function_call_parameters);
-
-				//Let's go through all of these and add them to LIVE_NOW
 				for(int32_t i = 0; i < operation_function_parameters->current_index; i++){
-					//Extract the variable
 					three_addr_var_t* variable = dynamic_array_get_at(operation_function_parameters, i);
-
-					//Add it to live_now
 					add_live_now_live_range(variable->associated_live_range, &live_after);
 				}
 
@@ -1321,15 +1336,40 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 			}
 
 			//By default do nothing
-			default:
+			default: {
 				break;
+			}
 		}
 
-		//Crawl back up by 1
+		/**
+		 * Work our way back up by 1
+		 */
 		operation = operation->previous_statement;
 	}
 
-	//And give it back
+	/**
+	 * This should *NEVER* happen - and if it does then something is very very wrong so we'll
+	 * trigger a panic
+	 */
+	if(operation == NULL){
+		trigger_ice_panic("Live After calculation hit top of block instead of stopping at an instruction\n");
+	}
+
+	/**
+	 * Our "operation" should now be the "stopper" operation. The last thing that we need to do from here is
+	 * remove it's destination LR(s) from the live after set.
+	 */
+	if(operation->operands.x86.destination_register != NULL){
+		dynamic_array_delete(&live_after, operation->operands.x86.destination_register->associated_live_range);
+	}
+
+	/**
+	 * Do the same thing if we have a second destination register
+	 */
+	if(operation->operands.x86.destination_register2 != NULL){
+		dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
+	}
+
 	return live_after;
 }
 
@@ -3512,30 +3552,6 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 	 */
 	u_int32_t gp_caller_saved_space = 0;
 
-	//Grab out this LR for reference later on. Remember that this is nullable, so we 
-	//need to account for that
-	live_range_t* destination_lr = NULL;
-	live_range_t* error_lr = NULL;
-
-	//What type of LR is the destination register
-	live_range_class_t destination_lr_class;
-	
-	//Assign if it's not null
-	if(function_call->operands.x86.destination_register != NULL){
-		//Extract the destination LR for our uses later
-		destination_lr = function_call->operands.x86.destination_register->associated_live_range;
-
-		//Cache the class as well
-		destination_lr_class = destination_lr->live_range_class;
-	}
-
-	//Assign the error LR if it's also non-null
-	if(function_call->operands.x86.destination_register2 != NULL){
-		//Extract this for later. We don't need to worry about the class - it's always gen purpose
-		error_lr = function_call->operands.x86.destination_register2->associated_live_range;
-	}
-
-
 	/**
 	 * Keep track of what is immediately before and after
 	 * our stack param setup. In the event that there
@@ -3574,49 +3590,31 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 	dynamic_array_t general_purpose_lrs_to_save = INITIALIZE_DYNAMIC_ARRAY;
 	dynamic_array_t SSE_lrs_to_save = INITIALIZE_DYNAMIC_ARRAY;
 
-	//Use the helper to calculate LIVE_AFTER up to but not including the actual function call
+	/**
+	 * Let the helper calculate live after up to the function call. Live after is the set of all live ranges
+	 * that are expected to be alive after the function call has executed
+	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(function_call->block_contained_in, function_call);
-	//We can remove the destination/error LRs from here, there's no point in keeping it in
-	dynamic_array_delete(&live_after, destination_lr);
-	dynamic_array_delete(&live_after, error_lr);
 
 	/**
 	 * Run through everything that is alive after this function runs(live_after)
 	 * and check if we need to save any registers from that set
 	 */
 	for(int32_t i = 0; i < live_after.current_index; i++){
-		//Extract it
 		live_range_t* lr = dynamic_array_get_at(&live_after, i);
 
-		//Holders for our different register types
-		general_purpose_register_t general_purpose_reg;
-		sse_register_t sse_reg;
+		switch(lr->live_range_class){ 
+			case LIVE_RANGE_CLASS_GEN_PURPOSE: {
+				/**
+				 * Get the general purpose register out for ease of use
+				 */
+				general_purpose_register_t general_purpose_reg = lr->reg.gen_purpose;
 
-		//Go based on the class that we've got
-		switch(lr->live_range_class){
-			case LIVE_RANGE_CLASS_GEN_PURPOSE:
-				//Extract the general purpose register
-				general_purpose_reg = lr->reg.gen_purpose;
-
-				//If it's not caller-saved, it's irrelevant to us
+				/**
+				 * If it's not caller-saved, it's irrelevant to us
+				 */
 				if(is_general_purpose_register_caller_saved(general_purpose_reg) == FALSE){
 					continue;
-				}
-
-				//There's also no point in saving this. This could happen if we have precoloring
-				//We'll only check this if the classes match though
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
-					//Skip it
-					if(general_purpose_reg == destination_lr->reg.gen_purpose){
-						continue;
-					}
-				}
-
-				//There's also no point in saving the error LR if real. This could happen if we have precoloring
-				if(error_lr != NULL){
-					if(general_purpose_reg == error_lr->reg.gen_purpose){
-						continue;
-					}
 				}
 
 				/**
@@ -3631,29 +3629,25 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 					}
 
 					/**
-					 * We have seen 8 more bytes that we need to save
+					 * We have seen 8 more bytes that we need to save. We can now 
+					 * add this to our list of general purpose LRs to save
 					 */
 					gp_caller_saved_space += 8;
-
-					//Add this into our list of GP LRs to save
 					dynamic_array_add(&general_purpose_lrs_to_save, lr);
 				}
 
 				break;
+			}
 
-			//We know that *all* SSE registers are caller saved. As such, we will
-			//need to save anything/everything that is live after for these
-			case LIVE_RANGE_CLASS_SSE:
-				//Extract the SSE register
-				sse_reg = lr->reg.sse_reg;
-
-				//There's also no point in saving this. This could happen if we have precoloring
-				//We'll only check this if the classes match though
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
-					if(sse_reg == destination_lr->reg.sse_reg){
-						continue;
-					}
-				}
+			/**
+			 * We know that *all* SSE registers are caller saved. As such, we will
+			 * need to save anything/everything that is live after for these
+			 */
+			case LIVE_RANGE_CLASS_SSE: {
+				/**
+				 * Extract the SSE register
+				 */
+				sse_register_t sse_reg = lr->reg.sse_reg;
 
 				/**
 				 * Once we get past here, we know that we need to save this
@@ -3661,16 +3655,15 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 				 * value it has that we're relying on would not survive the call
 				 */
 				if(get_bitmap_at_index(callee->assigned_sse_registers, sse_reg - 1) == TRUE){
-					//Allocate here if need be
 					if(SSE_lrs_to_save.internal_array == NULL){
 						SSE_lrs_to_save = dynamic_array_alloc();
 					}
 
-					//Add this into our list of GP LRs to save
 					dynamic_array_add(&SSE_lrs_to_save, lr);
 				}
 
 				break;
+			}
 		}
 	}
 
@@ -3775,19 +3768,13 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 		last_instruction = load_instruction;
 	}
 
-	//Free it up once done
+	/**
+	 * Free up any allocated temporary storage
+	 */
 	dynamic_array_dealloc(&live_after);
+	dynamic_array_dealloc(&general_purpose_lrs_to_save);
+	dynamic_array_dealloc(&SSE_lrs_to_save);
 
-	//Let's also free the temporary storage if need be
-	if(general_purpose_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&general_purpose_lrs_to_save);
-	}
-	
-	if(SSE_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&SSE_lrs_to_save);
-	}
-
-	//Return whatever this ended up being
 	return last_instruction;
 }
 
@@ -3802,35 +3789,12 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
  * sees fit. As such, the burden for saving all of these falls onto the caller here
  */
 static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_function_record_t* caller, instruction_t* function_call){
-	//Get the destination/error LRs. Remember that these are nullable
-	live_range_t* destination_lr = NULL;
-	live_range_t* error_lr = NULL;
-
-	//Also cache what the class of the destination LR is
-	live_range_class_t destination_lr_class;
-
 	/**
 	 * The total amount of caller saved space that we have. Remember this
 	 * must always be a multiple of 16
 	 */
 	u_int32_t gp_caller_saved_space = 0;
-
-	//Extract the actual function type
 	generic_type_t* function_type = function_call->operands.x86.source_register1->type;
-
-	//Extract if not null
-	if(function_call->operands.x86.destination_register != NULL){
-		destination_lr = function_call->operands.x86.destination_register->associated_live_range;
-
-		//What is the class
-		destination_lr_class = destination_lr->live_range_class;
-	}
-
-	//Extract the error LR if we have it as well
-	if(function_call->operands.x86.destination_register2 != NULL){
-		//Extract here. This is always general purpose(%rdx)
-		error_lr = function_call->operands.x86.destination_register2->associated_live_range;
-	}
 
 	/**
 	 * Maintain dynamic arrays that are(as of yet) unallocated. We will build
@@ -3865,44 +3829,36 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 		}
 	}
 
-	//Grab the live_after array for up to but not including the actual call
+	/**
+	 * Calculate live after for the block. Live after is the set of all live ranges that we expect to have
+	 * valid after the fucntion call executes
+	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(function_call->block_contained_in, function_call);
-	//Delete the destination/errors LRs from here as it will be assigned by the instruction anyway
-	dynamic_array_delete(&live_after, destination_lr);
-	dynamic_array_delete(&live_after, error_lr);
 
 	/**
 	 * Now we will run through every live range in live_after and check if it is caller-saved or not
 	 * We are not able to fine-tune things here like we are in the the direct call unfortunately
 	 */
 	for(int32_t i = 0; i < live_after.current_index; i++){
-		//Grab it out
 		live_range_t* lr = dynamic_array_get_at(&live_after, i);
 
-		//Go based on the given LR class
 		switch(lr->live_range_class){
-			case LIVE_RANGE_CLASS_GEN_PURPOSE:
-				//This register must be caller saved to be relevant
+			/**
+			 * Since we are dealing with an indirect call, we are not able to look into the callee to see
+			 * what registers it clobbers. As such, all caller saved registers that we come across in live
+			 * after are going to need to be saved
+			 */
+			case LIVE_RANGE_CLASS_GEN_PURPOSE: {
+				/**
+				 * This register must be caller saved to be relevant
+				 */
 				if(is_general_purpose_register_caller_saved(lr->reg.gen_purpose) == FALSE){
 					continue;
 				}
 
-				//Let's now check to see if it matches the function destination's register. If it
-				//does, we'll bail
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
-					if(destination_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						continue;
-					}
-				}
-
-				//Skip over the error LR here as well
-				if(error_lr != NULL){
-					if(error_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						continue;
-					}
-				}
-
-				//If we make it down here, then we need to save this LR
+				/**
+				 * If we make it down here, then we need to save this LR
+				 */
 				if(general_purpose_lrs_to_save.internal_array == NULL){
 					general_purpose_lrs_to_save = dynamic_array_alloc();
 				}
@@ -3911,31 +3867,25 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 				 * One more push = 8 more bytes on the stack
 				 */
 				gp_caller_saved_space += 8;
-
-				//Add it into the array
 				dynamic_array_add(&general_purpose_lrs_to_save, lr);
-
 				break;
+			}
 
-			//Remember that by default these are all caller saved
-			case LIVE_RANGE_CLASS_SSE:
-				//Let's now check to see if it matches the function destination's register. If it
-				//does, we'll bail
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
-					if(destination_lr->reg.sse_reg == lr->reg.sse_reg){
-						continue;
-					}
-				}
-
-				//If we make it down here then this is an LR that we need to save
+			/**
+			 * Remember that all SSE registers must be caller saved
+			 */
+			case LIVE_RANGE_CLASS_SSE: {
+				/**
+				 * If we make it down here then this is an LR that we need to save
+				 */
 				if(SSE_lrs_to_save.internal_array == NULL){
 					SSE_lrs_to_save = dynamic_array_alloc();
 				}
 
 				//Add it into the array
 				dynamic_array_add(&SSE_lrs_to_save, lr);
-
 				break;
+			}
 		}
 	}
 
@@ -4030,19 +3980,13 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 		last_instruction = load_instruction;
 	}
 
-	//Free it up once done
+	/**
+	 * Free up whatever we allocated
+	 */
 	dynamic_array_dealloc(&live_after);
-	
-	//If we had arrays to save, now is the time to deallocate them
-	if(general_purpose_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&general_purpose_lrs_to_save);
-	}
+	dynamic_array_dealloc(&general_purpose_lrs_to_save);
+	dynamic_array_dealloc(&SSE_lrs_to_save);
 
-	if(SSE_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&SSE_lrs_to_save);
-	}
-
-	//Return the last instruction to save time when drilling
 	return last_instruction;
 }
 
