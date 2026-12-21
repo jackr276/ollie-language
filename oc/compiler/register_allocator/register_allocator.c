@@ -3795,35 +3795,12 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
  * sees fit. As such, the burden for saving all of these falls onto the caller here
  */
 static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_function_record_t* caller, instruction_t* function_call){
-	//Get the destination/error LRs. Remember that these are nullable
-	live_range_t* destination_lr = NULL;
-	live_range_t* error_lr = NULL;
-
-	//Also cache what the class of the destination LR is
-	live_range_class_t destination_lr_class;
-
 	/**
 	 * The total amount of caller saved space that we have. Remember this
 	 * must always be a multiple of 16
 	 */
 	u_int32_t gp_caller_saved_space = 0;
-
-	//Extract the actual function type
 	generic_type_t* function_type = function_call->operands.x86.source_register1->type;
-
-	//Extract if not null
-	if(function_call->operands.x86.destination_register != NULL){
-		destination_lr = function_call->operands.x86.destination_register->associated_live_range;
-
-		//What is the class
-		destination_lr_class = destination_lr->live_range_class;
-	}
-
-	//Extract the error LR if we have it as well
-	if(function_call->operands.x86.destination_register2 != NULL){
-		//Extract here. This is always general purpose(%rdx)
-		error_lr = function_call->operands.x86.destination_register2->associated_live_range;
-	}
 
 	/**
 	 * Maintain dynamic arrays that are(as of yet) unallocated. We will build
@@ -3869,33 +3846,25 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 	 * We are not able to fine-tune things here like we are in the the direct call unfortunately
 	 */
 	for(int32_t i = 0; i < live_after.current_index; i++){
-		//Grab it out
 		live_range_t* lr = dynamic_array_get_at(&live_after, i);
 
-		//Go based on the given LR class
 		switch(lr->live_range_class){
-			case LIVE_RANGE_CLASS_GEN_PURPOSE:
-				//This register must be caller saved to be relevant
+			/**
+			 * Since we are dealing with an indirect call, we are not able to look into the callee to see
+			 * what registers it clobbers. As such, all caller saved registers that we come across in live
+			 * after are going to need to be saved
+			 */
+			case LIVE_RANGE_CLASS_GEN_PURPOSE: {
+				/**
+				 * This register must be caller saved to be relevant
+				 */
 				if(is_general_purpose_register_caller_saved(lr->reg.gen_purpose) == FALSE){
 					continue;
 				}
 
-				//Let's now check to see if it matches the function destination's register. If it
-				//does, we'll bail
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_GEN_PURPOSE){
-					if(destination_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						//continue;
-					}
-				}
-
-				//Skip over the error LR here as well
-				if(error_lr != NULL){
-					if(error_lr->reg.gen_purpose == lr->reg.gen_purpose){
-						//continue;
-					}
-				}
-
-				//If we make it down here, then we need to save this LR
+				/**
+				 * If we make it down here, then we need to save this LR
+				 */
 				if(general_purpose_lrs_to_save.internal_array == NULL){
 					general_purpose_lrs_to_save = dynamic_array_alloc();
 				}
@@ -3904,31 +3873,25 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 				 * One more push = 8 more bytes on the stack
 				 */
 				gp_caller_saved_space += 8;
-
-				//Add it into the array
 				dynamic_array_add(&general_purpose_lrs_to_save, lr);
-
 				break;
+			}
 
-			//Remember that by default these are all caller saved
-			case LIVE_RANGE_CLASS_SSE:
-				//Let's now check to see if it matches the function destination's register. If it
-				//does, we'll bail
-				if(destination_lr != NULL && destination_lr_class == LIVE_RANGE_CLASS_SSE){
-					if(destination_lr->reg.sse_reg == lr->reg.sse_reg){
-						//continue;
-					}
-				}
-
-				//If we make it down here then this is an LR that we need to save
+			/**
+			 * Remember that all SSE registers must be caller saved
+			 */
+			case LIVE_RANGE_CLASS_SSE: {
+				/**
+				 * If we make it down here then this is an LR that we need to save
+				 */
 				if(SSE_lrs_to_save.internal_array == NULL){
 					SSE_lrs_to_save = dynamic_array_alloc();
 				}
 
 				//Add it into the array
 				dynamic_array_add(&SSE_lrs_to_save, lr);
-
 				break;
+			}
 		}
 	}
 
@@ -4023,19 +3986,13 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 		last_instruction = load_instruction;
 	}
 
-	//Free it up once done
+	/**
+	 * Free up whatever we allocated
+	 */
 	dynamic_array_dealloc(&live_after);
-	
-	//If we had arrays to save, now is the time to deallocate them
-	if(general_purpose_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&general_purpose_lrs_to_save);
-	}
+	dynamic_array_dealloc(&general_purpose_lrs_to_save);
+	dynamic_array_dealloc(&SSE_lrs_to_save);
 
-	if(SSE_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&SSE_lrs_to_save);
-	}
-
-	//Return the last instruction to save time when drilling
 	return last_instruction;
 }
 
