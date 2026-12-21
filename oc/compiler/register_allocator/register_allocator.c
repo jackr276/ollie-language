@@ -68,6 +68,17 @@ typedef enum {
 } coalescence_result_t;
 
 
+/**
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
+ */
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
+
+
 // ============================================================= Printing Utilities =====================================================
 /**
  * Run through using the direct successor strategy and print all ordered blocks.
@@ -1329,6 +1340,30 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 */
 		operation = operation->previous_statement;
 	}
+
+	/**
+	 * This should *NEVER* happen - and if it does then something is very very wrong so we'll
+	 * trigger a panic
+	 */
+	if(operation == NULL){
+		trigger_ice_panic("Live After calculation hit top of block instead of stopping at an instruction\n");
+	}
+
+	/**
+	 * TODO EXPERIMENTAL
+	 */
+	if(operation->operands.x86.destination_register != NULL){
+		if(is_destination_also_operand(operation) == TRUE){
+			add_live_now_live_range(operation->operands.x86.destination_register->associated_live_range, &live_after);
+		} else {
+			dynamic_array_delete(&live_after, operation->operands.x86.destination_register->associated_live_range);
+		}
+	}
+
+	if(operation->operands.x86.destination_register2 != NULL){
+		dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
+	}
+
 
 	return live_after;
 }
