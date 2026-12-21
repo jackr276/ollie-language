@@ -1699,6 +1699,20 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				 */
 				if(ch != '\\'){
 					dynamic_string_add_char_to_back(&lexeme, ch);
+
+				/**
+				 * We need to handle seeing the escape character inside of a string. We will
+				 * need to code for what the actual character is based on what we see after it
+				 *
+				 * '\a' (bell)				7
+				 * '\b' (backspace) 		8
+				 * '\t' (horizontal tab) 	9
+				 * '\n' (new line) 			10
+				 * '\v' (vertical tab) 		11
+				 * '\f' (form feed) 		12
+				 * '\r' (carriage ret) 		13
+				 * '\\'						92
+				 */
 				} else {
 					//TODO ESCAPE CHARACTER HANDLING
 				}
