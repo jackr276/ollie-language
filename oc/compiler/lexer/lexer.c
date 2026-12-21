@@ -1683,7 +1683,9 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				break;
 
 			case IN_STRING:
-				//If we see the end of the string
+				/**
+				 * The double quotes signify end of our string
+				 */
 				if(ch == '"'){ 
 					lex_item.tok = STR_CONST;
 					lex_item.lexeme = lexeme;
