@@ -3574,11 +3574,11 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 	dynamic_array_t general_purpose_lrs_to_save = INITIALIZE_DYNAMIC_ARRAY;
 	dynamic_array_t SSE_lrs_to_save = INITIALIZE_DYNAMIC_ARRAY;
 
-	//Use the helper to calculate LIVE_AFTER up to but not including the actual function call
+	/**
+	 * Let the helper calculate live after up to the function call. Live after is the set of all live ranges
+	 * that are expected to be alive after the function call has executed
+	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(function_call->block_contained_in, function_call);
-	//We can remove the destination/error LRs from here, there's no point in keeping it in
-	dynamic_array_delete(&live_after, destination_lr);
-	dynamic_array_delete(&live_after, error_lr);
 
 	/**
 	 * Run through everything that is alive after this function runs(live_after)
@@ -3865,11 +3865,11 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 		}
 	}
 
-	//Grab the live_after array for up to but not including the actual call
+	/**
+	 * Calculate live after for the block. Live after is the set of all live ranges that we expect to have
+	 * valid after the fucntion call executes
+	 */
 	dynamic_array_t live_after = calculate_live_after_for_block(function_call->block_contained_in, function_call);
-	//Delete the destination/errors LRs from here as it will be assigned by the instruction anyway
-	dynamic_array_delete(&live_after, destination_lr);
-	dynamic_array_delete(&live_after, error_lr);
 
 	/**
 	 * Now we will run through every live range in live_after and check if it is caller-saved or not
