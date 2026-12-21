@@ -1210,16 +1210,16 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 	 */
 	dynamic_array_t live_after = clone_dynamic_array(&(block->live_out));
 
-	//We will crawl our way up backwards through the CFG
+	/**
+	 * Crawl our way backwards through the entire block
+	 */
 	instruction_t* operation = block->exit_statement;
-
-	//Run through backwards until we reach the instruction that
-	//will stop us
 	while(operation != NULL && operation != instruction){
-		//If we have an exact copy operation, we can
-		//skip it as it won't create any interference
+		/**
+		 * All phi operations are now irrelevant and can
+		 * be skipped
+		 */
 		if(operation->instruction_type == PHI_FUNCTION){
-			//Skip it
 			operation = operation->previous_statement;
 			continue;
 		}
@@ -1245,7 +1245,9 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 			 * *not* delete this after we add our interference
 			 */
 			if(is_destination_also_operand(operation) == TRUE){
-				//Since this is *also* an operand, it needs to be added to the LIVE_NOW array. It would not be picked up any other way
+				/**
+				 * Since this is *also* an operand, it needs to be added to the LIVE_NOW array. It would not be picked up any other way
+				 */
 				add_live_now_live_range(operation->operands.x86.destination_register->associated_live_range, &live_after);
 
 			/**
@@ -1264,7 +1266,6 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		 * unlike the first, will never have any dual purpose, so we can just add the interference and delete
 		 */
 		if(operation->operands.x86.destination_register2 != NULL){
-			//And then scrap it from live_now
 			dynamic_array_delete(&live_after, operation->operands.x86.destination_register2->associated_live_range);
 		}
 
@@ -1305,15 +1306,12 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 		switch(operation->instruction_type){
 			case CALL:
 			case INDIRECT_CALL: {
-				//Grab it out
+				/**
+				 * Spin through all parameters and add to LIVE_NOW
+				 */
 				dynamic_array_t* operation_function_parameters = &(operation->parameters.function_call_parameters);
-
-				//Let's go through all of these and add them to LIVE_NOW
 				for(int32_t i = 0; i < operation_function_parameters->current_index; i++){
-					//Extract the variable
 					three_addr_var_t* variable = dynamic_array_get_at(operation_function_parameters, i);
-
-					//Add it to live_now
 					add_live_now_live_range(variable->associated_live_range, &live_after);
 				}
 
@@ -1321,15 +1319,17 @@ static dynamic_array_t calculate_live_after_for_block(basic_block_t* block, inst
 			}
 
 			//By default do nothing
-			default:
+			default: {
 				break;
+			}
 		}
 
-		//Crawl back up by 1
+		/**
+		 * Work our way back up by 1
+		 */
 		operation = operation->previous_statement;
 	}
 
-	//And give it back
 	return live_after;
 }
 
