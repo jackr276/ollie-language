@@ -3768,19 +3768,13 @@ static instruction_t* insert_caller_saved_logic_for_direct_call(symtab_function_
 		last_instruction = load_instruction;
 	}
 
-	//Free it up once done
+	/**
+	 * Free up any allocated temporary storage
+	 */
 	dynamic_array_dealloc(&live_after);
+	dynamic_array_dealloc(&general_purpose_lrs_to_save);
+	dynamic_array_dealloc(&SSE_lrs_to_save);
 
-	//Let's also free the temporary storage if need be
-	if(general_purpose_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&general_purpose_lrs_to_save);
-	}
-	
-	if(SSE_lrs_to_save.internal_array != NULL){
-		dynamic_array_dealloc(&SSE_lrs_to_save);
-	}
-
-	//Return whatever this ended up being
 	return last_instruction;
 }
 
