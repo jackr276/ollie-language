@@ -1714,7 +1714,38 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				 * '\\'						92
 				 */
 				} else {
-					//TODO ESCAPE CHARACTER HANDLING
+					ch2 = GET_NEXT_CHAR(fl);
+
+					switch(ch2){
+						case 'a':
+							dynamic_string_add_char_to_back(&lexeme, 7);
+							break;
+						case 'b':
+							dynamic_string_add_char_to_back(&lexeme, 8);
+							break;
+						case 't':
+							dynamic_string_add_char_to_back(&lexeme, 9);
+							break;
+						case 'n':
+							dynamic_string_add_char_to_back(&lexeme, 10);
+							break;
+						case 'v':
+							dynamic_string_add_char_to_back(&lexeme, 11);
+							break;
+						case 'f':
+							dynamic_string_add_char_to_back(&lexeme, 12);
+							break;
+						case 'r':
+							dynamic_string_add_char_to_back(&lexeme, 13);
+							break;
+						case '\\':
+							dynamic_string_add_char_to_back(&lexeme, 92);
+							break;
+						default:
+							dynamic_string_add_char_to_back(&lexeme, '\\');
+							PUT_BACK_CHAR(fl);
+							break;
+					}
 				}
 
 				break;
