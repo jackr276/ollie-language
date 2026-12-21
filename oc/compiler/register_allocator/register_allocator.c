@@ -3976,7 +3976,22 @@ static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_
 		 * If this register is syscall clobbered then we need to save it
 		 */
 		if(is_register_syscall_clobbered(live_after_lr->reg.gen_purpose) == TRUE){
-			printf("TODO HERE\n");
+			instruction_t* push_reg = emit_direct_gp_register_push_instruction(live_after_lr->reg.gen_purpose);
+			instruction_t* pop_reg = emit_direct_gp_register_pop_instruction(live_after_lr->reg.gen_purpose);
+
+			/**
+			 * The push will go before our tracked "first instruction". Once this
+			 * happens it now is the first instruction
+			 */
+			insert_instruction_before_given(push_reg, first_instruction);
+			first_instruction = push_reg;
+
+			/**
+			 * The pop will go after our tracked last instrcution. Once this
+			 * happens it is now the last instruction
+			 */
+			insert_instruction_after_given(pop_reg, last_instruction);
+			last_instruction = pop_reg;
 		}
 	}
 
