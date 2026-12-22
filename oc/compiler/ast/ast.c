@@ -746,7 +746,7 @@ u_int8_t is_constant_node_value_negative(generic_ast_node_t* constant_node){
 			return constant_node->constant_value.double_value < 0 ? TRUE : FALSE;
 
 		case CHAR_CONST:
-			return constant_node->constant_value.char_value < 0 ? TRUE : FALSE;
+			return constant_node->constant_value.signed_byte_value < 0 ? TRUE : FALSE;
 
 		//In normal operation we should never end up here
 		default:
