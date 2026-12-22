@@ -9,5 +9,5 @@ pub fn main() -> i32 {
 	let string:char* = "Hello World\n";
 
 	OUNIT: [exit_status = 12]
-	ret @write_string(string, 12);
+	ret @write_string(1, string, 12);
 }
