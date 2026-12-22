@@ -59,6 +59,7 @@ typedef enum{
 	RET,
 	CALL,
 	INDIRECT_CALL, //For function pointers
+	SYSTEM_CALL,
 	MOVB,
 	MOVW, //Regular register-to-register or immediate to register
 	MOVL,

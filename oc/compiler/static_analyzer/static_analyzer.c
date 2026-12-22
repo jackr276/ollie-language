@@ -1221,6 +1221,36 @@ static inline void rename_addressing_operands(addressing_operands_t* operands){
 }
 
 
+/**
+ * Crawl over an entire parameter results array and rename the entire thing
+ */
+static inline void rename_parameter_results(parameter_results_array_t* array){
+	for(int32_t i = 0; i < array->current_index; i++){
+		parameter_result_t* result = get_result_at_index(array, i);
+
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR: {
+				three_addr_var_t* variable = result->param_result.variable_result;
+
+				if(is_variable_ssa_eligible(variable) == TRUE){
+					rhs_new_name(variable);
+				}
+
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				rename_intitializer_members(result->param_result.initializer_result);
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_CONST: {
+				break;
+			}
+		}
+	}
+}
+
 
 /**
  * Rename all variables to be in SSA form. This is the final step in our conversion
@@ -1312,30 +1342,28 @@ static void rename_block(basic_block_t* entry){
 				if(is_variable_ssa_eligible(cursor->operands.oir.operand1) == TRUE){
 					rhs_new_name(cursor->operands.oir.operand1);
 				}
-				
-				//Function calls contain parameters that count as RHS vars
-				parameter_results_array_t* func_params = &(cursor->call_storage.parameter_results);
 
-				for(int32_t k = 0; k < func_params->current_index; k++){
-					parameter_result_t* current_param = get_result_at_index(func_params, k);
+				/**
+				 * Let the helper function deal with the parameter results
+				 */
+				rename_parameter_results(&(cursor->call_storage.parameter_results));
 
-					switch(current_param->result_type){
-						case PARAM_RESULT_TYPE_VAR:
-							//Make sure that it's eligible before doing this
-							if(is_variable_ssa_eligible(current_param->param_result.variable_result) == TRUE){
-								rhs_new_name(current_param->param_result.variable_result);
-							}
-
-							break;
-
-						case PARAM_RESULT_TYPE_INITIALIZER:
-							rename_intitializer_members(current_param->param_result.initializer_result);
-							break;
-
-						case PARAM_RESULT_TYPE_CONST:
-							break;
-					}
+				if(is_variable_ssa_eligible(cursor->operands.oir.assignee) == TRUE){
+					lhs_new_name(cursor->operands.oir.assignee);
 				}
+
+				break;
+			}
+
+			/**
+			 * System call statements have an assignee and a parameter results array
+			 * that we will be able to rename
+			 */
+			case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+				/**
+				 * Let the helper function deal with the parameter results
+				 */
+				rename_parameter_results(&(cursor->call_storage.parameter_results));
 
 				if(is_variable_ssa_eligible(cursor->operands.oir.assignee) == TRUE){
 					lhs_new_name(cursor->operands.oir.assignee);

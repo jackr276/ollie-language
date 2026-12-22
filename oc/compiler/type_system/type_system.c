@@ -1082,7 +1082,7 @@ generic_type_t* types_assignable(generic_type_t* destination_type, generic_type_
 				 * floats to ints or ints to floats, but this will generate internal conversion
 				 * logic
 				 */
-				case TYPE_CLASS_BASIC:
+				case TYPE_CLASS_BASIC: {
 					/**
 					 * Once we get here, we know that the source type is a basic type. We now
 					 * need to check that it's not a void
@@ -1099,10 +1099,23 @@ generic_type_t* types_assignable(generic_type_t* destination_type, generic_type_
 					} else {
 						return NULL;
 					}
+				}
+
+				/**
+				 * We can assign pointers to integers so long as they're big enough
+				 */
+				case TYPE_CLASS_POINTER: {
+					if(true_source_type->type_size <= destination_type->type_size){
+						return destination_type;
+					} else {
+						return NULL;
+					}
+				}
 					
 				//Anything else we return NULL
-				default:
+				default: {
 					return NULL;
+				}
 			}
 
 			//Keep the compiler happy - we should never get here

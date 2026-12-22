@@ -405,12 +405,38 @@ static inline void mark_addressing_operands(basic_block_t* search_start, address
  * Mark the given block terminator as critical. We must do this for regular jumps, indirect
  * jumps and branches. That physical mark is extremely important
  */
-static inline void mark_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
+static inline void mark_and_add_block_terminator(basic_block_t* block, dynamic_array_t* worklist){
 	instruction_t* exit_statement = block->exit_statement;
 	if(exit_statement->mark == FALSE){
 		exit_statement->mark = TRUE;
 		dynamic_array_add(worklist, exit_statement);
 		block->contains_mark = TRUE;
+	}
+}
+
+
+/**
+ * Crawl through an entire parameter results array and mark all of it's members
+ */
+static inline void mark_parameter_results(basic_block_t* search_start, parameter_results_array_t* array, dynamic_array_t* worklist){
+	for(int32_t i = 0; i < array->current_index; i++){
+		parameter_result_t* result = get_result_at_index(array, i);
+
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR: {
+				mark_and_add_definition(search_start, result->param_result.variable_result, worklist);
+				break;
+	  		}
+
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				mark_initializer_values(search_start, result->param_result.initializer_result, worklist);
+				break;
+	  		}
+
+			case PARAM_RESULT_TYPE_CONST: {
+				break;
+	  		}
+		}
 	}
 }
 
@@ -480,13 +506,15 @@ static void mark(dynamic_array_t* function_blocks){
 				 * 	1.) Return/raise statements -> control program flow
 				 * 	2.) Assembly inline statements/idle statements -> directly translate into assembly
 				 * 	3.) Function calls(direct/indirect) -> control program flow
-				 * 	4.) Store, initializer and memory copy statements -> modify memory
+				 * 	4.) System call statements -> control program flow
+				 * 	5.) Store, initializer and memory copy statements -> modify memory
 				 */
 				case THREE_ADDR_CODE_RET_STMT:
 				case THREE_ADDR_CODE_RAISE_STMT:
 				case THREE_ADDR_CODE_ASM_INLINE_STMT:
 				case THREE_ADDR_CODE_FUNC_CALL:
 				case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT:
 				case THREE_ADDR_CODE_IDLE_STMT:
 				case THREE_ADDR_CODE_STORE_STATEMENT:
 				case THREE_ADDR_CODE_INITIALIZER_STMT:
@@ -543,7 +571,33 @@ static void mark(dynamic_array_t* function_blocks){
 				for(int32_t i = 0; i < stmt->parameters.phi_parameters.current_index; i++){
 					phi_parameter_t* phi_parameter = get_phi_parameter_at_index(&(stmt->parameters.phi_parameters), i);
 					mark_and_add_definition(block, phi_parameter->variable, &worklist);
-					mark_block_terminator(phi_parameter->block, &worklist);
+					mark_and_add_block_terminator(phi_parameter->block, &worklist);
+				}
+
+				break;
+			}
+
+			/**
+			 * All componenets of a system call are important. Note that system calls
+			 * store parameters in two different regions depending on whether or not they've
+			 * been fully lowered into OIR. We will mark appropriately based on what is given
+			 */
+			case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+				/**
+				 * If this has not been lowered we will need to use the parameter results array, which
+				 * can contain variables, constants and initializers as potential values
+				 */
+				if(stmt->call_storage.has_been_lowered == FALSE){
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
+
+				/**
+				 * If it has been lowered, we will need to use the regular parameter array which will
+				 * only ever contain variables
+				 */
+				} else {
+					for(int32_t i = 0; i < stmt->parameters.function_call_parameters.current_index; i++){
+						mark_and_add_definition(block, dynamic_array_get_at(&(stmt->parameters.function_call_parameters), i), &worklist);
+					}
 				}
 
 				break;
@@ -560,20 +614,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
@@ -604,20 +645,7 @@ static void mark(dynamic_array_t* function_blocks){
 				 * can contain variables, constants and initializers as potential values
 				 */
 				if(stmt->call_storage.has_been_lowered == FALSE){
-					for(int32_t i = 0; i < stmt->call_storage.parameter_results.current_index; i++){
-						parameter_result_t* result = get_result_at_index(&(stmt->call_storage.parameter_results), i);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								mark_and_add_definition(block, result->param_result.variable_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								mark_initializer_values(block, result->param_result.initializer_result, &worklist);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					mark_parameter_results(block, &(stmt->call_storage.parameter_results), &worklist);
 
 				/**
 				 * If it has been lowered, we will need to use the regular parameter array which will
@@ -637,10 +665,7 @@ static void mark(dynamic_array_t* function_blocks){
 			 * need to take to work on the 
 			 */
 			case THREE_ADDR_CODE_INITIALIZER_STMT:  {
-				//Mark the destination address
 				mark_addressing_operands(block, &(stmt->operands.oir.destination_address_expression), &worklist);
-
-				//Now let the recursive helper mark all of our initializer values
 				mark_initializer_values(block, stmt->operands.oir.initializer_operand, &worklist);
 				break;
 			}
@@ -748,7 +773,7 @@ static void mark(dynamic_array_t* function_blocks){
 		 */
 		for(int32_t i = 0; i < block->reverse_dominance_frontier.current_index; i++){
 			basic_block_t* rdf_block = dynamic_array_get_at(&(block->reverse_dominance_frontier), i);
-			mark_block_terminator(rdf_block, &worklist);
+			mark_and_add_block_terminator(rdf_block, &worklist);
 		}
 	}
 
