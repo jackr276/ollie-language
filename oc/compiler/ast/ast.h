@@ -152,7 +152,7 @@ struct generic_ast_node_t{
 		float float_value;
 		int8_t signed_byte_value;
 		u_int8_t unsigned_byte_value;
-		unsigned char char_value;
+		char char_value;
 	} constant_value;
 	//The string value could hold an identifier, string constant, or it could hold
 	//an assembly inline statement. It all depends based on context
