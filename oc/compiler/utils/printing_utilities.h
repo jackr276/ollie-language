@@ -45,7 +45,6 @@ static inline void print_string_constant(FILE* fl, char* string_constant){
 			case '\r': fprintf(fl, "\\r"); break;
 			case '\\': fprintf(fl, "\\\\");  break;
 			case '\0': fprintf(fl, "\\0"); break;
-			case '\'': fprintf(fl, "\\'"); break;
 			case '"': fprintf(fl, "\\\""); break;
 			case '?': fprintf(fl, "\\?");  break;
 			default: fprintf(fl, "%c", ch); break;
