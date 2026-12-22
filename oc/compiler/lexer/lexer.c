@@ -695,6 +695,31 @@ void push_back_token(ollie_token_stream_t* stream, u_int32_t* parser_line_number
 
 
 /**
+ * Parse an escaped character in all of the forms that we are able to recognize
+ */
+static inline int32_t parse_escaped_character(char escaped_character){
+	switch(escaped_character){
+		case 'a': return '\a';
+		case 'b': return '\b';
+		case 't': return '\t';
+		case 'n': return '\n';
+		case 'v': return '\v';
+		case 'f': return '\f';
+		case 'r': return '\r';
+		case '\\': return '\\';
+		case '0': return '\0';
+		case '\'': return '\'';
+		case '\"': return '\"';
+		case '?': return '\?';
+		/**
+		 * Anything else is a -1 on error
+		 */
+		default: return -1;
+	}
+}
+
+
+/**
  * Generate all of the ollie tokens and store them in the stream. When
  * this function returns, we will either have a good stream with everything
  * needed in it or a stream in an error state
@@ -1681,7 +1706,10 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				break;
 
 			case IN_STRING:
-				//If we see the end of the string
+				/**
+				 * Once we've seen the double quotes we're at the end of a string. Important
+				 * that this is a terminal case and we break out of here once done
+				 */
 				if(ch == '"'){ 
 					lex_item.tok = STR_CONST;
 					lex_item.lexeme = lexeme;
@@ -1690,17 +1718,46 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 
 					//IMPORTANT - reset the state here
 					current_state = IN_START;
+					break;
+				}
 
-				//Escape char
-				} else if (ch == '\\'){
-					//Consume the next character, whatever it is
-					is_whitespace(fgetc(fl), &line_number);
-
-				} else {
-					//Otherwise we'll just keep adding here
-					//Just for line counting
+				/**
+				 * We need to be able to handle escape characters accordingly
+				 */
+				if(ch != '\\'){
 					is_whitespace(ch, &line_number);
 					dynamic_string_add_char_to_back(&lexeme, ch);
+
+				/**
+				 * We need to handle seeing the escape character inside of a string. We will
+				 * need to code for what the actual character is based on what we see after it
+				 *
+				 * '\a' (bell)				7
+				 * '\b' (backspace) 		8
+				 * '\t' (horizontal tab) 	9
+				 * '\n' (new line) 			10
+				 * '\v' (vertical tab) 		11
+				 * '\f' (form feed) 		12
+				 * '\r' (carriage ret) 		13
+				 * '\\'						92
+				 */
+				} else {
+					ch2 = GET_NEXT_CHAR(fl);
+					ch2 = parse_escaped_character(ch2);
+
+					/**
+					 * -1 indicates that parsing was not successful
+					 */
+					if(ch2 == -1){
+						sprintf(info, "Unrecognized escape character \\%c", ch2);
+						print_lexer_error(info, line_number, silent_mode);
+						return FAILURE;
+					}
+
+					/**
+					 * Once we know it's valid we can add it
+					 */
+					dynamic_string_add_char_to_back(&lexeme, ch2);
 				}
 
 				break;
