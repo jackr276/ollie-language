@@ -1682,7 +1682,8 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 
 			case IN_STRING:
 				/**
-				 * Once we've seen the double quotes we're at the end of a string
+				 * Once we've seen the double quotes we're at the end of a string. Important
+				 * that this is a terminal case and we break out of here once done
 				 */
 				if(ch == '"'){ 
 					lex_item.tok = STR_CONST;
@@ -1692,12 +1693,14 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 
 					//IMPORTANT - reset the state here
 					current_state = IN_START;
+					break;
 				}
 
 				/**
 				 * We need to be able to handle escape characters accordingly
 				 */
 				if(ch != '\\'){
+					is_whitespace(ch, &line_number);
 					dynamic_string_add_char_to_back(&lexeme, ch);
 
 				/**
@@ -1714,8 +1717,6 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				 * '\\'						92
 				 */
 				} else {
-					ch2 = GET_NEXT_CHAR(fl);
-
 					switch(ch2){
 						case 'a':
 							dynamic_string_add_char_to_back(&lexeme, 7);
@@ -1727,6 +1728,7 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 							dynamic_string_add_char_to_back(&lexeme, 9);
 							break;
 						case 'n':
+							line_number++;
 							dynamic_string_add_char_to_back(&lexeme, 10);
 							break;
 						case 'v':
