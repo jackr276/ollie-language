@@ -1717,6 +1717,8 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				 * '\\'						92
 				 */
 				} else {
+					ch2 = GET_NEXT_CHAR(fl);
+
 					switch(ch2){
 						case 'a':
 							dynamic_string_add_char_to_back(&lexeme, 7);
@@ -1744,9 +1746,9 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 							dynamic_string_add_char_to_back(&lexeme, 92);
 							break;
 						default:
-							dynamic_string_add_char_to_back(&lexeme, '\\');
-							PUT_BACK_CHAR(fl);
-							break;
+							sprintf(info, "Unrecognized escape character \\%c", ch2);
+							print_lexer_error(info, line_number, silent_mode);
+							return FAILURE;
 					}
 				}
 

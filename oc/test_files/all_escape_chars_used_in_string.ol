@@ -8,7 +8,7 @@ pub fn main() -> i32 {
 	let escape_char_str:char* = "\a\b\t\n\v\f\r\\";
 	let result:mut i32 = 0;
 
-	for(int32_t i = 0; i < 8; i++){
+	for(let i:mut i32 = 0; i < 8; i++){
 		result += escape_char_str[i];
 	}
 
