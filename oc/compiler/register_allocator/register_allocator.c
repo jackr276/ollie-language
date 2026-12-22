@@ -3936,13 +3936,14 @@ static instruction_t* insert_caller_saved_logic_for_indirect_call(symtab_functio
 
 
 /**
- * TODO DOCUMENT
+ * Insert caller saving logic for system call instructions. This is basically identical to function
+ * call caller saving, with the exception of the registers that may be clobbered. System calls will
+ * clobber %rcx, %r11 and %rax in linux. As such, we only need to worry about saving those registers
  */
-static instruction_t* insert_caller_saved_logic_for_system_call(symtab_function_record_t* caller, instruction_t* syscall_instruction){
+static instruction_t* insert_caller_saved_logic_for_system_call(instruction_t* syscall_instruction){
 	/**
-	 * Extract the destination live range and the block that we're in
+	 * We can get the block from the given instruction
 	 */
-	live_range_t* destination_lr = syscall_instruction->operands.x86.destination_register->associated_live_range;
 	basic_block_t* block = syscall_instruction->block_contained_in;
 
 	/**
@@ -4049,7 +4050,7 @@ static inline void insert_caller_saved_register_logic(basic_block_t* function_en
 				 * from regular function calls. As such we will need to adjust around syscalls here
 				 */
 				case SYSTEM_CALL: {
-					instruction = insert_caller_saved_logic_for_system_call(caller, instruction);
+					instruction = insert_caller_saved_logic_for_system_call(instruction);
 					break;
 				}
 
