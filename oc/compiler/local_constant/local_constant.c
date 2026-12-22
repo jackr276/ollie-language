@@ -216,6 +216,37 @@ local_constant_t* get_xmm128_local_constant(dynamic_array_t* records, int64_t up
 
 
 /**
+ * Print a string constant while respecting escape sequences. This will
+ * emit escaped sequences in the final product
+ */
+static void print_string_constant(FILE* fl, char* string_constant){
+	int32_t length = strlen(string_constant);
+
+	fprintf(fl, "\"");
+	for(int32_t i = 0; i < length; i++){
+		char ch = string_constant[i];
+
+		switch(ch){
+			case '\a': fprintf(fl, "\\a"); break;
+			case '\b': fprintf(fl, "\\b"); break;
+			case '\t': fprintf(fl, "\\t"); break;
+			case '\n': fprintf(fl, "\\n"); break;
+			case '\v': fprintf(fl, "\\v"); break;
+			case '\f': fprintf(fl, "\\f"); break;
+			case '\r': fprintf(fl, "\\r"); break;
+			case '\\': fprintf(fl, "\\");  break;
+			case '\0': fprintf(fl, "\\0"); break;
+			case '\'': fprintf(fl, "\\'"); break;
+			case '"': fprintf(fl, "\\\""); break;
+			case '?': fprintf(fl, "\\?");  break;
+			default: fprintf(fl, "%c", ch); break;
+		}
+	}
+	fprintf(fl, "\"");
+}
+
+
+/**
  * Print the local constants(.LCx) that are inside of a CFG
  */
 void print_local_constants(FILE* fl, dynamic_array_t* string_local_constants, dynamic_array_t* f32_local_constants,
@@ -232,7 +263,9 @@ void print_local_constants(FILE* fl, dynamic_array_t* string_local_constants, dy
 			local_constant_t* constant = dynamic_array_get_at(string_local_constants, i);
 
 			//Now print out every local string constant
-			fprintf(fl, ".LC%d:\n\t.string \"%s\"\n", constant->local_constant_id, constant->local_constant_value.string_value.string);
+			fprintf(fl, ".LC%d:\n\t.string ", constant->local_constant_id);
+			print_string_constant(fl, constant->local_constant_value.string_value.string);
+			fprintf(fl, "\n");
 		}
 	}
 

@@ -2087,19 +2087,19 @@ static void print_string_constant(FILE* fl, char* string_constant){
 		char ch = string_constant[i];
 
 		switch(ch){
-			case 'a': fprintf(fl, "\\a");
-			case 'b': fprintf(fl, "\\b");
-			case 't': fprintf(fl, "\\t");
-			case 'n': fprintf(fl, "\\n");
-			case 'v': fprintf(fl, "\\v");
-			case 'f': fprintf(fl, "\\f");
-			case 'r': fprintf(fl, "\\r");
-			case '\\': fprintf(fl, "\\");
-			case '0': fprintf(fl, "\\0");
-			case '\'': fprintf(fl, "\\'");
-			case '\"': fprintf(fl, "\\\"");
-			case '?': fprintf(fl, "\\?");
-			default: fprintf(fl, "%c", ch);
+			case '\a': fprintf(fl, "\\a"); break;
+			case '\b': fprintf(fl, "\\b"); break;
+			case '\t': fprintf(fl, "\\t"); break;
+			case '\n': fprintf(fl, "\\n"); break;
+			case '\v': fprintf(fl, "\\v"); break;
+			case '\f': fprintf(fl, "\\f"); break;
+			case '\r': fprintf(fl, "\\r"); break;
+			case '\\': fprintf(fl, "\\");  break;
+			case '\0': fprintf(fl, "\\0"); break;
+			case '\'': fprintf(fl, "\\'"); break;
+			case '"': fprintf(fl, "\\\""); break;
+			case '?': fprintf(fl, "\\?");  break;
+			default: fprintf(fl, "%c", ch); break;
 		}
 	}
 	fprintf(fl, "\"");
