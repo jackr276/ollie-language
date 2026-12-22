@@ -695,6 +695,31 @@ void push_back_token(ollie_token_stream_t* stream, u_int32_t* parser_line_number
 
 
 /**
+ * Parse an escaped character in all of the forms that we are able to recognize
+ */
+static inline int32_t parse_escaped_character(char escaped_character){
+	switch(escaped_character){
+		case 'a': return '\a';
+		case 'b': return '\b';
+		case 't': return '\t';
+		case 'n': return '\n';
+		case 'v': return '\v';
+		case 'f': return '\f';
+		case 'r': return '\r';
+		case '\\': return '\\';
+		case '0': return '\0';
+		case '\'': return '\'';
+		case '\"': return '\"';
+		case '?': return '\?';
+		/**
+		 * Anything else is a -1 on error
+		 */
+		default: return -1;
+	}
+}
+
+
+/**
  * Generate all of the ollie tokens and store them in the stream. When
  * this function returns, we will either have a good stream with everything
  * needed in it or a stream in an error state
@@ -1718,38 +1743,21 @@ static u_int8_t generate_tokens(FILE* fl, ollie_token_stream_t* stream, int32_t 
 				 */
 				} else {
 					ch2 = GET_NEXT_CHAR(fl);
+					ch2 = parse_escaped_character(ch2);
 
-					switch(ch2){
-						case 'a':
-							dynamic_string_add_char_to_back(&lexeme, 7);
-							break;
-						case 'b':
-							dynamic_string_add_char_to_back(&lexeme, 8);
-							break;
-						case 't':
-							dynamic_string_add_char_to_back(&lexeme, 9);
-							break;
-						case 'n':
-							line_number++;
-							dynamic_string_add_char_to_back(&lexeme, 10);
-							break;
-						case 'v':
-							dynamic_string_add_char_to_back(&lexeme, 11);
-							break;
-						case 'f':
-							dynamic_string_add_char_to_back(&lexeme, 12);
-							break;
-						case 'r':
-							dynamic_string_add_char_to_back(&lexeme, 13);
-							break;
-						case '\\':
-							dynamic_string_add_char_to_back(&lexeme, 92);
-							break;
-						default:
-							sprintf(info, "Unrecognized escape character \\%c", ch2);
-							print_lexer_error(info, line_number, silent_mode);
-							return FAILURE;
+					/**
+					 * -1 indicates that parsing was not successful
+					 */
+					if(ch2 == -1){
+						sprintf(info, "Unrecognized escape character \\%c", ch2);
+						print_lexer_error(info, line_number, silent_mode);
+						return FAILURE;
 					}
+
+					/**
+					 * Once we know it's valid we can add it
+					 */
+					dynamic_string_add_char_to_back(&lexeme, ch2);
 				}
 
 				break;
