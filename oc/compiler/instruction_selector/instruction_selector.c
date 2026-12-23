@@ -10060,6 +10060,24 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
+ * Algorithm convert_phi:
+ * 	edge_values = []
+ * 	block_value = []
+ * 	instruction = []
+ *
+ * 	for parameter in phi parameters:
+ * 		edge_values[parameter.edge] = parameter.variable
+ *
+ * 	result = ResolveBlock(entry)
+ *
+ * 	return result;
+ */
+static inline void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basic_block_t* exit, dynamic_array_t* branching_blocks){
+
+}
+
+
+/**
  * If we have examples like below, we can optimize into converting moves where we avoid the jumping
  * altogether in favor of this kind of conditional assignment. This is a common pattern that we'll
  * have people do so it is worth it to optimize into a conditional assignment. 
