@@ -10060,6 +10060,47 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
+ * if block in block_values:
+ * 	return block_values[block]
+ *
+ * if block in branching_blocks:
+ * 		true_value = ResolveEdge(block.true_edge)
+ * 		false_value = ResolveEdge(block.false_edge)
+ *
+ * 		if true_value == false_value:
+ * 			result  = true_value
+ * 		else:
+ * 			result = emit_temp_var
+ *
+ * 		emit_conditional_move_instruction(reuslt, block's conditional, true_value, false_value)
+ *
+ * else if block has one outgoing edge:
+ * 		result = ResolveEdge(block.outgoing_edge)
+ *
+ * 	else:
+ * 		panic for invalid
+ *
+ *  block_values[block] = result;
+ *  return result
+ */
+static void resolve_phi_block(){
+
+}
+
+
+/**
+ * Algorithm ResolveEdge:
+ * 	if edge.block == exit:
+ * 		return edge_values[edge]
+ *
+ *  return ResolveBlock(edge.block);
+ */
+static void resolve_phi_edge(cfg_edge_t* edge){
+
+}
+
+
+/**
  * Algorithm convert_phi:
  * 	edge_values = []
  * 	block_value = []
@@ -10072,7 +10113,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *
  * 	return result;
  */
-static inline void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basic_block_t* exit, dynamic_array_t* branching_blocks){
+static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basic_block_t* exit, dynamic_array_t* branching_blocks){
+	dynamic_array_t edge_values = dynamic_array_alloc();
 
 }
 
