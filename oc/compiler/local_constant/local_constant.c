@@ -5,6 +5,7 @@
 */
 
 #include "local_constant.h"
+#include "../utils/printing_utilities.h"
 #include <sys/types.h>
 #include <stdlib.h>
 #include <string.h>
@@ -232,7 +233,9 @@ void print_local_constants(FILE* fl, dynamic_array_t* string_local_constants, dy
 			local_constant_t* constant = dynamic_array_get_at(string_local_constants, i);
 
 			//Now print out every local string constant
-			fprintf(fl, ".LC%d:\n\t.string \"%s\"\n", constant->local_constant_id, constant->local_constant_value.string_value.string);
+			fprintf(fl, ".LC%d:\n\t.string ", constant->local_constant_id);
+			print_string_constant(fl, constant->local_constant_value.string_value.string);
+			fprintf(fl, "\n");
 		}
 	}
 

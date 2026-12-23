@@ -214,6 +214,7 @@ static cfg_result_package_t emit_expression_chain(basic_block_t* basic_block, ge
 static cfg_result_package_t emit_binary_expression(basic_block_t* basic_block, generic_ast_node_t* logical_or_expr);
 static cfg_result_package_t emit_ternary_expression(basic_block_t* basic_block, generic_ast_node_t* ternary_operation);
 static cfg_result_package_t emit_in_expression(basic_block_t* basic_block, generic_ast_node_t* in_operation);
+static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast_node_t* function_call_node);
 static cfg_result_package_t emit_function_call(basic_block_t* basic_block, generic_ast_node_t* function_call_node);
 static cfg_result_package_t emit_unary_expression(basic_block_t* basic_block, generic_ast_node_t* unary_expression);
 static cfg_result_package_t emit_expression(basic_block_t* basic_block, generic_ast_node_t* expr_node);
@@ -1131,6 +1132,27 @@ static void add_initializer_members_to_use_set(three_addr_initializer_t* initial
 
 
 /**
+ * Add all eligible parameters in the parameter results array to the use set
+ */
+static inline void add_parameter_results_to_use_set(parameter_results_array_t* results, basic_block_t* block){
+	for(int32_t i = 0; i < results->current_index; i++){
+		parameter_result_t* result = get_result_at_index(results, i);
+
+		switch(result->result_type){
+			case PARAM_RESULT_TYPE_VAR:
+				add_variable_to_use_set(result->param_result.variable_result, block);
+				break;
+			case PARAM_RESULT_TYPE_INITIALIZER:
+				add_initializer_members_to_use_set(result->param_result.initializer_result, block);
+				break;
+			case PARAM_RESULT_TYPE_CONST:
+				break;
+		 }
+	}
+}
+
+
+/**
  * Compute the USE and DEF sets for every single block inside of a function
  *
  * USE[b] -> the set of all variables that are used *before assignment* in block b
@@ -1171,24 +1193,25 @@ static void compute_use_and_def_sets_for_function(dynamic_array_t* function_bloc
 		while(cursor != NULL){
 			switch(cursor->statement_type){
 				/**
+				 * System calls contain parameters inside of their parameter results array. These may
+				 * be constants(in which case we don't care) or variables in which case we need to add them
+				 */
+				case THREE_ADDR_CODE_SYSTEM_CALL_STMT: {
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
+
+					//There is only a returned variable to add here
+					add_variable_to_def_set(cursor->operands.oir.assignee, block);
+					break;
+				}
+
+				/**
 				 * Function calls contain parameters inside of their parameter results array. These may
 				 * be constants(in which case we don't care) or variables in which case we need to add them
 				 */
 				case THREE_ADDR_CODE_FUNC_CALL: {
-					for(int32_t j = 0; j  < cursor->call_storage.parameter_results.current_index; j++){
-						parameter_result_t* result = get_result_at_index(&(cursor->call_storage.parameter_results), j);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								add_variable_to_use_set(result->param_result.variable_result, block);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								add_initializer_members_to_use_set(result->param_result.initializer_result, block);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
 
 					//Both the returned variable and error assignee are defined here
 					add_variable_to_def_set(cursor->operands.oir.assignee, block);
@@ -1204,21 +1227,8 @@ static void compute_use_and_def_sets_for_function(dynamic_array_t* function_bloc
 					//Indirect function calls also have their op1's used
 					add_variable_to_use_set(cursor->operands.oir.operand1, block);
 
-					//Run through the params and add them
-					for(int32_t j = 0; j  < cursor->call_storage.parameter_results.current_index; j++){
-						parameter_result_t* result = get_result_at_index(&(cursor->call_storage.parameter_results), j);
-
-						switch(result->result_type){
-							case PARAM_RESULT_TYPE_VAR:
-								add_variable_to_use_set(result->param_result.variable_result, block);
-								break;
-							case PARAM_RESULT_TYPE_INITIALIZER:
-								add_initializer_members_to_use_set(result->param_result.initializer_result, block);
-								break;
-							case PARAM_RESULT_TYPE_CONST:
-								break;
-						}
-					}
+					//Let the helper add the parameter results
+					add_parameter_results_to_use_set(&(cursor->call_storage.parameter_results), block);
 
 					//Both the returned variable and error assignee are defined here
 					add_variable_to_def_set(cursor->operands.oir.assignee, block);
@@ -3069,6 +3079,10 @@ static inline cfg_result_package_t emit_primary_expr_code(basic_block_t* basic_b
 		case AST_NODE_TYPE_FUNCTION_CALL:
 		case AST_NODE_TYPE_INDIRECT_FUNCTION_CALL: {
 			return emit_function_call(basic_block, primary_parent);
+		}
+
+		case AST_NODE_TYPE_SYSTEM_CALL: {
+			return emit_syscall(basic_block, primary_parent);
 		}
 
 		case AST_NODE_TYPE_STRING_INITIALIZER: {
@@ -7332,6 +7346,66 @@ static cfg_result_package_t emit_function_call(basic_block_t* basic_block, gener
 
 	//Give back the result package regardless of path
 	return result_package;
+}
+
+
+/**
+ * Emit a system call three address code statement. Internally, a system call shares a lot of similarities
+ * with a barebones function call. System calls will always have between 1 and 7 register parameters. There
+ * is no stack passing, pass by copy, return by copy, or error handling for system calls
+ */
+static cfg_result_package_t emit_syscall(basic_block_t* basic_block, generic_ast_node_t* syscall_node){
+	/**
+	 * Initialize the results and cache our line number for now
+	 */
+	cfg_result_package_t results = INITIALIZE_CFG_RESULT_WITH_BLOCK(basic_block);
+	u_int32_t line_number = syscall_node->line_number;
+	basic_block_t* current_block = basic_block;
+
+	/**
+	 * We can emit the instruction off the bat. We know that all system call instructions assign
+	 * to a u64 variable. all parameters are also u64's
+	 */
+	three_addr_var_t* system_call_assignee = emit_temp_var(u64);
+	instruction_t* system_call_instruction = emit_system_call_instruction(system_call_assignee, line_number);
+	parameter_results_array_t* parameter_results = &(system_call_instruction->call_storage.parameter_results);
+
+	/**
+	 * Now we can crawl through all of the parameters in the syscall node and emit
+	 * them one by one
+	 */
+	generic_ast_node_t* parameter_cursor = syscall_node->first_child;
+	while(parameter_cursor != NULL){
+		/**
+		 * Emit the parameter results using the helper. This will add the appropriate result to the results array. Also
+		 * bump the current block
+		 */
+		cfg_result_package_t parameter_expr_results = emit_parameter_expression(current_block, parameter_cursor, parameter_results);
+		current_block = parameter_expr_results.final_block;
+
+		parameter_cursor = parameter_cursor->next_sibling;
+	}
+
+	/**
+	 * Add this statement into the block now
+	 */
+	add_statement(current_block, system_call_instruction);
+
+	/**
+	 * For interference purposes, we will emit one final assignment of the result to a new
+	 * temporary variable after the system call
+	 */
+	three_addr_var_t* final_result = emit_temp_var(u64);
+	instruction_t* result_assignment = emit_assignment_instruction(final_result, system_call_assignee, line_number);
+	add_statement(current_block, result_assignment);
+
+	/**
+	 * We can now add the system call instruction, package up the results and return
+	 */
+	results.final_block = current_block;
+	results.operation_sets_branchable_flags = FALSE;
+	results.result_value.result_var = final_result;
+	return results;
 }
 
 
@@ -12414,6 +12488,45 @@ static three_addr_initializer_t* clone_initializer(three_addr_initializer_t* ini
 
 
 /**
+ * Simple helper that performs inline cloning of the source parameter results array into the destination parameter results array
+ */
+static inline void clone_parameter_results_array(parameter_results_array_t* source_results, parameter_results_array_t* destination_results, variable_map_t* variable_map){
+	/**
+	 * Now we're going to run through and clone all of the parameter results over one
+	 * by one in the same order
+	 */
+	for(int32_t i = 0; i < source_results->current_index; i++){
+		//Get the source result
+		parameter_result_t* source_result = get_result_at_index(source_results, i);
+
+		/**
+		 * Clone over by type. Note that we do need to clone even for constants because we need distinct
+		 * memory areas for each constant in case of future optimizations
+		 */
+		switch(source_result->result_type){
+			case PARAM_RESULT_TYPE_CONST:{
+				three_addr_const_t* cloned_constant = clone_constant(source_result->param_result.constant_result);
+				add_parameter_result_to_results_array(destination_results, cloned_constant, PARAM_RESULT_TYPE_CONST);
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_VAR:{
+				three_addr_var_t* cloned_variable = clone_variable(source_result->param_result.variable_result, variable_map);
+				add_parameter_result_to_results_array(destination_results, cloned_variable, PARAM_RESULT_TYPE_VAR);
+				break;
+			}
+
+			case PARAM_RESULT_TYPE_INITIALIZER: {
+				three_addr_initializer_t* cloned_initializer = clone_initializer(source_result->param_result.initializer_result, variable_map);
+				add_parameter_result_to_results_array(destination_results, cloned_initializer, PARAM_RESULT_TYPE_INITIALIZER);
+				break;
+			}
+		}
+	}
+}
+
+
+/**
  * Clone the given instruction into a brand new one. This cloning also
  * involves doing all of our variable replacement logic with the variable
  * mapping, amongst other things
@@ -12638,44 +12751,40 @@ static inline void clone_instruction_into_block(symtab_function_record_t* functi
 			new_call->call_storage.called_function = source_instruction->call_storage.called_function;
 			new_call->operands.oir.operand1 = clone_variable(source_instruction->operands.oir.operand1, variable_map);
 
-			//Allocate a fresh parameter results array so that we can clone over the parameters
-			new_call->call_storage.parameter_results = parameter_results_array_alloc(source_instruction->call_storage.parameter_results.current_index);
-
 			/**
-			 * Now we're going to run through and clone all of the parameter results over one
-			 * by one in the same order
+			 * Allocate a fresh parameter results array so that we can clone over the parameters using the helper
 			 */
-			for(int32_t i = 0; i < source_instruction->call_storage.parameter_results.current_index; i++){
-				//Get the source result
-				parameter_result_t* source_result = get_result_at_index(&(source_instruction->call_storage.parameter_results), i);
-
-				/**
-				 * Clone over by type. Note that we do need to clone even for constants because we need distinct
-				 * memory areas for each constant in case of future optimizations
-				 */
-				switch(source_result->result_type){
-					case PARAM_RESULT_TYPE_CONST:{
-						three_addr_const_t* cloned_constant = clone_constant(source_result->param_result.constant_result);
-						add_parameter_result_to_results_array(&(new_call->call_storage.parameter_results), cloned_constant, PARAM_RESULT_TYPE_CONST);
-						break;
-					}
-
-					case PARAM_RESULT_TYPE_VAR:{
-						three_addr_var_t* cloned_variable = clone_variable(source_result->param_result.variable_result, variable_map);
-						add_parameter_result_to_results_array(&(new_call->call_storage.parameter_results), cloned_variable, PARAM_RESULT_TYPE_VAR);
-						break;
-					}
-
-					case PARAM_RESULT_TYPE_INITIALIZER: {
-						three_addr_initializer_t* cloned_initializer = clone_initializer(source_result->param_result.initializer_result, variable_map);
-						add_parameter_result_to_results_array(&(new_call->call_storage.parameter_results), cloned_initializer, PARAM_RESULT_TYPE_INITIALIZER);
-						break;
-					}
-				}
-			}
+			new_call->call_storage.parameter_results = parameter_results_array_alloc(source_instruction->call_storage.parameter_results.current_index);
+			clone_parameter_results_array(&(source_instruction->call_storage.parameter_results), &(new_call->call_storage.parameter_results), variable_map);
 
 			//Finally add this function call instruction into the block
 			add_statement(cloning_into_block, new_call);
+			break;
+		}
+
+		/**
+		 * Just like function calls, system calls store their parameters inside of a parameter
+		 * results array. We will need to clone the parameter results array over in the same way
+		 * that we do for functions
+		 */
+		case THREE_ADDR_CODE_SYSTEM_CALL_STMT:{
+			instruction_t* new_instruction = calloc(1, sizeof(instruction_t));
+
+			//Copy all of the basic instruction info over as well
+			new_instruction->statement_type = source_instruction->statement_type;
+			new_instruction->line_number = source_instruction->line_number;
+
+			//Clone over the assignee
+			new_instruction->operands.oir.assignee = clone_variable(source_instruction->operands.oir.assignee, variable_map);
+
+			/**
+			 * Allocate a fresh parameter results array so that we can clone over the parameters
+			 */
+			new_instruction->call_storage.parameter_results = parameter_results_array_alloc(source_instruction->call_storage.parameter_results.current_index);
+			clone_parameter_results_array(&(source_instruction->call_storage.parameter_results), &(new_instruction->call_storage.parameter_results), variable_map);
+
+			//Finally we can add it into the block
+			add_statement(cloning_into_block, new_instruction);
 			break;
 		}
 

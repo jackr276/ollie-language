@@ -3249,6 +3249,101 @@ static generic_ast_node_t* function_call(ollie_token_stream_t* token_stream, sid
 
 
 /**
+ * A system call statement is a unique builtin function-call like statement in Ollie that goes
+ * directly into an assembly level system call. There are special restrictions on the parameter
+ * types and length that are different from other function calls. In a system call, all parameters
+ * are of type U64
+ *
+ * NOTE: by the time we get here, we have already seen and consumed the syscall token
+ *
+ * BNF Rule: <system_call> ::= syscall(<system_call_number>, <syscall_param>{1:7})
+ */
+static generic_ast_node_t* system_call(ollie_token_stream_t* token_stream, side_type_t side){
+	/**
+	 * The first thing that we must see is a set of opening parenthesis
+	 */
+	lexitem_t lookahead = get_next_token(token_stream, &parser_line_num);
+	if(lookahead.tok != L_PAREN){
+		return print_and_return_error("Opening parenthesis expected after syscall keyword", parser_line_num);
+	}
+
+	/**
+	 * Push this onto the grouping stack for matching. We're now
+	 * safe to allocate our system call node. We'll give it our
+	 * line number and the inferred type of an immut_u64
+	 */
+	push_token(&grouping_stack, lookahead);
+	generic_ast_node_t* system_call_node = ast_node_alloc(AST_NODE_TYPE_SYSTEM_CALL, side);
+	system_call_node->line_number = parser_line_num;
+	system_call_node->inferred_type = immut_u64;
+
+	/**
+	 * We now can see between 1 and 7 syscall parameters for this
+	 * system call statement. We will parse these similar to
+	 * function call parameters
+	 */
+	u_int32_t parameter_count = 0;
+	while(TRUE) {
+		/**
+		 * Attempt to parse our parameter out. If this fails then the whole thing fails
+		 */
+		generic_ast_node_t* parameter_expression = initializer_expression(token_stream, side);
+		if(parameter_expression->ast_node_type == AST_NODE_TYPE_ERR_NODE){
+			return parameter_expression;
+		}
+
+		/**
+		 * If this parameter cannot be assigned to a u64, then it will not work for a system call.
+		 * All system call parameters are u64's
+		 */
+		if(is_ast_node_assignable_to_destination_type(immut_u64, parameter_expression) == NULL){
+			sprintf(info, "System call expects a parameter of type \"u64\", but was given an incompatible input of type \"%s\".",
+					get_full_type_name_from_ast_node(parameter_expression));
+			return print_and_return_error(info, parser_line_num);
+		}
+
+		/**
+		 * If we made it here then we're good to keep going onto the next one
+		 */
+		add_child_node(system_call_node, parameter_expression);
+		parameter_count++;
+
+		/**
+		 * Refresh the lookahead token. We may see a comma or an
+		 * R_PAREN here. Anything else is an error
+		 */
+		lookahead = get_next_token(token_stream, &parser_line_num);
+		if(lookahead.tok == R_PAREN){
+			break;
+		} else if(lookahead.tok == COMMA){
+			continue;
+		} else {
+			return print_and_return_error("Comma or closing parenthesis expected after parameter in system call statement", parser_line_num);
+		}
+	}
+
+	/**
+	 * Verify that we have matching parens
+	 */
+	if(pop_token(&grouping_stack).tok != L_PAREN){
+		return print_and_return_error("Mismatched parenthesis detected in syscall statement", parser_line_num);
+	}
+
+	/**
+	 * System calls must have between 1 and 7 parameters
+	 */
+	if(parameter_count < 1 || parameter_count > 7){
+		return print_and_return_error("System call expects between 1 and 7 parameters", parser_line_num);
+	}
+
+	/**
+	 * We're all set to give it back now
+	 */
+	return system_call_node;
+}
+
+
+/**
  * Handle a sizeof statement. Sizeof statements rely on compile-time knowledge 
  * of a type size. This works great for everything *except* elaborative parameters
  * because their size varies. The specialized "paramcount" keyword is used for that. If
@@ -3752,6 +3847,7 @@ static inline generic_ast_node_t* identifier(ollie_token_stream_t* token_stream,
  * 									| typesize(<type-name>)
  * 									| paramcount(<identifier>)
  * 									| <function-call>
+ * 									| <system-call>
  * 									| <array-initializer>
  * 									| <struct-initializer>
  */
@@ -3765,14 +3861,11 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		 * Handle an identifier. This could mean one of so many different things that
 		 * we have a separate rule to process all of it
 		 */
-		case IDENT:
-			//Push it back
+		case IDENT: {
 			push_back_token(token_stream, &parser_line_num);
-
-			//Let the identifier rule handle it
 			return identifier(token_stream, side);
+		}
 
-		//If we see any constant
 		case INT_CONST:
 		case STR_CONST:
 		case FLOAT_CONST:
@@ -3784,20 +3877,19 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		case SHORT_CONST_FORCE_U:
 		case LONG_CONST:
 		case INT_CONST_FORCE_U:
-		case LONG_CONST_FORCE_U:
-			//Again put the token back
+		case LONG_CONST_FORCE_U: {
 			push_back_token(token_stream, &parser_line_num);
-
-			//Call the constant rule to grab the constant node
 			return constant(token_stream, side);
+		}
 		
 		/**
 		 * Sizeof is known at compile time with the exception of a variable
 		 * that is an elaborative parameter. This is variable and as such sizeof
 		 * will error out if we try it
 		 */
-		case SIZEOF:
+		case SIZEOF: {
 			return sizeof_statement(token_stream, side);
+		}
 
 		/**
 		 * If we see the typesize keyword, we are locked in to the typesize rule
@@ -3805,37 +3897,41 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 		 * valid types at compile-time, we will be able to return an INT-CONST node with the
 		 * size here
 		 */
-		case TYPESIZE:
+		case TYPESIZE: {
 			return typesize_statement(token_stream, side);
+		}
 
 		/**
 		 * The paramcount is used specifically to determine the number of parameters inside
 		 * of an elaborative stack param. The count of the parameters of a given type will
 		 * be stored as a 4-byte integer at the base of the elaborative param on the stack
 		 */
-		case PARAMCOUNT:
+		case PARAMCOUNT: {
 			return paramcount_statement(token_stream, side);
+		}
 
-		//We could see a case where we have a parenthesis in an expression
-		case L_PAREN:
+		/**
+		 * Parenthesis are like a gateway to another expression
+		 */
+		case L_PAREN: {
 			//We'll push it up to the stack for matching
 			push_token(&grouping_stack, lookahead);
 
-			//We are now required to see a valid assignment expression
+			/**
+			 * We need to see an assignment expression. If it doesn't work
+			 * then we fail out
+			 */
 			generic_ast_node_t* expr = assignment_expression(token_stream);
-
-			//If it's an error, just give the node back
 			if(expr->ast_node_type == AST_NODE_TYPE_ERR_NODE){
 				return expr;
 			}
 
-			//Otherwise it worked, but we're still not done. We now must see the R_PAREN and
-			//match it with the accompanying L_PAREN
+			/**
+			 * Otherwise it worked, but we're still not done. We now must see the R_PAREN and
+			 * match it with the accompanying L_PAREN
+			 */
 			lookahead = get_next_token(token_stream, &parser_line_num);
-
-			//Fail case here
 			if(lookahead.tok != R_PAREN){
-				//Create and return an error node
 				return print_and_return_error("Right parenthesis expected after expression", parser_line_num);
 			}
 
@@ -3844,17 +3940,25 @@ static generic_ast_node_t* primary_expression(ollie_token_stream_t* token_stream
 				return print_and_return_error("Unmatched parenthesis detected", parser_line_num);
 			}
 
-			//Return the expression node
 			return expr;
+		}
 
-		//We could see a function call
-		case AT:
+		case AT: {
 			return function_call(token_stream, side);
+		}
 
-		//If we get here we fail
-		default:
+		/**
+		 * Syscall statements are like their own specialized function call. We will
+		 * go to the dedicated rule for them
+		 */
+		case SYSCALL: {
+			return system_call(token_stream, side);
+		}
+
+		default: {
 			sprintf(info, "Expected identifier, constant or (<expression>), but got %s", lexitem_to_string(&lookahead));
 			return print_and_return_error(info, parser_line_num);
+		}
 	}
 }
 
