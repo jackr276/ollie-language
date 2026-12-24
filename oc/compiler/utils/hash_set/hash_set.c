@@ -4,11 +4,12 @@
  */
 
 #include "hash_set.h"
+#include <sys/types.h>
 
 /**
  * Create a hash set with a given keyspace and predefined hash function
  */
-hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keyspace){
+hash_set_t hash_set_alloc(u_int64_t (*hash_function)(void*, int32_t), int32_t keyspace){
 	hash_set_t hash_set = INITIALIZE_BLANK_HASH_SET;
 
 	/**
@@ -30,7 +31,7 @@ int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value){
 	/**
 	 * First we'll use the predefined hash to get the hash value
 	 */
-	int32_t hash = hash_set->hash_function(key, hash_set->keyspace);
+	u_int64_t hash = hash_set->hash_function(key, hash_set->keyspace);
 
 	/**
 	 * Create space and store the KV pair
@@ -67,7 +68,7 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
 	/**
 	 * Get the hash we're looking for and use it to get the given pair
 	 */
-	int32_t hash = hash_set->hash_function(key, hash_set->keyspace);
+	u_int64_t hash = hash_set->hash_function(key, hash_set->keyspace);
 	key_value_pair_t* current = hash_set->hash_set[hash];
 
 	/**

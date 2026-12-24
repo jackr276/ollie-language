@@ -42,7 +42,7 @@ struct hash_set_t {
 	 * The hash function. This needs to be defined by
 	 * the user whenever we create a new hash set
 	 */
-	int32_t (*hash_function)(void*, int32_t);
+	u_int64_t (*hash_function)(void*, int32_t);
 };
 
 /**
@@ -53,7 +53,7 @@ struct hash_set_t {
 /**
  * Create a hash set with a given keyspace and predefined hash function
  */
-hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keyspace);
+hash_set_t hash_set_alloc(u_int64_t (*hash_function)(void*, int32_t), int32_t keyspace);
 
 /**
  * Insert a key/value pair into the hash set. The function returns 1 if there was a collision,
