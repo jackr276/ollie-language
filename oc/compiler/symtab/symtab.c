@@ -323,46 +323,6 @@ static inline u_int64_t hash_label_name(char* name){
 
 
 /**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
- */
-static inline u_int64_t hash_namespace(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (NAMESPACE_KEYSPACE - 1);
-}
-
-
-/**
  * A helper function that will hash the name of a type
  *
  * FNV-1a 64 bit hash:
@@ -1288,7 +1248,7 @@ function_namespace_t* create_namespace_record(char* name){
 	dynamic_string_set(&(namespace->namespace_name), name);
 
 	//Compute the hash for this namespace
-	namespace->hash = hash_namespace(name);
+	namespace->hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//This is not the default so mark as child
 	namespace->classification = NAMESPACE_CLASSIFICATION_CHILD;
@@ -2072,7 +2032,7 @@ function_namespace_t* lookup_namespace_under_default(function_symtab_t* symtab, 
 	function_namespace_t* default_namespace = symtab->default_namespace;
 
 	//Compute the hash of our namespace
-	int64_t hash = hash_namespace(name);
+	int64_t hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//Get the cursor
 	function_namespace_t* cursor = default_namespace->child_namespaces[hash];
@@ -2100,7 +2060,7 @@ function_namespace_t* lookup_namespace_under_default(function_symtab_t* symtab, 
  */
 function_namespace_t* lookup_namespace_under_parent(function_namespace_t* parent_namespace, char* name){
 	//Compute the hash of our namespace
-	int64_t hash = hash_namespace(name);
+	int64_t hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//Get the cursor
 	function_namespace_t* cursor = parent_namespace->child_namespaces[hash];
