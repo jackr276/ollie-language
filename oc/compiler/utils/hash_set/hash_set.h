@@ -9,13 +9,29 @@
 #include <sys/types.h>
 #include <stdlib.h>
 
+/**
+ * Define the needed key value pair struct and hash set struct
+ */
+typedef struct key_value_pair_t key_value_pair_t;
 typedef struct hash_set_t hash_set_t;
+
+/**
+ * A key value pair simply holds a generic key and value pointer
+ */
+struct key_value_pair_t {
+	void* key;
+	void* value;
+};
+
+/**
+ * The hash set itself is made up of a set of keyvalue pairs
+ */
 struct hash_set_t {
 	/**
 	 * The generic pointer hash set and the overall keyspace that is
 	 * defined at runtime
 	 */
-	void** hash_set;
+	key_value_pair_t* hash_set;
 	int32_t keyspace;
 
 	/**
@@ -34,6 +50,17 @@ struct hash_set_t {
  * Create a hash set with a given keyspace and predefined hash function
  */
 hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keyspace);
+
+/**
+ * Insert a key/value pair into the hash set. The function returns 1 if there was a collision,
+ * 0 if not. This may be used for collision counting and performance monitoring
+ */
+int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value);
+
+/**
+ */
+void* hash_set_get(hash_set_t* hash_set, void* key);
+
 
 /**
  * Free all memory related to the hash set

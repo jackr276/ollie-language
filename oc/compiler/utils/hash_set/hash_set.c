@@ -15,7 +15,7 @@ hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keys
 	 * Populate the keyspace and hashser, and allocate the needed space
 	 */
 	hash_set.keyspace = keyspace;
-	hash_set.hash_set = calloc(keyspace, sizeof(void*));
+	hash_set.hash_set = calloc(keyspace, sizeof(key_value_pair_t));
 	hash_set.hash_function = hash_function;
 
 	return hash_set;
