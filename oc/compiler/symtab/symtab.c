@@ -334,62 +334,6 @@ static inline u_int64_t hash_type_name(char* type_name, mutability_type_t mutabi
 
 
 /**
- * A helper function that will hash the name of an array type
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
- */
-static inline u_int64_t hash_array_type_name(char* type_name, u_int32_t num_members, mutability_type_t mutability){
-	//Char pointer for the name
-	char* cursor = type_name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//This is an array, we'll add the bounds in to further
-	//stop collisions
-	hash ^= num_members;
-	hash *= FNV_PRIME;
-
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
-	if(mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
-		hash ^= mutability_salts[*type_name % 16];
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (TYPE_KEYSPACE - 1);
-}
-
-
-/**
  * For arrays, type hashing will include their values
  *
  * For *mutable types*, the type hasher concatenates a
@@ -420,12 +364,6 @@ static inline u_int64_t hash_type(generic_type_t* type){
 	//Iterate through the cursor here
 	for(; *cursor != '\0'; cursor++){
 		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//If this is an array, we'll add the bounds in
-	if(type->type_class == TYPE_CLASS_ARRAY){
-		hash ^= type->internal_values.num_members;
 		hash *= FNV_PRIME;
 	}
 
@@ -2430,7 +2368,7 @@ symtab_type_record_t* lookup_array_type(type_symtab_t* symtab, generic_type_t* m
 	insert_bounds_into_array_type_name(&temporary_array_name, member_type, bounds_buffer);
 
 	//Now get the hash. We need to be using a special helper for this
-	u_int64_t hash = hash_array_type_name(temporary_array_name.string, num_members, mutability);
+	u_int64_t hash = hash_type_name(temporary_array_name.string, mutability);
 
 	//Grab the current lexical scope. We will search here and down
 	symtab_type_sheaf_t* sheaf_cursor = symtab->current;
