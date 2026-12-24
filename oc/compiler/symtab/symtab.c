@@ -335,46 +335,6 @@ static inline u_int64_t hash_label_name(char* name){
  * 	key % keyspace
  *
  * 	return key
-*/
-static inline u_int64_t hash_function(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (FUNCTION_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
  */
 static inline u_int64_t hash_namespace(char* name){
 	//Char pointer for the name
@@ -1204,7 +1164,7 @@ symtab_function_record_t* create_function_record(dynamic_string_t* name, depende
 	//Copy the name over
 	record->func_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_function(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, FUNCTION_KEYSPACE);
 
 	//Throw in whether or not it's public or private
 	record->visibility = visibility;
@@ -1262,7 +1222,7 @@ symtab_function_record_t* create_overload_function_record(dynamic_string_t* name
 	//Copy the name over
 	record->func_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_function(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, FUNCTION_KEYSPACE);
 
 	//Throw in whether or not it's public or private
 	record->visibility = visibility;
@@ -1999,7 +1959,7 @@ symtab_variable_record_t* initialize_instruction_pointer(type_symtab_t* types){
  */
 symtab_function_record_t* lookup_function(function_symtab_t* symtab, char* name){
 	//Let's grab it's hash
-	u_int64_t h = hash_function(name); 
+	u_int64_t h = hash_string_FNV_1a64(name, FUNCTION_KEYSPACE);
 
 	//Get a cursor for the namespace
 	function_namespace_t* namespace_cursor = symtab->current;
@@ -2037,7 +1997,7 @@ symtab_function_record_t* lookup_function(function_symtab_t* symtab, char* name)
  */
 symtab_function_record_t* lookup_function_in_namespace(function_namespace_t* namespace_to_search, char* name){
 	//Let's grab it's hash
-	u_int64_t h = hash_function(name); 
+	u_int64_t h = hash_string_FNV_1a64(name, FUNCTION_KEYSPACE);
 
 	//Grab whatever record is at that hash
 	symtab_function_record_t* record_cursor = namespace_to_search->records[h];
