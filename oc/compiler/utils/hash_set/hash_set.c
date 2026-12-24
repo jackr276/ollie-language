@@ -20,3 +20,12 @@ hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keys
 
 	return hash_set;
 }
+
+
+/**
+ * Free all memory related to the hash set
+ */
+void hash_set_dealloc(hash_set_t* hash_set){
+	free(hash_set->hash_set);
+	*hash_set = (hash_set_t)INITIALIZE_BLANK_HASH_SET;
+}
