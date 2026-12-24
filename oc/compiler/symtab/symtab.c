@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include "../utils/hash_set/hash_set.h"
 #include "../utils/stack/heapstack.h"
 #include "../utils/constants.h"
 

@@ -70,7 +70,7 @@ void* hash_set_get(hash_set_t* hash_set, void* key);
  * A generic string hash that callers can default to. Uses the 
  * FNV-1a 64 bit hash:
  */
-u_int64_t generic_string_hash(char* string, int32_t keyspace);
+u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace);
 
 /**
  * Free all memory related to the hash set

@@ -98,6 +98,7 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
 	return NULL;
 }
 
+
 /**
  * A generic string hash that callers can default to. Uses the 
  * FNV-1a 64 bit hash
@@ -113,8 +114,29 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
  *
  * 	return key
  */
-u_int64_t generic_string_hash(char* string, int32_t keyspace){
+u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace){
+	//The hash we have
+	u_int64_t hash = OFFSET_BASIS;
 
+	/**
+	 * Run through the entire string
+	 */
+	char* cursor = string;
+	for(; *cursor != '\0'; cursor++){
+		hash ^= *cursor;
+		hash *= FNV_PRIME;
+	}
+
+	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
+	//itself ensures that the higher order bits effect all of the lower order ones
+	hash ^= hash >> 33;
+	hash *= FINALIZER_CONSTANT_1;
+	hash ^= hash >> 33;
+	hash *= FINALIZER_CONSTANT_2;
+	hash ^= hash >> 33;
+
+	//Cut it down to our keyspace
+	return hash & (keyspace - 1);
 }
 
 
