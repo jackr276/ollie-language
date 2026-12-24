@@ -7,6 +7,15 @@
 #include <sys/types.h>
 
 /**
+ * We define a starting offset basis, an FNV_PRIME, and two
+ * finalizer constants for the avalance finalizer
+ */
+#define OFFSET_BASIS 14695981039346656037ULL
+#define FNV_PRIME 1099511628211ULL
+#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
+#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
+
+/**
  * Create a hash set with a given keyspace and predefined hash function
  */
 hash_set_t hash_set_alloc(u_int64_t (*hash_function)(void*, int32_t), int32_t keyspace){
@@ -87,6 +96,25 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
 	 * If we got here then we've found nothing at all
 	 */
 	return NULL;
+}
+
+/**
+ * A generic string hash that callers can default to. Uses the 
+ * FNV-1a 64 bit hash
+ *
+ * FNV-1a 64 bit hash:
+ * 	hash <- FNV_prime
+ *
+ * 	for each hashable value:
+ * 		hash ^= value
+ * 		hash *= FNV_PRIME
+ * 		
+ * 	key % keyspace
+ *
+ * 	return key
+ */
+u_int64_t generic_string_hash(char* string, int32_t keyspace){
+
 }
 
 

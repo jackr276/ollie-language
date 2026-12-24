@@ -14,16 +14,6 @@
 #include "../utils/stack/heapstack.h"
 #include "../utils/constants.h"
 
-//The starting offset basis for FNV-1a64
-#define OFFSET_BASIS 14695981039346656037ULL
-
-//The FNV prime for 64 bit hashes
-#define FNV_PRIME 1099511628211ULL
-
-//The finalizer constants for the avalance finalizer
-#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
-#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
-
 /**
  * This dynamic string will be used for temporary array type
  * lookups. This is done to avoid repeated allocations. It will
@@ -35,8 +25,18 @@ static dynamic_string_t temporary_array_name;
 static u_int32_t variable_lexical_scope_id = 0;
 static u_int32_t type_lexical_scope_id = 0;
 
+/**
+ * We define a starting offset basis, an FNV_PRIME, and two
+ * finalizer constants for the avalance finalizer
+ */
+#define OFFSET_BASIS 14695981039346656037ULL
+#define FNV_PRIME 1099511628211ULL
+#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
+#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
 
-//Define a list of salts that can be used for mutable types
+/**
+ * Define a list of mutability salts that can be used for type names
+ */
 static const u_int64_t mutability_salts[] = {
 	0xA3B1956359A1F3D1ULL,
 	0xC9E3779B97F4A7C1ULL,

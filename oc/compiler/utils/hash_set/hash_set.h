@@ -67,6 +67,12 @@ int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value);
 void* hash_set_get(hash_set_t* hash_set, void* key);
 
 /**
+ * A generic string hash that callers can default to. Uses the 
+ * FNV-1a 64 bit hash:
+ */
+u_int64_t generic_string_hash(char* string, int32_t keyspace);
+
+/**
  * Free all memory related to the hash set
  */
 void hash_set_dealloc(hash_set_t* hash_set);
