@@ -291,102 +291,62 @@ void finalize_type_scope(type_symtab_t* symtab){
  * 	for each hashable value:
  * 		hash ^= value
  * 		hash *= FNV_PRIME
+ *
+ * 	if type is mutable:
+ * 		hash ^= mutability_salts[type_name % 16]
+ * 		hash *= FNV_PRIME
+ *
+ * 	hash ^= hash >> 33
+ * 	hash *= FINALIZER_1
+ * 	hash ^= hash >> 33
+ * 	hash *= FINALIZER_2
+ * 	hash ^= hash >> 33
  * 		
  * 	key % keyspace
  *
  * 	return key
  */
 static inline u_int64_t hash_type_name(char* type_name, mutability_type_t mutability){
-	//Char pointer for the name
-	char* cursor = type_name;
-
 	//The hash we have
 	u_int64_t hash = OFFSET_BASIS;
 
-	//Iterate through the cursor here
+	/**
+	 * Run throuh every character to apply FNV
+	 */
+	char* cursor = type_name;
 	for(; *cursor != '\0'; cursor++){
 		hash ^= *cursor;
 		hash *= FNV_PRIME;
 	}
 
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
+	/**
+	 * If this is mutable, we will keep going by adding
+	 * a duplicated version of the type's first character
+	 * onto the hash. This should(in most cases) make the hash
+	 * entirely different from the non-mutable version
+	 */
 	if(mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
+		/**
+		 * To make the hashes different, we will pick from one of
+		 * 16 salts based on the first character in the type name
+		 */
 		hash ^= mutability_salts[*type_name % 16];
 		hash *= FNV_PRIME;
 	}
 
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
+	/**
+	 * We will perform avalanching here by shifting, multiplying and shifting. The shifting
+	 * itself ensures that the higher order bits effect all of the lower order ones
+	 */
 	hash ^= hash >> 33;
 	hash *= FINALIZER_CONSTANT_1;
 	hash ^= hash >> 33;
 	hash *= FINALIZER_CONSTANT_2;
 	hash ^= hash >> 33;
 
-	//Cut it down to our keyspace
-	return hash & (TYPE_KEYSPACE - 1);
-}
-
-
-/**
- * For arrays, type hashing will include their values
- *
- * For *mutable types*, the type hasher concatenates a
- * "`" onto the end to make the hash *different* from
- * the non-mutable version. This should allow for a faster lookup
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_type(generic_type_t* type){
-	//Pointer to the type name
-	char* type_name = type->type_name.string;
-
-	//Char pointer for the name that will change
-	char* cursor = type_name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
-	if(type->mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
-		hash ^= mutability_salts[*type_name % 16];
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
+	/**
+	 * Finally cut it down to our keyspace
+	 */
 	return hash & (TYPE_KEYSPACE - 1);
 }
 
@@ -1231,7 +1191,7 @@ symtab_type_record_t* create_type_record(generic_type_t* type){
 	symtab_type_record_t* record = calloc(1, sizeof(symtab_type_record_t));
 
 	//Hash the type name and store it
-	record->hash = hash_type(type);
+	record->hash = hash_type_name(type->type_name.string, type->mutability);
 	//Assign the type
 	record->type = type;
 
@@ -2423,7 +2383,7 @@ symtab_type_record_t* lookup_type(type_symtab_t* symtab, generic_type_t* type){
 	}
 
 	//Grab the hash
-	u_int64_t h = hash_type(type);
+	u_int64_t h = hash_type_name(type->type_name.string, type->mutability);
 
 	//Define the cursor so we don't mess with the original reference
 	symtab_type_sheaf_t* cursor = symtab->current;
