@@ -61,6 +61,35 @@ int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value){
 
 
 /**
+ * Retrieve the value with the given key. Returns NULL if nothing could be retrieved
+ */
+void* hash_set_get(hash_set_t* hash_set, void* key){
+	/**
+	 * Get the hash we're looking for and use it to get the given pair
+	 */
+	int32_t hash = hash_set->hash_function(key, hash_set->keyspace);
+	key_value_pair_t* current = hash_set->hash_set[hash];
+
+	/**
+	 * So long as the current pointer isn't NULL we'll keep searching. We
+	 * can only return for an exact value match on the key pointer
+	 */
+	while(current != NULL){
+		if(current->key == key){
+			return current->value;
+		}
+
+		current = current->next;
+	}
+
+	/**
+	 * If we got here then we've found nothing at all
+	 */
+	return NULL;
+}
+
+
+/**
  * Free all memory related to the hash set
  */
 void hash_set_dealloc(hash_set_t* hash_set){
