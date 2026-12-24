@@ -30,6 +30,7 @@ PARAMETER_RESULT_ARRAY_PATH = ./oc/compiler/utils/parameter_result_array
 PHI_PARAMETER_ARRAY_PATH = ./oc/compiler/utils/phi_parameter_array
 SIMULATOR_PATH = ./oc/compiler/utils/simulator
 OLLIE_TOKEN_ARRAY_PATH = ./oc/compiler/utils/ollie_token_array
+HASH_SET_PATH = ./oc/compiler/utils/hash_set
 DYNAMIC_SET_PATH = ./oc/compiler/utils/dynamic_set
 DYNAMIC_STRING_PATH = ./oc/compiler/utils/dynamic_string
 VALUE_NUMBERING_TABLE_PATH = ./oc/compiler/utils/value_numbering_table
@@ -182,14 +183,21 @@ phi_parameter_arrayd.o: $(PHI_PARAMETER_ARRAY_PATH)/phi_parameter_array.c
 dynamic_set.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
 	$(CC) $(CFLAGS) $(DYNAMIC_SET_PATH)/dynamic_set.c -o $(OUT_LOCAL)/dynamic_set.o
 
+dynamic_setd.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
+	$(CC) $(CFLAGS) -g $(DYNAMIC_SET_PATH)/dynamic_set.c -o $(OUT_LOCAL)/dynamic_setd.o
+
+hash_set.o: $(HASH_SET_PATH)/hash_set.c
+	$(CC) $(CFLAGS) $(HASH_SET_PATH)/hash_set.c -o $(OUT_LOCAL)/hash_set.o
+
+hash_setd.o: $(HASH_SET_PATH)/hash_set.c
+	$(CC) $(CFLAGS) -g $(HASH_SET_PATH)/hash_set.c -o $(OUT_LOCAL)/hash_setd.o
+
 ollie_token_array.o: $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c
 	$(CC) $(CFLAGS) $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c -o $(OUT_LOCAL)/ollie_token_array.o
 
 ollie_token_arrayd.o: $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c
 	$(CC) $(CFLAGS) -g $(OLLIE_TOKEN_ARRAY_PATH)/ollie_token_array.c -o $(OUT_LOCAL)/ollie_token_arrayd.o
 
-dynamic_setd.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
-	$(CC) $(CFLAGS) -g $(DYNAMIC_SET_PATH)/dynamic_set.c -o $(OUT_LOCAL)/dynamic_setd.o
 
 lexstack.o: $(STACK_PATH)/lexstack.c
 	$(CC) $(CFLAGS) $(STACK_PATH)/lexstack.c -o $(OUT_LOCAL)/lexstack.o
@@ -693,6 +701,12 @@ dynamic_set-CI.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
 
 dynamic_set-CId.o: $(DYNAMIC_SET_PATH)/dynamic_set.c
 	$(CC) $(CFLAGS) -g $(DYNAMIC_SET_PATH)/dynamic_set.c -o $(OUT_CI)/dynamic_setd.o
+
+hash_set-CI.o: $(HASH_SET_PATH)/hash_set.c
+	$(CC) $(CFLAGS) $(HASH_SET_PATH)/hash_set.c -o $(OUT_CI)/hash_set.o
+
+hash_set-CId.o: $(HASH_SET_PATH)/hash_set.c
+	$(CC) $(CFLAGS) -g $(HASH_SET_PATH)/hash_set.c -o $(OUT_CI)/hash_setd.o
 	
 value_numbering_table-CI.o: $(VALUE_NUMBERING_TABLE_PATH)/value_numbering_table.c
 	$(CC) $(CFLAGS) $(VALUE_NUMBERING_TABLE_PATH)/value_numbering_table.c -o $(OUT_CI)/value_numbering_table.o
