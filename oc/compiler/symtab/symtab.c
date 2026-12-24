@@ -296,86 +296,6 @@ void finalize_type_scope(type_symtab_t* symtab){
  *
  * 	return key
 */
-static inline u_int64_t hash_macro_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (MODULE_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_module_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (MACRO_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
 static inline u_int64_t hash_label_name(char* name){
 	//Char pointer for the name
 	char* cursor = name;
@@ -1509,7 +1429,7 @@ symtab_macro_record_t* create_macro_record(dynamic_string_t name, u_int32_t line
 	symtab_macro_record_t* record = calloc(1, sizeof(symtab_macro_record_t));
 
 	//Get & store the hash here
-	record->hash = hash_macro_name(name.string);
+	record->hash = hash_string_FNV_1a64(name.string, MACRO_KEYSPACE);
 
 	//Allocate the token array here as well
 	record->tokens = token_array_alloc();
@@ -1541,7 +1461,7 @@ symtab_module_record_t* create_module_record(dependency_graph_node_t* dependency
 	symtab_module_record_t* record = calloc(1, sizeof(symtab_module_record_t));
 
 	//Get the hash from the module name in the dependency graph
-	record->hash = hash_module_name(dependency_graph_node->module_name.string);
+	record->hash = hash_string_FNV_1a64(dependency_graph_node->module_name.string, MODULE_KEYSPACE);
 
 	//Store the dependency graph node
 	record->dependency_graph_node = dependency_graph_node;
@@ -2248,7 +2168,7 @@ function_namespace_t* lookup_namespace_under_parent(function_namespace_t* parent
  */
 symtab_macro_record_t* lookup_macro(macro_symtab_t* symtab, char* name){
 	//Grab the name's hash
-	u_int64_t hash = hash_macro_name(name);
+	u_int64_t hash = hash_string_FNV_1a64(name, MACRO_KEYSPACE);
 
 	//Go to this area in the hash table
 	symtab_macro_record_t* cursor = symtab->records[hash];
@@ -2276,7 +2196,7 @@ symtab_macro_record_t* lookup_macro(macro_symtab_t* symtab, char* name){
  */
 symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t* module_name){
 	//Obtain the hash
-	u_int64_t hash = hash_module_name(module_name->string);
+	u_int64_t hash = hash_string_FNV_1a64(module_name->string, MODULE_KEYSPACE);
 
 	//Get the starting record - remember this may not be the actual match
 	symtab_module_record_t* cursor = symtab->records[hash];
@@ -2294,7 +2214,6 @@ symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t*
 	//If we made it to here then we found nothing
 	return NULL;
 }
-
 
 
 /**
