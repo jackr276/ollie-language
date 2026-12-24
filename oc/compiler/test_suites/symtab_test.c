@@ -173,6 +173,30 @@ static void test_types(){
 	symtab_type_record_t* immutable_char_ptr = lookup_type_name_only(type_symtab, "char*", NOT_MUTABLE);
 	assert(immutable_char_ptr != NULL);
 
+	/**
+	 * Create the first of several array types
+	 */
+	u_int32_t array_collision_count = 0;
+
+	generic_type_t* array_type1 = create_array_type(mutable_i32->type, 0, 15, MUTABLE);
+	symtab_type_record_t* array_type_symtab1 = create_type_record(array_type1);
+	array_collision_count += insert_type(type_symtab, array_type_symtab1);
+
+	generic_type_t* array_type2 = create_array_type(mutable_i32->type, 0, 15, NOT_MUTABLE);
+	symtab_type_record_t* array_type_symtab2 = create_type_record(array_type2);
+	array_collision_count += insert_type(type_symtab, array_type_symtab2);
+
+	generic_type_t* array_type3 = create_array_type(mutable_i32->type, 0, 3, MUTABLE);
+	symtab_type_record_t* array_type_symtab3 = create_type_record(array_type3);
+	array_collision_count += insert_type(type_symtab, array_type_symtab3);
+
+	generic_type_t* array_type4 = create_array_type(mutable_i32->type, 0, 3, NOT_MUTABLE);
+	symtab_type_record_t* array_type_symtab4 = create_type_record(array_type4);
+	array_collision_count += insert_type(type_symtab, array_type_symtab4);
+
+	printf("Array collisions are %d\n", array_collision_count);
+	assert(array_collision_count == 0);
+
 	//Finalize the type scope
 	finalize_type_scope(type_symtab);
 
