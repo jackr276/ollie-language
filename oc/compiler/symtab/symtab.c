@@ -283,46 +283,6 @@ void finalize_type_scope(type_symtab_t* symtab){
 
 
 /**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_label_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (USER_DEFINED_LABELED_BLOCK_KEYSPACE - 1);
-}
-
-
-/**
  * A helper function that will hash the name of a type
  *
  * FNV-1a 64 bit hash:
@@ -1401,7 +1361,7 @@ symtab_label_record_t* create_label_record(dynamic_string_t* name, u_int32_t lin
 	symtab_label_record_t* label_record = calloc(1, sizeof(symtab_label_record_t));
 
 	//Hash the label name - it is assumed that the creation always does this
-	label_record->hash = hash_label_name(name->string);
+	label_record->hash = hash_string_FNV_1a64(name->string, USER_DEFINED_LABELED_BLOCK_KEYSPACE);
 
 	/**
 	 * IMPORTANT: we assume complete ownership of the name here
@@ -2278,7 +2238,7 @@ void print_initialization_states_for_ssa_variable(symtab_variable_record_t* vari
  */
 symtab_label_record_t* lookup_label(label_symtab_t* label_symtab, char* name){
 	//Grab the hash first
-	u_int64_t h = hash_label_name(name);
+	u_int64_t h = hash_string_FNV_1a64(name, USER_DEFINED_LABELED_BLOCK_KEYSPACE);
 
 	//First just try to get this here
 	symtab_label_record_t* cursor = label_symtab->records[h];
