@@ -21,6 +21,10 @@ typedef struct hash_set_t hash_set_t;
 struct key_value_pair_t {
 	void* key;
 	void* value;
+	/**
+	 * We need this to be able to crawl collision nodes
+	 */
+	key_value_pair_t* next;
 };
 
 /**
@@ -31,7 +35,7 @@ struct hash_set_t {
 	 * The generic pointer hash set and the overall keyspace that is
 	 * defined at runtime
 	 */
-	key_value_pair_t* hash_set;
+	key_value_pair_t** hash_set;
 	int32_t keyspace;
 
 	/**
@@ -58,9 +62,9 @@ hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keys
 int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value);
 
 /**
+ * Retrieve the value with the given key. Returns NULL if nothing could be retrieved
  */
 void* hash_set_get(hash_set_t* hash_set, void* key);
-
 
 /**
  * Free all memory related to the hash set

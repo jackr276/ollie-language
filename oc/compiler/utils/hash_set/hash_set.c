@@ -15,10 +15,48 @@ hash_set_t hash_set_alloc(int32_t (*hash_function)(void*, int32_t), int32_t keys
 	 * Populate the keyspace and hashser, and allocate the needed space
 	 */
 	hash_set.keyspace = keyspace;
-	hash_set.hash_set = calloc(keyspace, sizeof(key_value_pair_t));
+	hash_set.hash_set = calloc(keyspace, sizeof(key_value_pair_t*));
 	hash_set.hash_function = hash_function;
 
 	return hash_set;
+}
+
+
+/**
+ * Insert a key/value pair into the hash set. The function returns 1 if there was a collision,
+ * 0 if not. This may be used for collision counting and performance monitoring
+ */
+int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value){
+	/**
+	 * First we'll use the predefined hash to get the hash value
+	 */
+	int32_t hash = hash_set->hash_function(key, hash_set->keyspace);
+
+	/**
+	 * Create space and store the KV pair
+	 */
+	key_value_pair_t* pair = calloc(1, sizeof(key_value_pair_t));
+	pair->key = key;
+	pair->value = value;
+
+	/**
+	 * If the cursor is NULL, then this slot is unoccupied and we
+	 * can slot in the new pair. Otherwise, we'll need to drill
+	 * down using the "next" field to get the end and insert there
+	 */
+	key_value_pair_t* cursor = hash_set->hash_set[hash];
+	if(cursor == NULL){
+		hash_set->hash_set[hash] = pair;
+		return 0;
+
+	} else {
+		while(cursor->next != NULL){
+			cursor = cursor->next;
+		}
+
+		cursor->next = pair;
+		return 1;
+	}
 }
 
 
