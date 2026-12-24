@@ -2395,19 +2395,26 @@ symtab_type_record_t* lookup_type(type_symtab_t* symtab, generic_type_t* type){
 		
 		//We could have had collisions so we'll have to hunt here
 		while(records_cursor != NULL){
-			//If we find the right one, then we can get out
-			if(strncmp(records_cursor->type->type_name.string, type->type_name.string, type->type_name.current_length) == 0){
-				//If we have an array type, we must compare bounds and they must match
-				if(type->type_class == TYPE_CLASS_ARRAY
-					&& type->internal_values.num_members != records_cursor->type->internal_values.num_members){
-					return FALSE;
-				}
-
-				//No array type + successful array type end here
-				return records_cursor;
+			/**
+			 * CHECK 1: they must match names *EXACTLY*
+			 */
+			if(strncmp(records_cursor->type->type_name.string, type->type_name.string, type->type_name.current_length) != 0){
+				records_cursor = records_cursor->next;
+				continue;
 			}
-			//Advance it
-			records_cursor = records_cursor->next;
+
+			/**
+			 * CHECK 2: mutability must be an *EXACT* match
+			 */
+			if(records_cursor->type->mutability != type->mutability){
+				records_cursor = records_cursor->next;
+				continue;
+			}
+
+			/**
+			 * Only once we get here is this correct
+			 */
+			return records_cursor;
 		}
 
 		//Go up to a higher scope

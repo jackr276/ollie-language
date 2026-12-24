@@ -186,11 +186,11 @@ static void test_types(){
 	symtab_type_record_t* array_type_symtab2 = create_type_record(array_type2);
 	array_collision_count += insert_type(type_symtab, array_type_symtab2);
 
-	generic_type_t* array_type3 = create_array_type(mutable_i32->type, 0, 3, MUTABLE);
+	generic_type_t* array_type3 = create_array_type(mutable_i32->type, 0, 32, MUTABLE);
 	symtab_type_record_t* array_type_symtab3 = create_type_record(array_type3);
 	array_collision_count += insert_type(type_symtab, array_type_symtab3);
 
-	generic_type_t* array_type4 = create_array_type(mutable_i32->type, 0, 3, NOT_MUTABLE);
+	generic_type_t* array_type4 = create_array_type(mutable_i32->type, 0, 32, NOT_MUTABLE);
 	symtab_type_record_t* array_type_symtab4 = create_type_record(array_type4);
 	array_collision_count += insert_type(type_symtab, array_type_symtab4);
 
