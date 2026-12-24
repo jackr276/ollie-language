@@ -194,6 +194,15 @@ static void test_types(){
 	symtab_type_record_t* array_type_symtab4 = create_type_record(array_type4);
 	array_collision_count += insert_type(type_symtab, array_type_symtab4);
 
+	/**
+	 * Verify that we can disambiguate these values
+	 */
+	symtab_type_record_t* found_array3 = lookup_type(type_symtab, array_type3);
+	assert(found_array3 != NULL);
+	symtab_type_record_t* found_array4 = lookup_type(type_symtab, array_type4);
+	assert(found_array4 != NULL);
+	assert(found_array3 != found_array4);
+
 	printf("Array collisions are %d\n", array_collision_count);
 	assert(array_collision_count == 0);
 
