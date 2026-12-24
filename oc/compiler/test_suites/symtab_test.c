@@ -203,6 +203,12 @@ static void test_types(){
 	assert(found_array4 != NULL);
 	assert(found_array3 != found_array4);
 
+	/**
+	 * Verify that these are an exact match
+	 */
+	assert(found_array3 == array_type_symtab3);
+	assert(found_array4 == array_type_symtab4);
+
 	printf("Array collisions are %d\n", array_collision_count);
 	assert(array_collision_count == 0);
 
