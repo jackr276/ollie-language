@@ -296,46 +296,6 @@ void finalize_type_scope(type_symtab_t* symtab){
  *
  * 	return key
 */
-static inline u_int64_t hash_variable(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (VARIABLE_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
 static inline u_int64_t hash_macro_name(char* name){
 	//Char pointer for the name
 	char* cursor = name;
@@ -703,7 +663,7 @@ symtab_variable_record_t* create_variable_record(dynamic_string_t* name, symtab_
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	//This is just a regular variable(for now)
 	record->membership = NO_MEMBERSHIP;
@@ -768,7 +728,7 @@ symtab_variable_record_t* create_global_variable_record(dynamic_string_t* name, 
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	//Flag that this is a global variable
 	record->membership = GLOBAL_VARIABLE;
@@ -825,7 +785,7 @@ symtab_variable_record_t* create_static_variable_record(dynamic_string_t* name, 
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	/**
 	 * This may change - but for right now we'll have a static variable mangler of 0. This
@@ -2201,7 +2161,7 @@ symtab_function_record_t* get_function_by_id(function_symtab_t* symtab, int32_t 
  */
 symtab_variable_record_t* lookup_variable_in_namespace(function_namespace_t* namespace_to_search, char* name){
 	//Get the variable hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//Extract the related sheaf and then get a cursor using the hash
 	symtab_variable_sheaf_t* sheaf_to_search = namespace_to_search->related_variable_sheaf;
@@ -2346,7 +2306,7 @@ symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t*
  */
 symtab_variable_record_t* lookup_variable(variable_symtab_t* symtab, char* name){
 	//Grab the hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//Define the cursor so we don't mess with the original reference
 	symtab_variable_sheaf_t* cursor = symtab->current;
@@ -2381,7 +2341,7 @@ symtab_variable_record_t* lookup_variable(variable_symtab_t* symtab, char* name)
  */
 symtab_variable_record_t* lookup_variable_local_scope(variable_symtab_t* symtab, char* name){
 	//Grab the hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//A cursor for records iterating
 	symtab_variable_record_t* records_cursor;
