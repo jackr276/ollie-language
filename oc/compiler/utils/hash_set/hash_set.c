@@ -6,14 +6,6 @@
 #include "hash_set.h"
 #include <sys/types.h>
 
-/**
- * We define a starting offset basis, an FNV_PRIME, and two
- * finalizer constants for the avalance finalizer
- */
-#define OFFSET_BASIS 14695981039346656037ULL
-#define FNV_PRIME 1099511628211ULL
-#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
-#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
 
 /**
  * Create a hash set with a given keyspace and predefined hash function
@@ -125,6 +117,47 @@ u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace){
 	for(; *cursor != '\0'; cursor++){
 		hash ^= *cursor;
 		hash *= FNV_PRIME;
+	}
+
+	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
+	//itself ensures that the higher order bits effect all of the lower order ones
+	hash ^= hash >> 33;
+	hash *= FINALIZER_CONSTANT_1;
+	hash ^= hash >> 33;
+	hash *= FINALIZER_CONSTANT_2;
+	hash ^= hash >> 33;
+
+	//Cut it down to our keyspace
+	return hash & (keyspace - 1);
+}
+
+
+/**
+ * A generic pointer hash that callers can default to. Uses the 
+ * FNV-1a 64 bit hash
+ *
+ * 	hash <- FNV_prime
+ *
+ * 	for each hashable value:
+ * 		hash ^= value
+ * 		hash *= FNV_PRIME
+ * 		
+ * 	key % keyspace
+ *
+ * 	return key
+ */
+u_int64_t hash_pointer_FNV_1a64(u_int64_t pointer, int32_t keyspace){
+	//The hash we have
+	u_int64_t hash = OFFSET_BASIS;
+	
+	/**
+	 * Hash the pointer byte-by-byte
+	 */
+	for(int32_t i = 0; i < 8; i++){
+		hash ^= (u_int8_t)pointer;
+		hash *= FNV_PRIME;
+
+		pointer >>= 8;
 	}
 
 	//We will perform avalanching here by shifting, multiplying and shifting. The shifting

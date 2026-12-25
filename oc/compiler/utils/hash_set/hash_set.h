@@ -10,6 +10,15 @@
 #include <stdlib.h>
 
 /**
+ * We define a starting offset basis, an FNV_PRIME, and two
+ * finalizer constants for the avalance finalizer
+ */
+#define OFFSET_BASIS 14695981039346656037ULL
+#define FNV_PRIME 1099511628211ULL
+#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
+#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
+
+/**
  * Define the needed key value pair struct and hash set struct
  */
 typedef struct key_value_pair_t key_value_pair_t;
@@ -71,6 +80,12 @@ void* hash_set_get(hash_set_t* hash_set, void* key);
  * FNV-1a 64 bit hash:
  */
 u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace);
+
+/**
+ * A generic pointer hash that callers can default to. Uses the 
+ * FNV-1a 64 bit hash
+ */
+u_int64_t hash_pointer_FNV_1a64(u_int64_t pointer, int32_t keyspace);
 
 /**
  * Free all memory related to the hash set
