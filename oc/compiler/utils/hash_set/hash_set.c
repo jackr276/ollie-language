@@ -146,18 +146,21 @@ u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace){
  *
  * 	return key
  */
-u_int64_t hash_pointer_FNV_1a64(u_int64_t pointer, int32_t keyspace){
-	//The hash we have
+u_int64_t hash_pointer_FNV_1a64(void* pointer, int32_t keyspace){
+	/**
+	 * Get a starting hash and cast the pointer to be 64 bits
+	 */
 	u_int64_t hash = OFFSET_BASIS;
+	u_int64_t casted_pointer = (u_int64_t)pointer;
 	
 	/**
 	 * Hash the pointer byte-by-byte
 	 */
 	for(int32_t i = 0; i < 8; i++){
-		hash ^= (u_int8_t)pointer;
+		hash ^= (u_int8_t)casted_pointer;
 		hash *= FNV_PRIME;
 
-		pointer >>= 8;
+		casted_pointer >>= 8;
 	}
 
 	//We will perform avalanching here by shifting, multiplying and shifting. The shifting

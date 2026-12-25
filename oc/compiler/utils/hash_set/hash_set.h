@@ -85,7 +85,7 @@ u_int64_t hash_string_FNV_1a64(char* string, int32_t keyspace);
  * A generic pointer hash that callers can default to. Uses the 
  * FNV-1a 64 bit hash
  */
-u_int64_t hash_pointer_FNV_1a64(u_int64_t pointer, int32_t keyspace);
+u_int64_t hash_pointer_FNV_1a64(void* pointer, int32_t keyspace);
 
 /**
  * Free all memory related to the hash set
