@@ -848,7 +848,7 @@ static inline three_addr_var_t* emit_direct_floating_point_constant(basic_block_
  * estimate the block's execution frequency based on a given nesting
  * stack level
  */
-static basic_block_t* basic_block_alloc_and_estimate(nesting_stack_t* nesting_stack, u_int8_t estimate){
+static basic_block_t* basic_block_alloc(nesting_stack_t* nesting_stack, u_int8_t estimate){
 	/**
 	 * Allocate, add the block ID and default this to normal
 	 */
@@ -1901,7 +1901,7 @@ static cfg_result_package_t emit_branch(basic_block_t* starting_block, generic_a
 	 */
 	} else {
 		//Create our secondary block to use
-		basic_block_t* secondary_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* secondary_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		if(conditional_node->binary_operator == DOUBLE_AND){
 			/**
@@ -2218,7 +2218,7 @@ static cfg_result_package_t emit_user_defined_branch(basic_block_t* starting_blo
 	 */
 	} else {
 		//We're going to need a second block so make it now
-		basic_block_t* secondary_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* secondary_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		/**
 		 * Logical and branch:
@@ -4767,11 +4767,11 @@ static cfg_result_package_t emit_ternary_expression(basic_block_t* starting_bloc
 	cfg_result_package_t return_package;
 
 	//The if area block
-	basic_block_t* if_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* if_block = basic_block_alloc(&nesting_stack, TRUE);
 	//And the else area block
-	basic_block_t* else_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* else_block = basic_block_alloc(&nesting_stack, TRUE);
 	//The ending block for the whole thing
-	basic_block_t* end_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* end_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//This block could change, so we'll need to keep track of it in a current block variable
 	basic_block_t* current_block = starting_block;
@@ -4909,7 +4909,7 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	cfg_result_package_t in_results = INITIALIZE_BLANK_CFG_RESULT;
 
 	//Emit and store our overall start and overall exit
-	basic_block_t* exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* exit_block = basic_block_alloc(&nesting_stack, TRUE);
 	in_results.starting_block = starting_block;
 	in_results.final_block = exit_block;
 
@@ -4938,8 +4938,8 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	 * assignment. Recall that the false block really acts as our
 	 * default
 	 */
-	basic_block_t* true_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* false_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* true_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* false_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//The true block is just a true assignment followed by a jump to the exit
 	instruction_t* true_assignment = emit_assignment_with_const_instruction(true_variable, emit_direct_integer_or_char_constant(TRUE, i8), in_expression->line_number);
@@ -4965,8 +4965,8 @@ static inline cfg_result_package_t lower_in_expression_to_oir_switch(basic_block
 	 * 	switch entry block
 	 */
 	basic_block_t* first_switch_conditional = expression_results.final_block;
-	basic_block_t* second_switch_conditional = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* switch_entry = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* second_switch_conditional = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* switch_entry = basic_block_alloc(&nesting_stack, TRUE);
 	switch_entry->block_type = BLOCK_TYPE_SWITCH;
 
 	//Unpack the results from the result package
@@ -5465,7 +5465,7 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 	 * We need the overall end block for our uses. This will also be the final
 	 * block that we return
 	 */
-	basic_block_t* if_chain_end = basic_block_alloc_and_estimate(&nesting_stack, TRUE); 
+	basic_block_t* if_chain_end = basic_block_alloc(&nesting_stack, TRUE); 
 	if_chain_end->block_type = BLOCK_TYPE_IF_EXIT;
 
 	/**
@@ -5476,8 +5476,8 @@ static cfg_result_package_t lower_in_expression_to_if_else_chain(basic_block_t* 
 		/**
 		 * We will always need 2 new blocks to branch to, so we'll create them now
 		 */
-		basic_block_t* if_condition_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-		basic_block_t* else_condition_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* if_condition_block = basic_block_alloc(&nesting_stack, TRUE);
+		basic_block_t* else_condition_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		/**
 		 * We will emit the constant. Based on the type it may end up being a variable so
@@ -6595,7 +6595,7 @@ static inline basic_block_t* emit_no_error_block_for_handle(symtab_variable_reco
 	push_nesting_level(&nesting_stack, NESTING_CASE_STATEMENT);
 
 	//Allocate and estimate the block
-	basic_block_t* no_error_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* no_error_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//Emit the assignment
 	instruction_t* final_assignment = emit_assignment_instruction(emit_var(result_assignee), function_assignee, line_number);
@@ -6619,7 +6619,7 @@ static inline basic_block_t* emit_no_error_block_for_void_returning_handle(){
 	push_nesting_level(&nesting_stack, NESTING_CASE_STATEMENT);
 
 	//We just need to allocate it inside of this nesting level
-	basic_block_t* no_error_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* no_error_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//Remove it
 	pop_nesting_level(&nesting_stack);
@@ -6639,7 +6639,7 @@ static cfg_result_package_t emit_error_handle_statement(generic_ast_node_t* erro
 	push_nesting_level(&nesting_stack, NESTING_CASE_STATEMENT);
 
 	//We always have a fresh block here
-	basic_block_t* handler_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* handler_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//Our overall result package
 	cfg_result_package_t results = INITIALIZE_CFG_RESULT_WITH_BLOCK(handler_block);
@@ -6764,8 +6764,8 @@ static cfg_result_package_t emit_handle_statement(instruction_t* function_call_s
 	 * Emit all of the control blocks that we'll need. When we tie this in we'll
 	 * jump from the call block to the error handling block
 	 */
-	basic_block_t* jump_calculation_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* error_handling_ending_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* jump_calculation_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* error_handling_ending_block = basic_block_alloc(&nesting_stack, TRUE);
 	basic_block_t* default_block = NULL;
 
 	/**
@@ -7579,9 +7579,9 @@ static cfg_result_package_t visit_for_statement(generic_ast_node_t* root_node){
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//Create our entry block. The entry block also only executes once
-	basic_block_t* for_stmt_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* for_stmt_entry_block = basic_block_alloc(&nesting_stack, TRUE);
 	//Create our exit block. We assume that the exit only happens once
-	basic_block_t* for_stmt_exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* for_stmt_exit_block = basic_block_alloc(&nesting_stack, TRUE);
 	//We will explicitly declare that this is an exit here
 	for_stmt_exit_block->block_type = BLOCK_TYPE_LOOP_EXIT;
 
@@ -7623,7 +7623,7 @@ static cfg_result_package_t visit_for_statement(generic_ast_node_t* root_node){
 	 * The second and third condition in the for loop are the ones that execute continously. The third condition
 	 * always executes at the end of each iteration
 	 */
-	basic_block_t* condition_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* condition_block = basic_block_alloc(&nesting_stack, TRUE);
 	//Flag that this is a loop start
 	condition_block->block_type = BLOCK_TYPE_LOOP_ENTRY;
 
@@ -7637,7 +7637,7 @@ static cfg_result_package_t visit_for_statement(generic_ast_node_t* root_node){
 	cursor = cursor->next_sibling;
 
 	//Create the update block
-	basic_block_t* for_stmt_update_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* for_stmt_update_block = basic_block_alloc(&nesting_stack, TRUE);
 	//In case stuff gets pushed around
 	basic_block_t* for_stmt_update_block_end = for_stmt_update_block;
 
@@ -7722,7 +7722,7 @@ static cfg_result_package_t visit_do_while_statement(generic_ast_node_t* root_no
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//The true ending block. We assume that the exit only happens once
-	basic_block_t* do_while_stmt_exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* do_while_stmt_exit_block = basic_block_alloc(&nesting_stack, TRUE);
 	//We will explicitly mark that this is an exit block
 	do_while_stmt_exit_block->block_type = BLOCK_TYPE_LOOP_EXIT;
 
@@ -7731,7 +7731,7 @@ static cfg_result_package_t visit_do_while_statement(generic_ast_node_t* root_no
 	push_nesting_level(&nesting_stack, NESTING_LOOP_STATEMENT);
 
 	//Create our entry block. This in reality will be the compound statement
-	basic_block_t* do_while_stmt_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* do_while_stmt_entry_block = basic_block_alloc(&nesting_stack, TRUE);
 	//This is an entry block
 	do_while_stmt_entry_block->block_type = BLOCK_TYPE_LOOP_ENTRY;
 
@@ -7813,14 +7813,14 @@ static cfg_result_package_t visit_loop_statement(generic_ast_node_t* root_node){
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//Initialize the loop end block outside of the loop nesting so that the estimate is accurate
-	basic_block_t* loop_end_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* loop_end_block = basic_block_alloc(&nesting_stack, TRUE);
 	loop_end_block->block_type = BLOCK_TYPE_LOOP_EXIT;
 
 	//Update the nesting stack to represent that we are in a loop
 	push_nesting_level(&nesting_stack, NESTING_LOOP_STATEMENT);
 
 	//Now that we're in the loop allocate the start block
-	basic_block_t* loop_start_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* loop_start_block = basic_block_alloc(&nesting_stack, TRUE);
 	loop_start_block->block_type = BLOCK_TYPE_LOOP_ENTRY;
 
 	//Any/all breaks go to the exit
@@ -7892,7 +7892,7 @@ static cfg_result_package_t visit_while_statement(generic_ast_node_t* root_node)
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//Create our exit block. We assume that this executes once
-	basic_block_t* while_statement_end_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* while_statement_end_block = basic_block_alloc(&nesting_stack, TRUE);
 	//We will specifically mark the end block here as an ending block
 	while_statement_end_block->block_type = BLOCK_TYPE_LOOP_EXIT;
 
@@ -7901,7 +7901,7 @@ static cfg_result_package_t visit_while_statement(generic_ast_node_t* root_node)
 	push_nesting_level(&nesting_stack, NESTING_LOOP_STATEMENT);
 
 	//Create our entry block
-	basic_block_t* while_statement_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* while_statement_entry_block = basic_block_alloc(&nesting_stack, TRUE);
 	//This is an entry block
 	while_statement_entry_block->block_type = BLOCK_TYPE_LOOP_ENTRY;
 
@@ -8089,7 +8089,7 @@ static cfg_result_package_t visit_if_statement(generic_ast_node_t* root_node){
 	 * the very first one we know that it goes up front
 	 */
 	basic_block_t* old_entry_block;
-	basic_block_t* current_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* current_entry_block = basic_block_alloc(&nesting_stack, TRUE);
 	if_results_package.starting_block = current_entry_block;
 
 	/**
@@ -8097,7 +8097,7 @@ static cfg_result_package_t visit_if_statement(generic_ast_node_t* root_node){
 	 * of the if execution. This may change to be a function exit block if we return
 	 * through every single control path
 	 */
-	basic_block_t* overall_exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* overall_exit_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//This cursor will help us traverse the overall if statement
 	generic_ast_node_t* cursor = root_node->first_child;
@@ -8197,7 +8197,7 @@ static cfg_result_package_t visit_if_statement(generic_ast_node_t* root_node){
 					old_entry_block = current_entry_block;
 
 					//We'll make a fresh new entry block for our else-if/else
-					current_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					current_entry_block = basic_block_alloc(&nesting_stack, TRUE);
 
 					/**
 					 * Branch out using the "jump-to-else" methodology. The conditional jump target here is the
@@ -8338,7 +8338,7 @@ static cfg_result_package_t visit_default_statement(generic_ast_node_t* root_nod
 
 	} else {
 		//Create it. We assume that this happens once
-		basic_block_t* default_stmt = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* default_stmt = basic_block_alloc(&nesting_stack, TRUE);
 
 		//Prepackage these now
 		results.starting_block = default_stmt;
@@ -8389,7 +8389,7 @@ static cfg_result_package_t visit_case_statement(generic_ast_node_t* root_node){
 
 	} else {
 		//We need to make the block first
-		basic_block_t* case_stmt = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* case_stmt = basic_block_alloc(&nesting_stack, TRUE);
 		results.starting_block = case_stmt;
 		results.final_block = case_stmt;
 
@@ -8431,7 +8431,7 @@ static cfg_result_package_t visit_c_style_case_statement(generic_ast_node_t* roo
 
 	} else {
 		//If it is NULL, we're going to need to create our own block here
-		basic_block_t* case_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* case_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		//This is the starting and final block
 		result_package.starting_block = case_block;
@@ -8476,7 +8476,7 @@ static cfg_result_package_t visit_c_style_default_statement(generic_ast_node_t* 
 
 	} else {
 		//If it is NULL, we're going to need to create our own block here
-		basic_block_t* case_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		basic_block_t* case_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		//This is the starting and final block
 		result_package.starting_block = case_block;
@@ -8500,13 +8500,13 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//The starting and ending blocks for the switch statements
-	basic_block_t* root_level_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* root_level_block = basic_block_alloc(&nesting_stack, TRUE);
 	//The upper bound check block
-	basic_block_t* upper_bound_check_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* upper_bound_check_block = basic_block_alloc(&nesting_stack, TRUE);
 	//The jump calculation block
-	basic_block_t* jump_calculation_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* jump_calculation_block = basic_block_alloc(&nesting_stack, TRUE);
 	//Since C-style switches support break statements, we'll need this as well
-	basic_block_t* ending_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* ending_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//The ending block now goes onto the breaking stack
 	push(&break_stack, ending_block);
@@ -8626,7 +8626,7 @@ static cfg_result_package_t visit_non_exhaustive_c_style_switch_statement(generi
 	 */
 	if(default_block == NULL){
 		//Create it
-		default_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		default_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		if(result_package.final_block != function_exit_block){
 			//Emit a jump from it to the end block
@@ -8758,9 +8758,9 @@ static cfg_result_package_t visit_exhaustive_c_style_switch_statement(generic_as
 	cfg_result_package_t case_results = INITIALIZE_BLANK_CFG_RESULT;
 
 	//Allocate the three blocks that we will for sure need
-	basic_block_t* starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* jump_calculation_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* ending_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* starting_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* jump_calculation_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* ending_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//The ending block now goes onto the breaking stack
 	push(&break_stack, ending_block);
@@ -8928,8 +8928,8 @@ static cfg_result_package_t convert_c_style_switch_to_if_statement(generic_ast_n
 	cfg_result_package_t expression_results = INITIALIZE_BLANK_CFG_RESULT;
 
 	//We know we need entry/exit blocks, if and else come from the case/default themselves
-	basic_block_t* entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* entry_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* exit_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//We can package these up now
 	result_package.starting_block = entry_block;
@@ -8993,7 +8993,7 @@ static cfg_result_package_t convert_c_style_switch_to_if_statement(generic_ast_n
 				int32_t case_value = case_default_results.starting_block->case_stmt_val;
 
 				//Create a new conditional block for us to jump to
-				basic_block_t* new_conditional_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				basic_block_t* new_conditional_block = basic_block_alloc(&nesting_stack, TRUE);
 
 				//Emit and add the comparison expression for our branch here
 				instruction_t* comparison_expression = emit_binary_operation_with_const_instruction(emit_temp_var(u8),
@@ -9156,8 +9156,8 @@ static cfg_result_package_t convert_ollie_switch_to_if_statement(generic_ast_nod
 	 * We'll need all the same blocks that we would need if this was an if statement, which
 	 * are an entry and exit block
 	 */
-	basic_block_t* if_entry_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* if_exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* if_entry_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* if_exit_block = basic_block_alloc(&nesting_stack, TRUE);
 	if_exit_block->block_type = BLOCK_TYPE_IF_EXIT;
 
 	//We can already do the bookkeeping for this now
@@ -9227,7 +9227,7 @@ static cfg_result_package_t convert_ollie_switch_to_if_statement(generic_ast_nod
 				add_statement(current_conditional_block, comparsion_expression);
 
 				//We'll need a new conditional block to jump to
-				basic_block_t* new_conditional_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				basic_block_t* new_conditional_block = basic_block_alloc(&nesting_stack, TRUE);
 
 				/**
 				 * Our branch will always be an inverse branch to maintain the actual code execution as in the hotpath. It has
@@ -9311,13 +9311,13 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//The starting block for the switch statement - we'll want this in a new block
-	basic_block_t* root_level_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* root_level_block = basic_block_alloc(&nesting_stack, TRUE);
 	//We will need to new blocks to check the bounds
-	basic_block_t* upper_bound_check_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* upper_bound_check_block = basic_block_alloc(&nesting_stack, TRUE);
 	//This is the block where the actual jump calculation happens
-	basic_block_t* jump_calculation_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* jump_calculation_block = basic_block_alloc(&nesting_stack, TRUE);
 	//We also need to know the ending block here
-	basic_block_t* ending_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* ending_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//We can already fill in the result package
 	result_package.starting_block = root_level_block;
@@ -9404,7 +9404,7 @@ static cfg_result_package_t visit_non_exhaustive_ollie_switch_statement(generic_
 	 */
 	if(default_block == NULL){
 		//Create it
-		default_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+		default_block = basic_block_alloc(&nesting_stack, TRUE);
 
 		//All that this block has is a direct jump to the end
 		emit_jump(default_block, ending_block);
@@ -9535,9 +9535,9 @@ static cfg_result_package_t visit_exhaustive_ollie_switch_statement(generic_ast_
 	cfg_result_package_t result_package = INITIALIZE_BLANK_CFG_RESULT;
 
 	//We know for sure that we'll need start and end blocks
-	basic_block_t* starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* jump_calculation_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
-	basic_block_t* ending_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* starting_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* jump_calculation_block = basic_block_alloc(&nesting_stack, TRUE);
+	basic_block_t* ending_block = basic_block_alloc(&nesting_stack, TRUE);
 
 	//We can already fill in the result package
 	result_package.starting_block = starting_block;
@@ -9730,7 +9730,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_RAISE_STMT:
 				//Allocate if we don't have
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -9754,7 +9754,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 				//If for whatever reason the block is null, we'll create it
 				if(starting_block == NULL){
 					//We assume that this only happens once
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -9868,7 +9868,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
 					//We'll assume that this only happens once
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -9898,7 +9898,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 					generic_ast_node_t* conditional_expression = ast_cursor->first_child;
 
 					//We'll need a new block here - this will count as a branch
-					basic_block_t* new_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					basic_block_t* new_block = basic_block_alloc(&nesting_stack, TRUE);
 
 					//Peek the continue block off of the stack
 					basic_block_t* continuing_to = peek(&continue_stack);
@@ -9922,7 +9922,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_BREAK_STMT:
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -9951,7 +9951,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 					generic_ast_node_t* conditional_node = ast_cursor->first_child;
 
 					//We'll also need a new block to jump to, since this is a conditional break
-					basic_block_t* new_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					basic_block_t* new_block = basic_block_alloc(&nesting_stack, TRUE);
 
 					//Peak off of the break stack to get what we're breaking to
 					basic_block_t* breaking_to = peek(&break_stack);
@@ -9985,7 +9985,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 					 */
 					cfg_result_package_t compound_statement_results = visit_compound_statement(defer_statement_cursor);
 					if(compound_statement_results.starting_block == NULL){
-						compound_statement_results.starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+						compound_statement_results.starting_block = basic_block_alloc(&nesting_stack, TRUE);
 						compound_statement_results.final_block = compound_statement_results.starting_block;
 					}
 
@@ -10036,7 +10036,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_JUMP_STMT:
 				//This really shouldn't happen, but it can't hurt
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10047,7 +10047,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 				 * The new current block will be the block that comes after this one. It will
 				 * be completely disconnected(at least on paper)
 				 */
-				current_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				current_block = basic_block_alloc(&nesting_stack, TRUE);
 
 				break;
 		
@@ -10055,7 +10055,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_CONDITIONAL_JUMP_STMT:
 				//This really shouldn't happen, but it can't hurt
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10067,7 +10067,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 				 * block will be allocated fresh
 				 */
 				symtab_label_record_t* if_destination_label = ast_cursor->optional_storage.label_record; 
-				basic_block_t* else_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				basic_block_t* else_block = basic_block_alloc(&nesting_stack, TRUE);
 
 				//Let the helper emit the actual branch
 				emit_user_defined_branch(current_block, binary_expression_cursor, if_destination_label, else_block);
@@ -10143,7 +10143,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 
 				//We'll need a new block here regardless
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10155,7 +10155,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_IDLE_STMT:
 				//Do we need a new block?
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10168,7 +10168,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			case AST_NODE_TYPE_EXPR_CHAIN:
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 				
@@ -10241,7 +10241,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			case AST_NODE_TYPE_RAISE_STMT: {
 				//Allocate if we don't have
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10266,7 +10266,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 				//If for whatever reason the block is null, we'll create it
 				if(starting_block == NULL){
 					//We assume that this only happens once
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10386,7 +10386,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
 					//We'll assume that this only happens once
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10416,7 +10416,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 					generic_ast_node_t* conditional_expression = ast_cursor->first_child;
 
 					//We'll need a new block here - this will count as a branch
-					basic_block_t* new_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					basic_block_t* new_block = basic_block_alloc(&nesting_stack, TRUE);
 
 					//Peek the continue block off of the stack
 					basic_block_t* continuing_to = peek(&continue_stack);
@@ -10441,7 +10441,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			case AST_NODE_TYPE_BREAK_STMT: {
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10467,7 +10467,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 					generic_ast_node_t* conditional_node = ast_cursor->first_child;
 
 					//We'll also need a new block to jump to, since this is a conditional break
-					basic_block_t* new_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					basic_block_t* new_block = basic_block_alloc(&nesting_stack, TRUE);
 
 					//Peak off of the break stack to get what we're breaking to
 					basic_block_t* breaking_to = peek(&break_stack);
@@ -10502,7 +10502,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 					 */
 					cfg_result_package_t compound_statement_results = visit_compound_statement(defer_statement_cursor);
 					if(compound_statement_results.starting_block == NULL){
-						compound_statement_results.starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+						compound_statement_results.starting_block = basic_block_alloc(&nesting_stack, TRUE);
 						compound_statement_results.final_block = compound_statement_results.starting_block;
 					}
 
@@ -10555,7 +10555,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			case AST_NODE_TYPE_JUMP_STMT: {
 				//This really shouldn't happen, but it can't hurt
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10566,7 +10566,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 				 * The new current block will be the block that comes after this one. It will
 				 * be completely disconnected(at least on paper)
 				 */
-				current_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				current_block = basic_block_alloc(&nesting_stack, TRUE);
 				break;
 			}
 
@@ -10574,7 +10574,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			case AST_NODE_TYPE_CONDITIONAL_JUMP_STMT: {
 				//This really shouldn't happen, but it can't hurt
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10586,7 +10586,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 				 * block will be allocated fresh
 				 */
 				symtab_label_record_t* if_destination_label = ast_cursor->optional_storage.label_record;
-				basic_block_t* else_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+				basic_block_t* else_block = basic_block_alloc(&nesting_stack, TRUE);
 
 				//Let the helper emit the actual branch
 				emit_user_defined_branch(current_block, binary_expression_cursor, if_destination_label, else_block);
@@ -10656,7 +10656,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 
 			case AST_NODE_TYPE_ASM_INLINE_STMT: {
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10668,7 +10668,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 
 			case AST_NODE_TYPE_IDLE_STMT: {
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 
@@ -10682,7 +10682,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			case AST_NODE_TYPE_EXPR_CHAIN: {
 				//This could happen where we have nothing here
 				if(starting_block == NULL){
-					starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+					starting_block = basic_block_alloc(&nesting_stack, TRUE);
 					current_block = starting_block;
 				}
 				
@@ -11049,9 +11049,9 @@ static void visit_function_definition(cfg_t* cfg, generic_ast_node_t* function_n
 	//Initialize the jump statements array
 	current_function_user_defined_jump_statements = INITIALIZE_DYNAMIC_ARRAY;
 	//The starting block
-	basic_block_t* function_starting_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	basic_block_t* function_starting_block = basic_block_alloc(&nesting_stack, TRUE);
 	//The function exit block
-	function_exit_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
+	function_exit_block = basic_block_alloc(&nesting_stack, TRUE);
 	//Mark that this is a starting block
 	function_starting_block->block_type = BLOCK_TYPE_FUNC_ENTRY;
 	//Mark that this is an exit block
@@ -13473,7 +13473,7 @@ static void clone_entire_function_for_inlining(instruction_t* original_call_stat
 		 * the old block's estimated execution frequency by the frequency of the block that we're inlining
 		 * into to get a more accurate estimate
 		 */
-		basic_block_t* new_block = basic_block_alloc_and_estimate(FALSE);
+		basic_block_t* new_block = basic_block_alloc(NULL, FALSE);
 		new_block->estimated_execution_frequency = reference_block->estimated_execution_frequency * inlined_in_execution_frequency;
 
 		//IMPORTANT - create the mapping association here
@@ -13607,7 +13607,7 @@ static void inline_function_call(instruction_t* call_to_inline, variable_map_t* 
 	/**
 	 * We'll need a fresh block that comes after our inlining takes place
 	 */
-	basic_block_t* after_inline_block = basic_block_alloc_and_estimate(FALSE);
+	basic_block_t* after_inline_block = basic_block_alloc(NULL, FALSE);
 	after_inline_block->estimated_execution_frequency = block_inlined_in->estimated_execution_frequency;
 
 	/**
