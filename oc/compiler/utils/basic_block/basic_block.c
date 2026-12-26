@@ -137,6 +137,45 @@ void edge_set_dealloc(edge_set_t* edge_set){
 
 //================================== Basic Block Utilities =======================================
 /**
+ * Create a basic block explicitly using the estimate
+ * that comes from the nesting stack that we maintain.
+ * 
+ * This automates the process of estimating execution
+ * frequencies, so long as we are keeping the nesting stack
+ * up-to-date
+ *
+ * The "estimate" flag tells us whether or not the user wants to
+ * estimate the block's execution frequency based on a given nesting
+ * stack level
+ */
+basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, u_int8_t estimate){
+	/**
+	 * Allocate, add the block ID and default this to normal
+	 */
+	basic_block_t* created = calloc(1, sizeof(basic_block_t));
+	created->block_id = get_next_block_id(cfg);
+	created->block_type = BLOCK_TYPE_NORMAL;
+
+	/**
+	 * What is the estimated execution cost of this block? We will
+	 * rely entirely on the nesting stack to do this for us if it
+	 * exists properly
+	 */
+	if(nesting_stack != NULL && estimate == TRUE){
+		created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(nesting_stack);
+	}
+
+	/**
+	 * Store what function we're in and add this to the
+	 * list of function blocks
+	 */
+	created->function_defined_in = function_contained_in;
+	dynamic_array_add(&(function_contained_in->function_blocks), created);
+	return created;
+}
+
+
+/**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *
  * NOTE: we may provide a reference to the variable symtab if we wish to update variable defined in
