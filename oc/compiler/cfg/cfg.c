@@ -9941,7 +9941,7 @@ static cfg_result_package_t visit_statement_chain(generic_ast_node_t* first_node
 			 */
 			case AST_NODE_TYPE_LABEL_STMT:
 				//Allocate the label statement as the current block
-				labeled_block = labeled_block_alloc(ast_cursor->optional_storage.label_record);
+				labeled_block = labeled_block_alloc(current_function, &nesting_stack, ast_cursor->optional_storage.label_record);
 
 				//If the starting block is empty, then this is the starting block
 				if(starting_block == NULL){
@@ -10461,7 +10461,7 @@ static cfg_result_package_t visit_compound_statement(generic_ast_node_t* root_no
 			 */
 			case AST_NODE_TYPE_LABEL_STMT: {
 				//Allocate the label statement as the current block
-				basic_block_t* labeled_block = labeled_block_alloc(ast_cursor->optional_storage.label_record);
+				basic_block_t* labeled_block = labeled_block_alloc(current_function, &nesting_stack, ast_cursor->optional_storage.label_record);
 
 				//If the starting block is empty, then this is the starting block
 				if(starting_block == NULL){

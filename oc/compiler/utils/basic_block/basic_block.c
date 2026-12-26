@@ -194,21 +194,19 @@ basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in
  * the execution frequency no matter what
  */
 basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, symtab_label_record_t* label){
-	//Allocate the block
+	/**
+	 * Create the block, update it's ID and state it's type
+	 */
 	basic_block_t* created = calloc(1, sizeof(basic_block_t));
-
-	//Put the block ID in even though it is a labeled block
-	created->block_id = get_next_block_id(cfg);
-
-	//We'll mark this to indicate that this is a labeled block
+	created->block_id = get_next_block_id();
 	created->block_type = BLOCK_TYPE_LABEL;
 
-	//What is the estimated execution cost of this block? Rely on the nesting stack
-	//to do this
-	created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(&nesting_stack);
-
-	//Let's add in what function this block came from
-	created->function_defined_in = current_function;
+	/**
+	 * If given a nesting stack we always estimate
+	 */
+	if(nesting_stack != NULL){
+		created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(nesting_stack);
+	}
 
 	/**
 	 * We will store the block itself alongside with the label. This
@@ -217,10 +215,12 @@ basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_
 	 */
 	label->block = created;
 
-	//Add it into the function's block array
-	dynamic_array_add(current_function_blocks, created);
-
-	//Give it back
+	/**
+	 * Store the function we're in and put this block in the set of all created
+	 * blocks
+	 */
+	created->function_defined_in = function_contained_in;
+	dynamic_array_add(&(function_contained_in->function_blocks), created);
 	return created;
 }
 
