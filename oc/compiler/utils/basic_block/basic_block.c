@@ -190,6 +190,42 @@ basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in
 
 
 /**
+ * Allocate a basic block that comes from a user-defined label statement. This will always estimate
+ * the execution frequency no matter what
+ */
+basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, symtab_label_record_t* label){
+	//Allocate the block
+	basic_block_t* created = calloc(1, sizeof(basic_block_t));
+
+	//Put the block ID in even though it is a labeled block
+	created->block_id = get_next_block_id(cfg);
+
+	//We'll mark this to indicate that this is a labeled block
+	created->block_type = BLOCK_TYPE_LABEL;
+
+	//What is the estimated execution cost of this block? Rely on the nesting stack
+	//to do this
+	created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(&nesting_stack);
+
+	//Let's add in what function this block came from
+	created->function_defined_in = current_function;
+
+	/**
+	 * We will store the block itself alongside with the label. This
+	 * will make lookup/cross reference easier when we have to
+	 * match jump statements to labels
+	 */
+	label->block = created;
+
+	//Add it into the function's block array
+	dynamic_array_add(current_function_blocks, created);
+
+	//Give it back
+	return created;
+}
+
+
+/**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *
  * NOTE: we may provide a reference to the variable symtab if we wish to update variable defined in

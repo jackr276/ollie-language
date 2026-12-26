@@ -703,6 +703,12 @@ basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_
 basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, u_int8_t estimate);
 
 /**
+ * Allocate a basic block that comes from a user-defined label statement. This will always estimate
+ * the execution frequency no matter what
+ */
+basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, symtab_label_record_t* label);
+
+/**
  * Utility for deallocating a basic block
  */
 void basic_block_dealloc(basic_block_t* block);

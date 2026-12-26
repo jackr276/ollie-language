@@ -834,40 +834,6 @@ static inline three_addr_var_t* emit_direct_floating_point_constant(basic_block_
 	}
 }
 
-/**
- * Allocate a basic block that comes from a user-defined label statement
-*/
-static basic_block_t* labeled_block_alloc(symtab_label_record_t* label){
-	//Allocate the block
-	basic_block_t* created = calloc(1, sizeof(basic_block_t));
-
-	//Put the block ID in even though it is a labeled block
-	created->block_id = get_next_block_id(cfg);
-
-	//We'll mark this to indicate that this is a labeled block
-	created->block_type = BLOCK_TYPE_LABEL;
-
-	//What is the estimated execution cost of this block? Rely on the nesting stack
-	//to do this
-	created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(&nesting_stack);
-
-	//Let's add in what function this block came from
-	created->function_defined_in = current_function;
-
-	/**
-	 * We will store the block itself alongside with the label. This
-	 * will make lookup/cross reference easier when we have to
-	 * match jump statements to labels
-	 */
-	label->block = created;
-
-	//Add it into the function's block array
-	dynamic_array_add(current_function_blocks, created);
-
-	//Give it back
-	return created;
-}
-
 
 /**
  * Print the function inlining order. This is just a debugging helper
