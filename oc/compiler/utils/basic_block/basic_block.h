@@ -14,6 +14,7 @@
 #include "../ollie_instruction.h"
 #include "../../symtab/symtab.h"
 #include "../../instruction/instruction.h"
+#include "../stack/nesting_stack.h"
 #include <string.h>
 #include <sys/types.h>
 
@@ -686,6 +687,26 @@ void insert_instruction_as_leader(instruction_t* insertee, basic_block_t* block)
  * IMPORTANT NOTE: ONCE BLOCKS ARE MERGED, BLOCK B IS GONE
  */
 basic_block_t* merge_blocks(basic_block_t* a, basic_block_t* b, variable_symtab_t* variable_symtab, dynamic_array_t* function_blocks);
+
+/**
+ * Create a basic block explicitly using the estimate
+ * that comes from the nesting stack that we maintain.
+ * 
+ * This automates the process of estimating execution
+ * frequencies, so long as we are keeping the nesting stack
+ * up-to-date
+ *
+ * The "estimate" flag tells us whether or not the user wants to
+ * estimate the block's execution frequency based on a given nesting
+ * stack level
+ */
+basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, u_int8_t estimate);
+
+/**
+ * Allocate a basic block that comes from a user-defined label statement. This will always estimate
+ * the execution frequency no matter what
+ */
+basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, symtab_label_record_t* label);
 
 /**
  * Utility for deallocating a basic block
