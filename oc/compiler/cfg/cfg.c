@@ -848,27 +848,29 @@ static inline three_addr_var_t* emit_direct_floating_point_constant(basic_block_
  * estimate the block's execution frequency based on a given nesting
  * stack level
  */
-static basic_block_t* basic_block_alloc_and_estimate(){
-	//Allocate the block
+static basic_block_t* basic_block_alloc_and_estimate(nesting_stack_t* nesting_stack, u_int8_t estimate){
+	/**
+	 * Allocate, add the block ID and default this to normal
+	 */
 	basic_block_t* created = calloc(1, sizeof(basic_block_t));
-
-	//Put the block ID in
 	created->block_id = get_next_block_id(cfg);
-
-	//By default we're normal here
 	created->block_type = BLOCK_TYPE_NORMAL;
 
-	//What is the estimated execution cost of this block? We will
-	//rely entirely on the nesting stack to do this for us
-	created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(&nesting_stack);
+	/**
+	 * What is the estimated execution cost of this block? We will
+	 * rely entirely on the nesting stack to do this for us if it
+	 * exists properly
+	 */
+	if(nesting_stack != NULL && estimate == TRUE){
+		created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(nesting_stack);
+	}
 
-	//Let's add in what function this block came from
+	/**
+	 * Store what function we're in and add this to the
+	 * list of function blocks
+	 */
 	created->function_defined_in = current_function;
-
-	//Add it into the function's block array
 	dynamic_array_add(current_function_blocks, created);
-
-	//Give it back
 	return created;
 }
 
@@ -1899,7 +1901,7 @@ static cfg_result_package_t emit_branch(basic_block_t* starting_block, generic_a
 	 */
 	} else {
 		//Create our secondary block to use
-		basic_block_t* secondary_block = basic_block_alloc_and_estimate();
+		basic_block_t* secondary_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
 
 		if(conditional_node->binary_operator == DOUBLE_AND){
 			/**
@@ -2216,7 +2218,7 @@ static cfg_result_package_t emit_user_defined_branch(basic_block_t* starting_blo
 	 */
 	} else {
 		//We're going to need a second block so make it now
-		basic_block_t* secondary_block = basic_block_alloc_and_estimate();
+		basic_block_t* secondary_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
 
 		/**
 		 * Logical and branch:
@@ -4765,11 +4767,11 @@ static cfg_result_package_t emit_ternary_expression(basic_block_t* starting_bloc
 	cfg_result_package_t return_package;
 
 	//The if area block
-	basic_block_t* if_block = basic_block_alloc_and_estimate();
+	basic_block_t* if_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
 	//And the else area block
-	basic_block_t* else_block = basic_block_alloc_and_estimate();
+	basic_block_t* else_block = basic_block_alloc_and_estimate(&nesting_stack, TRUE);
 	//The ending block for the whole thing
-	basic_block_t* end_block = basic_block_alloc_and_estimate();
+	basic_block_t* end_block = basic_block_alloc_and_estimate(&nesting_stack, TRUe);
 
 	//This block could change, so we'll need to keep track of it in a current block variable
 	basic_block_t* current_block = starting_block;
