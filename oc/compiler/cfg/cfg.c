@@ -837,38 +837,16 @@ static inline three_addr_var_t* emit_direct_floating_point_constant(basic_block_
 
 
 /**
- * Create a basic block without estimating. This is usually
- * done when we're creating a block outside of the normal
- * processes like for example during function inlining
- */
-static basic_block_t* basic_block_alloc_no_estimate(){
-	//Allocate the block
-	basic_block_t* created = calloc(1, sizeof(basic_block_t));
-
-	//Put the block ID in
-	created->block_id = get_next_block_id(cfg);
-
-	//By default we're normal here
-	created->block_type = BLOCK_TYPE_NORMAL;
-
-	//Let's add in what function this block came from
-	created->function_defined_in = current_function;
-
-	//Add it into the function's block array
-	dynamic_array_add(current_function_blocks, created);
-
-	//Give it back
-	return created;
-}
-
-
-/**
  * Create a basic block explicitly using the estimate
  * that comes from the nesting stack that we maintain.
  * 
  * This automates the process of estimating execution
  * frequencies, so long as we are keeping the nesting stack
  * up-to-date
+ *
+ * The "estimate" flag tells us whether or not the user wants to
+ * estimate the block's execution frequency based on a given nesting
+ * stack level
  */
 static basic_block_t* basic_block_alloc_and_estimate(){
 	//Allocate the block
@@ -13493,7 +13471,7 @@ static void clone_entire_function_for_inlining(instruction_t* original_call_stat
 		 * the old block's estimated execution frequency by the frequency of the block that we're inlining
 		 * into to get a more accurate estimate
 		 */
-		basic_block_t* new_block = basic_block_alloc_no_estimate();
+		basic_block_t* new_block = basic_block_alloc_and_estimate(FALSE);
 		new_block->estimated_execution_frequency = reference_block->estimated_execution_frequency * inlined_in_execution_frequency;
 
 		//IMPORTANT - create the mapping association here
@@ -13627,7 +13605,7 @@ static void inline_function_call(instruction_t* call_to_inline, variable_map_t* 
 	/**
 	 * We'll need a fresh block that comes after our inlining takes place
 	 */
-	basic_block_t* after_inline_block = basic_block_alloc_no_estimate();
+	basic_block_t* after_inline_block = basic_block_alloc_and_estimate(FALSE);
 	after_inline_block->estimated_execution_frequency = block_inlined_in->estimated_execution_frequency;
 
 	/**
