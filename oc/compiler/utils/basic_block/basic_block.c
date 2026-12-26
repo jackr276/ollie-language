@@ -13,6 +13,11 @@
  */
 #define DEFAULT_EDGE_SET_SIZE 8
 
+/**
+ * This global variable defines the current block ID that we have
+ * to use for all blocks
+ */
+u_int32_t current_block_id = 0;
 
 //================================== CFG Edge Set Utility ========================================
 /**
@@ -137,6 +142,15 @@ void edge_set_dealloc(edge_set_t* edge_set){
 
 //================================== Basic Block Utilities =======================================
 /**
+ * A helper function that makes a new block id. This ensures we have an atomically
+ * increasing block ID
+ */
+static inline int32_t get_next_block_id(){
+	current_block_id++;
+	return current_block_id;
+}
+
+/**
  * Create a basic block explicitly using the estimate
  * that comes from the nesting stack that we maintain.
  * 
@@ -153,7 +167,7 @@ basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in
 	 * Allocate, add the block ID and default this to normal
 	 */
 	basic_block_t* created = calloc(1, sizeof(basic_block_t));
-	created->block_id = get_next_block_id(cfg);
+	created->block_id = get_next_block_id();
 	created->block_type = BLOCK_TYPE_NORMAL;
 
 	/**
