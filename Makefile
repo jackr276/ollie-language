@@ -72,6 +72,12 @@ lexer_test.o: $(TEST_SUITE_PATH)/lexer_test.c
 lexer_testd.o: $(TEST_SUITE_PATH)/lexer_test.c
 	$(CC) -g $(CFLAGS) $(TEST_SUITE_PATH)/lexer_test.c -o $(OUT_LOCAL)/lexer_testd.o
 
+hash_set_test.o: $(TEST_SUITE_PATH)/hash_set_test.c
+	$(CC) $(CFLAGS) $(TEST_SUITE_PATH)/hash_set_test.c -o $(OUT_LOCAL)/hash_set_test.o
+
+hash_set_testd.o: $(TEST_SUITE_PATH)/hash_set_test.c
+	$(CC) $(CFLAGS) -g $(TEST_SUITE_PATH)/hash_set_test.c -o $(OUT_LOCAL)/hash_set_testd.o
+
 preprocessor_test: preprocessor_test.o preprocessor.o symtab.o lexer.o build_system.o dependency_graph.o type_system.o lexstack.o lightstack.o stack_data_area.o dynamic_array.o hash_set.o dynamic_integer_array.o heap_queue.o heapstack.o jump_table.o dynamic_string.o nesting_stack.o min_priority_queue.o dynamic_set.o ollie_token_array.o option_parser.o
 	$(CC) -o $(OUT_LOCAL)/preprocessor_test $(OUT_LOCAL)/lexer.o $(OUT_LOCAL)/build_system.o $(OUT_LOCAL)/dependency_graph.o $(OUT_LOCAL)/preprocessor_test.o $(OUT_LOCAL)/preprocessor.o $(OUT_LOCAL)/symtab.o $(OUT_LOCAL)/type_system.o $(OUT_LOCAL)/lexstack.o $(OUT_LOCAL)/lightstack.o $(OUT_LOCAL)/stack_data_area.o $(OUT_LOCAL)/dynamic_array.o $(OUT_LOCAL)/hash_set.o $(OUT_LOCAL)/dynamic_integer_array.o $(OUT_LOCAL)/heap_queue.o $(OUT_LOCAL)/heapstack.o $(OUT_LOCAL)/jump_table.o $(OUT_LOCAL)/dynamic_string.o $(OUT_LOCAL)/nesting_stack.o $(OUT_LOCAL)/min_priority_queue.o $(OUT_LOCAL)/dynamic_set.o $(OUT_LOCAL)/ollie_token_array.o $(OUT_LOCAL)/option_parser.o
 
@@ -463,6 +469,12 @@ symtab_test: symtab.o symtab_test.o lexer.o build_system.o dependency_graph.o ty
 symtab_testd: symtabd.o symtab_testd.o lexerd.o build_systemd.o dependency_graphd.o type_systemd.o lexstackd.o lightstackd.o stack_data_aread.o instructiond.o dynamic_arrayd.o hash_setd.o dynamic_integer_arrayd.o dynamic_stringd.o nesting_stackd.o min_priority_queued.o dynamic_setd.o ollie_token_arrayd.o
 	$(CC) -o $(OUT_LOCAL)/symtab_testd $(OUT_LOCAL)/lexerd.o $(OUT_LOCAL)/build_systemd.o $(OUT_LOCAL)/dependency_graphd.o $(OUT_LOCAL)/symtab_testd.o $(OUT_LOCAL)/symtabd.o $(OUT_LOCAL)/type_systemd.o $(OUT_LOCAL)/lexstackd.o $(OUT_LOCAL)/lightstackd.o $(OUT_LOCAL)/stack_data_aread.o $(OUT_LOCAL)/instructiond.o $(OUT_LOCAL)/dynamic_arrayd.o $(OUT_LOCAL)/hash_setd.o $(OUT_LOCAL)/dynamic_integer_arrayd.o $(OUT_LOCAL)/dynamic_stringd.o $(OUT_LOCAL)/nesting_stackd.o $(OUT_LOCAL)/min_priority_queued.o $(OUT_LOCAL)/dynamic_setd.o $(OUT_LOCAL)/ollie_token_arrayd.o
 
+hash_set_test: hash_set_test.o symtab.o lexer.o build_system.o dependency_graph.o type_system.o lexstack.o lightstack.o stack_data_area.o dynamic_array.o hash_set.o dynamic_integer_array.o heap_queue.o heapstack.o jump_table.o dynamic_string.o nesting_stack.o min_priority_queue.o dynamic_set.o ollie_token_array.o basic_block.o instruction.o parameter_result_array.o phi_parameter_array.o
+	$(CC) -o $(OUT_LOCAL)/hash_set_test $(OUT_LOCAL)/hash_set_test.o $(OUT_LOCAL)/lexer.o $(OUT_LOCAL)/build_system.o $(OUT_LOCAL)/dependency_graph.o $(OUT_LOCAL)/symtab.o $(OUT_LOCAL)/type_system.o $(OUT_LOCAL)/lexstack.o $(OUT_LOCAL)/lightstack.o $(OUT_LOCAL)/stack_data_area.o $(OUT_LOCAL)/dynamic_array.o $(OUT_LOCAL)/hash_set.o $(OUT_LOCAL)/dynamic_integer_array.o $(OUT_LOCAL)/heap_queue.o $(OUT_LOCAL)/heapstack.o $(OUT_LOCAL)/jump_table.o $(OUT_LOCAL)/dynamic_string.o $(OUT_LOCAL)/nesting_stack.o $(OUT_LOCAL)/min_priority_queue.o $(OUT_LOCAL)/dynamic_set.o $(OUT_LOCAL)/ollie_token_array.o $(OUT_LOCAL)/basic_block.o $(OUT_LOCAL)/instruction.o $(OUT_LOCAL)/parameter_result_array.o $(OUT_LOCAL)/phi_parameter_array.o
+
+hash_set_testd: hash_set_testd.o symtabd.o lexerd.o build_systemd.o dependency_graphd.o type_systemd.o lexstackd.o lightstackd.o stack_data_aread.o dynamic_arrayd.o hash_setd.o dynamic_integer_arrayd.o heap_queued.o heapstackd.o jump_tabled.o dynamic_stringd.o nesting_stackd.o min_priority_queued.o dynamic_setd.o ollie_token_arrayd.o basic_blockd.o instructiond.o parameter_result_arrayd.o phi_parameter_arrayd.o
+	$(CC) -o $(OUT_LOCAL)/hash_set_testd $(OUT_LOCAL)/hash_set_testd.o $(OUT_LOCAL)/lexerd.o $(OUT_LOCAL)/build_systemd.o $(OUT_LOCAL)/dependency_graphd.o $(OUT_LOCAL)/symtabd.o $(OUT_LOCAL)/type_systemd.o $(OUT_LOCAL)/lexstackd.o $(OUT_LOCAL)/lightstackd.o $(OUT_LOCAL)/stack_data_aread.o $(OUT_LOCAL)/dynamic_arrayd.o $(OUT_LOCAL)/hash_setd.o $(OUT_LOCAL)/dynamic_integer_arrayd.o $(OUT_LOCAL)/heap_queued.o $(OUT_LOCAL)/heapstackd.o $(OUT_LOCAL)/jump_tabled.o $(OUT_LOCAL)/dynamic_stringd.o $(OUT_LOCAL)/nesting_stackd.o $(OUT_LOCAL)/min_priority_queued.o $(OUT_LOCAL)/dynamic_setd.o $(OUT_LOCAL)/ollie_token_arrayd.o $(OUT_LOCAL)/basic_blockd.o $(OUT_LOCAL)/instructiond.o $(OUT_LOCAL)/parameter_result_arrayd.o $(OUT_LOCAL)/phi_parameter_arrayd.o
+
 stack_data_area_test: stack_data_area_test.o type_system.o lexstack.o lightstack.o symtab.o lexer.o build_system.o dependency_graph.o instruction.o stack_data_area.o dynamic_array.o hash_set.o dynamic_integer_array.o ast.o cfg.o basic_block.o variable_mapping.o static_analyzer.o parser.o option_parser.o heap_queue.o heapstack.o jump_table.o dynamic_string.o nesting_stack.o min_priority_queue.o dynamic_set.o ollie_token_array.o preprocessor.o local_constant.o parameter_result_array.o phi_parameter_array.o graph_analyzer.o
 	$(CC) -o $(OUT_LOCAL)/stack_data_area_test $(OUT_LOCAL)/lexer.o $(OUT_LOCAL)/build_system.o $(OUT_LOCAL)/dependency_graph.o $(OUT_LOCAL)/stack_data_area_test.o $(OUT_LOCAL)/symtab.o $(OUT_LOCAL)/type_system.o $(OUT_LOCAL)/lexstack.o $(OUT_LOCAL)/lightstack.o $(OUT_LOCAL)/stack_data_area.o $(OUT_LOCAL)/instruction.o $(OUT_LOCAL)/dynamic_array.o $(OUT_LOCAL)/hash_set.o $(OUT_LOCAL)/dynamic_integer_array.o $(OUT_LOCAL)/ast.o $(OUT_LOCAL)/cfg.o $(OUT_LOCAL)/basic_block.o $(OUT_LOCAL)/variable_mapping.o $(OUT_LOCAL)/static_analyzer.o $(OUT_LOCAL)/parser.o $(OUT_LOCAL)/option_parser.o $(OUT_LOCAL)/heap_queue.o $(OUT_LOCAL)/heapstack.o $(OUT_LOCAL)/jump_table.o $(OUT_LOCAL)/dynamic_string.o $(OUT_LOCAL)/nesting_stack.o $(OUT_LOCAL)/min_priority_queue.o $(OUT_LOCAL)/dynamic_set.o $(OUT_LOCAL)/ollie_token_array.o $(OUT_LOCAL)/preprocessor.o $(OUT_LOCAL)/local_constant.o $(OUT_LOCAL)/parameter_result_array.o $(OUT_LOCAL)/phi_parameter_array.o $(OUT_LOCAL)/graph_analyzer.o
 	
@@ -617,6 +629,9 @@ lexer_test-CI: lexer-CI.o lexer_test-CI.o lexstack-CI.o dynamic_string-CI.o olli
 
 lexer_test-CI.o: $(TEST_SUITE_PATH)/lexer_test.c
 	$(CC) $(CFLAGS) $(TEST_SUITE_PATH)/lexer_test.c -o $(OUT_CI)/lexer_test.o
+
+hash_set_test-CI.o: &(TEST_SUITE_PATH)/hash_set_test.c
+	$(CC) $(CFLAGS) $(TEST_SUITE_PATH)/hash_set_test.c -o $(OUT_CI)/hash_set_test.o
 
 lexer-CI.o: $(LEX_PATH)/lexer.c
 	$(CC) $(CFLAGS) $(LEX_PATH)/lexer.c -o $(OUT_CI)/lexer.o
