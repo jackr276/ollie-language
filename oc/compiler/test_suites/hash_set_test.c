@@ -97,7 +97,27 @@ int main() {
 	three_addr_var_t* found_var5 = hash_set_get(&hash_set, block5);
 	three_addr_var_t* found_var6 = hash_set_get(&hash_set, block6);
 
+	/**
+	 * For each variable, assert that we can find it and that we 
+	 * are able to match it with what we put in
+	 */
+	assert(found_var1 != NULL);
+	assert(found_var1 == var1);
 
+	assert(found_var2 != NULL);
+	assert(found_var2 == var2);
+
+	assert(found_var3 != NULL);
+	assert(found_var3 == var3);
+
+	assert(found_var4 != NULL);
+	assert(found_var4 == var4);
+
+	assert(found_var5 != NULL);
+	assert(found_var5 == var5);
+
+	assert(found_var6 != NULL);
+	assert(found_var6 == var6);
 
 	/**
 	 * Cleanup when done and return success
