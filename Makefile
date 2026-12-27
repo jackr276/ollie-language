@@ -520,6 +520,9 @@ stest: symtab_test
 stestd: symtab_testd
 	$(OUT_LOCAL)/symtab_testd
 
+hash_test: hash_set_test
+	$(OUT_LOCAL)/hash_set_test
+
 test_data_area: stack_data_area_test
 	$(OUT_LOCAL)/stack_data_area_test -f ./oc/test_files/data_area_test_input.ol
 
