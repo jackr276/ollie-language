@@ -633,7 +633,7 @@ lexer_test-CI: lexer-CI.o lexer_test-CI.o lexstack-CI.o dynamic_string-CI.o olli
 lexer_test-CI.o: $(TEST_SUITE_PATH)/lexer_test.c
 	$(CC) $(CFLAGS) $(TEST_SUITE_PATH)/lexer_test.c -o $(OUT_CI)/lexer_test.o
 
-hash_set_test-CI.o: &(TEST_SUITE_PATH)/hash_set_test.c
+hash_set_test-CI.o: $(TEST_SUITE_PATH)/hash_set_test.c
 	$(CC) $(CFLAGS) $(TEST_SUITE_PATH)/hash_set_test.c -o $(OUT_CI)/hash_set_test.o
 
 lexer-CI.o: $(LEX_PATH)/lexer.c
