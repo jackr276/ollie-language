@@ -11,18 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include "../utils/hash_set/hash_set.h"
 #include "../utils/stack/heapstack.h"
 #include "../utils/constants.h"
-
-//The starting offset basis for FNV-1a64
-#define OFFSET_BASIS 14695981039346656037ULL
-
-//The FNV prime for 64 bit hashes
-#define FNV_PRIME 1099511628211ULL
-
-//The finalizer constants for the avalance finalizer
-#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
-#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
 
 /**
  * This dynamic string will be used for temporary array type
@@ -35,8 +26,18 @@ static dynamic_string_t temporary_array_name;
 static u_int32_t variable_lexical_scope_id = 0;
 static u_int32_t type_lexical_scope_id = 0;
 
+/**
+ * We define a starting offset basis, an FNV_PRIME, and two
+ * finalizer constants for the avalance finalizer
+ */
+#define OFFSET_BASIS 14695981039346656037ULL
+#define FNV_PRIME 1099511628211ULL
+#define FINALIZER_CONSTANT_1 0xff51afd7ed558ccdULL
+#define FINALIZER_CONSTANT_2 0xc4ceb9fe1a85ec53ULL
 
-//Define a list of salts that can be used for mutable types
+/**
+ * Define a list of mutability salts that can be used for type names
+ */
 static const u_int64_t mutability_salts[] = {
 	0xA3B1956359A1F3D1ULL,
 	0xC9E3779B97F4A7C1ULL,
@@ -282,246 +283,6 @@ void finalize_type_scope(type_symtab_t* symtab){
 
 
 /**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_variable(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (VARIABLE_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_macro_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (MODULE_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_module_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (MACRO_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_label_name(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (USER_DEFINED_LABELED_BLOCK_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_function(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (FUNCTION_KEYSPACE - 1);
-}
-
-
-/**
- * Hash a name before entry/search into the hash table
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
- */
-static inline u_int64_t hash_namespace(char* name){
-	//Char pointer for the name
-	char* cursor = name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (NAMESPACE_KEYSPACE - 1);
-}
-
-
-/**
  * A helper function that will hash the name of a type
  *
  * FNV-1a 64 bit hash:
@@ -530,164 +291,62 @@ static inline u_int64_t hash_namespace(char* name){
  * 	for each hashable value:
  * 		hash ^= value
  * 		hash *= FNV_PRIME
+ *
+ * 	if type is mutable:
+ * 		hash ^= mutability_salts[type_name % 16]
+ * 		hash *= FNV_PRIME
+ *
+ * 	hash ^= hash >> 33
+ * 	hash *= FINALIZER_1
+ * 	hash ^= hash >> 33
+ * 	hash *= FINALIZER_2
+ * 	hash ^= hash >> 33
  * 		
  * 	key % keyspace
  *
  * 	return key
  */
 static inline u_int64_t hash_type_name(char* type_name, mutability_type_t mutability){
-	//Char pointer for the name
-	char* cursor = type_name;
-
 	//The hash we have
 	u_int64_t hash = OFFSET_BASIS;
 
-	//Iterate through the cursor here
+	/**
+	 * Run throuh every character to apply FNV
+	 */
+	char* cursor = type_name;
 	for(; *cursor != '\0'; cursor++){
 		hash ^= *cursor;
 		hash *= FNV_PRIME;
 	}
 
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
+	/**
+	 * If this is mutable, we will keep going by adding
+	 * a duplicated version of the type's first character
+	 * onto the hash. This should(in most cases) make the hash
+	 * entirely different from the non-mutable version
+	 */
 	if(mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
+		/**
+		 * To make the hashes different, we will pick from one of
+		 * 16 salts based on the first character in the type name
+		 */
 		hash ^= mutability_salts[*type_name % 16];
 		hash *= FNV_PRIME;
 	}
 
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
+	/**
+	 * We will perform avalanching here by shifting, multiplying and shifting. The shifting
+	 * itself ensures that the higher order bits effect all of the lower order ones
+	 */
 	hash ^= hash >> 33;
 	hash *= FINALIZER_CONSTANT_1;
 	hash ^= hash >> 33;
 	hash *= FINALIZER_CONSTANT_2;
 	hash ^= hash >> 33;
 
-	//Cut it down to our keyspace
-	return hash & (TYPE_KEYSPACE - 1);
-}
-
-
-/**
- * A helper function that will hash the name of an array type
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
- */
-static inline u_int64_t hash_array_type_name(char* type_name, u_int32_t num_members, mutability_type_t mutability){
-	//Char pointer for the name
-	char* cursor = type_name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//This is an array, we'll add the bounds in to further
-	//stop collisions
-	hash ^= num_members;
-	hash *= FNV_PRIME;
-
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
-	if(mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
-		hash ^= mutability_salts[*type_name % 16];
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
-	return hash & (TYPE_KEYSPACE - 1);
-}
-
-
-/**
- * For arrays, type hashing will include their values
- *
- * For *mutable types*, the type hasher concatenates a
- * "`" onto the end to make the hash *different* from
- * the non-mutable version. This should allow for a faster lookup
- *
- * FNV-1a 64 bit hash:
- * 	hash <- FNV_prime
- *
- * 	for each hashable value:
- * 		hash ^= value
- * 		hash *= FNV_PRIME
- * 		
- * 	key % keyspace
- *
- * 	return key
-*/
-static inline u_int64_t hash_type(generic_type_t* type){
-	//Pointer to the type name
-	char* type_name = type->type_name.string;
-
-	//Char pointer for the name that will change
-	char* cursor = type_name;
-
-	//The hash we have
-	u_int64_t hash = OFFSET_BASIS;
-
-	//Iterate through the cursor here
-	for(; *cursor != '\0'; cursor++){
-		hash ^= *cursor;
-		hash *= FNV_PRIME;
-	}
-
-	//If this is an array, we'll add the bounds in
-	if(type->type_class == TYPE_CLASS_ARRAY){
-		hash ^= type->internal_values.num_members;
-		hash *= FNV_PRIME;
-	}
-
-	//If this is mutable, we will keep going by adding
-	//a duplicated version of the type's first character
-	//onto the hash. This should(in most cases) make the hash
-	//entirely different from the non-mutable version
-	if(type->mutability == MUTABLE){
-		//To make the hashes different, we will pick from one of
-		//3 salts based on the first character in the type name
-		hash ^= mutability_salts[*type_name % 16];
-		hash *= FNV_PRIME;
-	}
-
-	//We will perform avalanching here by shifting, multiplying and shifting. The shifting
-	//itself ensures that the higher order bits effect all of the lower order ones
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_1;
-	hash ^= hash >> 33;
-	hash *= FINALIZER_CONSTANT_2;
-	hash ^= hash >> 33;
-
-	//Cut it down to our keyspace
+	/**
+	 * Finally cut it down to our keyspace
+	 */
 	return hash & (TYPE_KEYSPACE - 1);
 }
 
@@ -702,7 +361,7 @@ symtab_variable_record_t* create_variable_record(dynamic_string_t* name, symtab_
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	//This is just a regular variable(for now)
 	record->membership = NO_MEMBERSHIP;
@@ -767,7 +426,7 @@ symtab_variable_record_t* create_global_variable_record(dynamic_string_t* name, 
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	//Flag that this is a global variable
 	record->membership = GLOBAL_VARIABLE;
@@ -824,7 +483,7 @@ symtab_variable_record_t* create_static_variable_record(dynamic_string_t* name, 
 	//Store the name
 	record->var_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_variable(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, VARIABLE_KEYSPACE);
 
 	/**
 	 * This may change - but for right now we'll have a static variable mangler of 0. This
@@ -1323,7 +982,7 @@ symtab_function_record_t* create_function_record(dynamic_string_t* name, depende
 	//Copy the name over
 	record->func_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_function(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, FUNCTION_KEYSPACE);
 
 	//Throw in whether or not it's public or private
 	record->visibility = visibility;
@@ -1381,7 +1040,7 @@ symtab_function_record_t* create_overload_function_record(dynamic_string_t* name
 	//Copy the name over
 	record->func_name = *name;
 	//Hash it and store it to avoid to repeated hashing
-	record->hash = hash_function(name->string);
+	record->hash = hash_string_FNV_1a64(name->string, FUNCTION_KEYSPACE);
 
 	//Throw in whether or not it's public or private
 	record->visibility = visibility;
@@ -1447,7 +1106,7 @@ function_namespace_t* create_namespace_record(char* name){
 	dynamic_string_set(&(namespace->namespace_name), name);
 
 	//Compute the hash for this namespace
-	namespace->hash = hash_namespace(name);
+	namespace->hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//This is not the default so mark as child
 	namespace->classification = NAMESPACE_CLASSIFICATION_CHILD;
@@ -1532,7 +1191,7 @@ symtab_type_record_t* create_type_record(generic_type_t* type){
 	symtab_type_record_t* record = calloc(1, sizeof(symtab_type_record_t));
 
 	//Hash the type name and store it
-	record->hash = hash_type(type);
+	record->hash = hash_type_name(type->type_name.string, type->mutability);
 	//Assign the type
 	record->type = type;
 
@@ -1548,7 +1207,7 @@ symtab_macro_record_t* create_macro_record(dynamic_string_t name, u_int32_t line
 	symtab_macro_record_t* record = calloc(1, sizeof(symtab_macro_record_t));
 
 	//Get & store the hash here
-	record->hash = hash_macro_name(name.string);
+	record->hash = hash_string_FNV_1a64(name.string, MACRO_KEYSPACE);
 
 	//Allocate the token array here as well
 	record->tokens = token_array_alloc();
@@ -1580,7 +1239,7 @@ symtab_module_record_t* create_module_record(dependency_graph_node_t* dependency
 	symtab_module_record_t* record = calloc(1, sizeof(symtab_module_record_t));
 
 	//Get the hash from the module name in the dependency graph
-	record->hash = hash_module_name(dependency_graph_node->module_name.string);
+	record->hash = hash_string_FNV_1a64(dependency_graph_node->module_name.string, MODULE_KEYSPACE);
 
 	//Store the dependency graph node
 	record->dependency_graph_node = dependency_graph_node;
@@ -1600,7 +1259,7 @@ symtab_label_record_t* create_label_record(dynamic_string_t* name, u_int32_t lin
 	symtab_label_record_t* label_record = calloc(1, sizeof(symtab_label_record_t));
 
 	//Hash the label name - it is assumed that the creation always does this
-	label_record->hash = hash_label_name(name->string);
+	label_record->hash = hash_string_FNV_1a64(name->string, USER_DEFINED_LABELED_BLOCK_KEYSPACE);
 
 	/**
 	 * IMPORTANT: we assume complete ownership of the name here
@@ -2118,7 +1777,7 @@ symtab_variable_record_t* initialize_instruction_pointer(type_symtab_t* types){
  */
 symtab_function_record_t* lookup_function(function_symtab_t* symtab, char* name){
 	//Let's grab it's hash
-	u_int64_t h = hash_function(name); 
+	u_int64_t h = hash_string_FNV_1a64(name, FUNCTION_KEYSPACE);
 
 	//Get a cursor for the namespace
 	function_namespace_t* namespace_cursor = symtab->current;
@@ -2156,7 +1815,7 @@ symtab_function_record_t* lookup_function(function_symtab_t* symtab, char* name)
  */
 symtab_function_record_t* lookup_function_in_namespace(function_namespace_t* namespace_to_search, char* name){
 	//Let's grab it's hash
-	u_int64_t h = hash_function(name); 
+	u_int64_t h = hash_string_FNV_1a64(name, FUNCTION_KEYSPACE);
 
 	//Grab whatever record is at that hash
 	symtab_function_record_t* record_cursor = namespace_to_search->records[h];
@@ -2200,7 +1859,7 @@ symtab_function_record_t* get_function_by_id(function_symtab_t* symtab, int32_t 
  */
 symtab_variable_record_t* lookup_variable_in_namespace(function_namespace_t* namespace_to_search, char* name){
 	//Get the variable hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//Extract the related sheaf and then get a cursor using the hash
 	symtab_variable_sheaf_t* sheaf_to_search = namespace_to_search->related_variable_sheaf;
@@ -2231,7 +1890,7 @@ function_namespace_t* lookup_namespace_under_default(function_symtab_t* symtab, 
 	function_namespace_t* default_namespace = symtab->default_namespace;
 
 	//Compute the hash of our namespace
-	int64_t hash = hash_namespace(name);
+	int64_t hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//Get the cursor
 	function_namespace_t* cursor = default_namespace->child_namespaces[hash];
@@ -2259,7 +1918,7 @@ function_namespace_t* lookup_namespace_under_default(function_symtab_t* symtab, 
  */
 function_namespace_t* lookup_namespace_under_parent(function_namespace_t* parent_namespace, char* name){
 	//Compute the hash of our namespace
-	int64_t hash = hash_namespace(name);
+	int64_t hash = hash_string_FNV_1a64(name, NAMESPACE_KEYSPACE);
 
 	//Get the cursor
 	function_namespace_t* cursor = parent_namespace->child_namespaces[hash];
@@ -2287,7 +1946,7 @@ function_namespace_t* lookup_namespace_under_parent(function_namespace_t* parent
  */
 symtab_macro_record_t* lookup_macro(macro_symtab_t* symtab, char* name){
 	//Grab the name's hash
-	u_int64_t hash = hash_macro_name(name);
+	u_int64_t hash = hash_string_FNV_1a64(name, MACRO_KEYSPACE);
 
 	//Go to this area in the hash table
 	symtab_macro_record_t* cursor = symtab->records[hash];
@@ -2315,7 +1974,7 @@ symtab_macro_record_t* lookup_macro(macro_symtab_t* symtab, char* name){
  */
 symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t* module_name){
 	//Obtain the hash
-	u_int64_t hash = hash_module_name(module_name->string);
+	u_int64_t hash = hash_string_FNV_1a64(module_name->string, MODULE_KEYSPACE);
 
 	//Get the starting record - remember this may not be the actual match
 	symtab_module_record_t* cursor = symtab->records[hash];
@@ -2335,7 +1994,6 @@ symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t*
 }
 
 
-
 /**
  * Lookup the record in the symtab that corresponds to the following name.
  * 
@@ -2345,7 +2003,7 @@ symtab_module_record_t* lookup_module(module_symtab_t* symtab, dynamic_string_t*
  */
 symtab_variable_record_t* lookup_variable(variable_symtab_t* symtab, char* name){
 	//Grab the hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//Define the cursor so we don't mess with the original reference
 	symtab_variable_sheaf_t* cursor = symtab->current;
@@ -2380,7 +2038,7 @@ symtab_variable_record_t* lookup_variable(variable_symtab_t* symtab, char* name)
  */
 symtab_variable_record_t* lookup_variable_local_scope(variable_symtab_t* symtab, char* name){
 	//Grab the hash
-	u_int64_t h = hash_variable(name);
+	u_int64_t h = hash_string_FNV_1a64(name, VARIABLE_KEYSPACE);
 
 	//A cursor for records iterating
 	symtab_variable_record_t* records_cursor;
@@ -2478,7 +2136,7 @@ void print_initialization_states_for_ssa_variable(symtab_variable_record_t* vari
  */
 symtab_label_record_t* lookup_label(label_symtab_t* label_symtab, char* name){
 	//Grab the hash first
-	u_int64_t h = hash_label_name(name);
+	u_int64_t h = hash_string_FNV_1a64(name, USER_DEFINED_LABELED_BLOCK_KEYSPACE);
 
 	//First just try to get this here
 	symtab_label_record_t* cursor = label_symtab->records[h];
@@ -2670,7 +2328,7 @@ symtab_type_record_t* lookup_array_type(type_symtab_t* symtab, generic_type_t* m
 	insert_bounds_into_array_type_name(&temporary_array_name, member_type, bounds_buffer);
 
 	//Now get the hash. We need to be using a special helper for this
-	u_int64_t hash = hash_array_type_name(temporary_array_name.string, num_members, mutability);
+	u_int64_t hash = hash_type_name(temporary_array_name.string, mutability);
 
 	//Grab the current lexical scope. We will search here and down
 	symtab_type_sheaf_t* sheaf_cursor = symtab->current;
@@ -2725,7 +2383,7 @@ symtab_type_record_t* lookup_type(type_symtab_t* symtab, generic_type_t* type){
 	}
 
 	//Grab the hash
-	u_int64_t h = hash_type(type);
+	u_int64_t h = hash_type_name(type->type_name.string, type->mutability);
 
 	//Define the cursor so we don't mess with the original reference
 	symtab_type_sheaf_t* cursor = symtab->current;
@@ -2737,19 +2395,26 @@ symtab_type_record_t* lookup_type(type_symtab_t* symtab, generic_type_t* type){
 		
 		//We could have had collisions so we'll have to hunt here
 		while(records_cursor != NULL){
-			//If we find the right one, then we can get out
-			if(strncmp(records_cursor->type->type_name.string, type->type_name.string, type->type_name.current_length) == 0){
-				//If we have an array type, we must compare bounds and they must match
-				if(type->type_class == TYPE_CLASS_ARRAY
-					&& type->internal_values.num_members != records_cursor->type->internal_values.num_members){
-					return FALSE;
-				}
-
-				//No array type + successful array type end here
-				return records_cursor;
+			/**
+			 * CHECK 1: they must match names *EXACTLY*
+			 */
+			if(strncmp(records_cursor->type->type_name.string, type->type_name.string, type->type_name.current_length) != 0){
+				records_cursor = records_cursor->next;
+				continue;
 			}
-			//Advance it
-			records_cursor = records_cursor->next;
+
+			/**
+			 * CHECK 2: mutability must be an *EXACT* match
+			 */
+			if(records_cursor->type->mutability != type->mutability){
+				records_cursor = records_cursor->next;
+				continue;
+			}
+
+			/**
+			 * Only once we get here is this correct
+			 */
+			return records_cursor;
 		}
 
 		//Go up to a higher scope
