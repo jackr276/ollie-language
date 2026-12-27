@@ -46,6 +46,11 @@ int main() {
 	basic_block_t* block6 = basic_block_alloc(function_record, NULL, FALSE);
 
 	/**
+	 * Block 7 intentionally will not have anything mapped to it
+	 */
+	basic_block_t* block7 = basic_block_alloc(function_record, NULL, FALSE);
+
+	/**
 	 * And then we'll also need to use 6 variables
 	 */
 	three_addr_var_t* var1 = emit_temp_var(i32_type);
@@ -67,8 +72,31 @@ int main() {
 	collision_count += hash_set_insert(&hash_set, block5, var5);
 	collision_count += hash_set_insert(&hash_set, block6, var6);
 
+	/**
+	 * Display the collision rate. We cannot assert on this because
+	 * it will be different every time - we can never guarantee what
+	 * memory addresses we are assigned
+	 */
 	printf("COLLISION COUNT IS %d\n", collision_count);
 	printf("COLLISIION RATE %.4f\n", (double)collision_count / 6);
+
+	/**
+	 * Ensure that we are *NOT* able to find block 7
+	 */
+	three_addr_var_t* found_var7 = hash_set_get(&hash_set, block7);
+	assert(found_var7 == NULL);
+
+	/**
+	 * Look up everything now. We should be able to find these all
+	 * no problem
+	 */
+	three_addr_var_t* found_var1 = hash_set_get(&hash_set, block1);
+	three_addr_var_t* found_var2 = hash_set_get(&hash_set, block2);
+	three_addr_var_t* found_var3 = hash_set_get(&hash_set, block3);
+	three_addr_var_t* found_var4 = hash_set_get(&hash_set, block4);
+	three_addr_var_t* found_var5 = hash_set_get(&hash_set, block5);
+	three_addr_var_t* found_var6 = hash_set_get(&hash_set, block6);
+
 
 
 	/**
@@ -80,6 +108,7 @@ int main() {
 	basic_block_dealloc(block4);
 	basic_block_dealloc(block5);
 	basic_block_dealloc(block6);
+	basic_block_dealloc(block7);
 	hash_set_dealloc(&hash_set);
 	type_symtab_dealloc(type_symtab);
 	return 0;
