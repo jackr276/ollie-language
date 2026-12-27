@@ -40,10 +40,26 @@ int main() {
 	/**
 	 * And then we'll also need to use 6 variables
 	 */
-	three_addr_var_t* var1 = emit_temp_var(jk)
+	three_addr_var_t* var1 = emit_temp_var(i32_type);
+	three_addr_var_t* var2 = emit_temp_var(i32_type);
+	three_addr_var_t* var3 = emit_temp_var(i32_type);
+	three_addr_var_t* var4 = emit_temp_var(i32_type);
+	three_addr_var_t* var5 = emit_temp_var(i32_type);
+	three_addr_var_t* var6 = emit_temp_var(i32_type);
 
+	/**
+	 * Insert our block/variable relationship here and keep
+	 * track of what the counts are
+	 */
+	int32_t collision_count = 0;
+	collision_count += hash_set_insert(&hash_set, block1, var1);
+	collision_count += hash_set_insert(&hash_set, block2, var2);
+	collision_count += hash_set_insert(&hash_set, block3, var3);
+	collision_count += hash_set_insert(&hash_set, block4, var4);
+	collision_count += hash_set_insert(&hash_set, block5, var5);
+	collision_count += hash_set_insert(&hash_set, block6, var6);
 
-
+	printf("COLLISIION RATE %.4f", (double)collision_count / 6);
 
 
 	/**
