@@ -10084,7 +10084,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *  block_values[block] = result;
  *  return result
  */
-static void resolve_phi_block(basic_block_t* block){
+static void resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values){
 
 }
 
@@ -10230,6 +10230,8 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		dynamic_array_dealloc(&branching_blocks);
 		return FALSE;
 	}
+
+	convert_phi(phi_function, top_level_block, phi_block, &branching_blocks);
 
 
 	printf("GIVEN PHI IS ELIGIBLE\n");
