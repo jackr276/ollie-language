@@ -10136,7 +10136,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
 
 		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
-		
+
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
@@ -10160,13 +10160,17 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		delete_successor(block, true_edge->block);
 		delete_successor(block, false_edge->block);
 
+		printf("BRANCH CONVERTING BLOCK .L%d\n", block->block_id);
+
 		/**
 		 * If we have a "last visited branch", we'll now need to jump
 		 * from that branch over to here. Once that is done, we'll
 		 * need to rewire this as the last emitted branch
 		 */
 		if(*last_visited_branch != NULL){
-			emit_jump(*last_visited_branch, block);
+			emit_jump(block, *last_visited_branch);
+		} else {
+			emit_jump(block, exit_block);
 		}
 
 		*last_visited_branch = block;
@@ -10229,7 +10233,7 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 	 * the edge value(three address variable) that this edge resolves to
 	 */
 	if(edge->block == exit_block){
-		return hash_set_get(edge_values, edge);
+		return hash_set_get(edge_values, originating_block);
 	}
 
 	/**
@@ -10396,9 +10400,6 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 */
 	basic_block_t* last_visited_branch = NULL;
 	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
-
-	//TODO LAST VISITED BRANCH MANAGEMENT TO PHI
-	emit_jump(last_visited_branch, exit);
 
 	/**
 	 * Once we're done we can deallocate these hash sets

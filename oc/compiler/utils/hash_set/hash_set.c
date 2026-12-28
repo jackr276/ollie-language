@@ -4,8 +4,19 @@
  */
 
 #include "hash_set.h"
+#include <stdio.h>
 #include <sys/types.h>
 #include "../constants.h"
+
+/**
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
+ */
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
 
 
 /**
@@ -30,6 +41,13 @@ hash_set_t hash_set_alloc(u_int64_t (*hash_function)(void*, int32_t), int32_t ke
  * 0 if not. This may be used for collision counting and performance monitoring
  */
 int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value){
+	/**
+	 * Sanity check before we allow this
+	 */
+	if(value == NULL){
+		trigger_ice_panic("Attempt to insert a NULL value into a hashset");
+	}
+
 	/**
 	 * First we'll use the predefined hash to get the hash value
 	 */
