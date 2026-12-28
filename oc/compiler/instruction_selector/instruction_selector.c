@@ -10246,11 +10246,14 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
  *     jmp .L5
  *
  * We need to extract the assignment that matches the assignee. This will also act as one
- * last line of defense and panic should anything in here not line up
+ * last line of defense and panic should anything in here not line up. 
+ *
+ * In the event that we have a constant assignment, we will forc the constant assignment into
+ * a regular assignment expression
  */
-static inline three_addr_var_t* get_parameters_assignment_from_block(basic_block_t* block, three_addr_var_t* assignee){
+static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* entry, basic_block_t* block, three_addr_var_t* assignee){
 	/**
-	 * Should always be the leader statemenet
+	 * Should always be the leader statement
 	 */
 	instruction_t* assignment_expression = block->leader_statement;
 
@@ -10262,23 +10265,51 @@ static inline three_addr_var_t* get_parameters_assignment_from_block(basic_block
 	}
 
 	/**
-	 * There should be no scenario where this *isn't* an assignment
-	 */
-	if(assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_STMT){
-		trigger_ice_panic("Phi assignment block did not have an assignment statement");
-	}
-
-	/**
 	 * Another check - this should always be the case
 	 */
 	if(variables_equal(assignment_expression->operands.oir.assignee, assignee) == FALSE){
 		trigger_ice_panic("Phi assignment block does not assign variable");
 	}
-	
+
 	/**
-	 * If we make it to here then we are in the clear
+	 * We already have an assignment - so nothing to worry about here. We'll
+	 * just give back what is being assigned
 	 */
-	return assignment_expression->operands.oir.operand1;
+	if(assignment_expression->statement_type == THREE_ADDR_CODE_ASSN_STMT){
+		return assignment_expression->operands.oir.operand1;
+
+	/**
+	 * Otherwise, we have a constant assignment, so we'll need to fix this by
+	 * forcing it into an assn stmt through the use of the entry block
+	 */
+	} else if(assignment_expression->statement_type == THREE_ADDR_CODE_ASSN_CONST_STMT){
+		/**
+		 * Extract the assigned constant and the given variable type
+		 */
+		three_addr_const_t* assigned_constant = assignment_expression->operands.oir.constant_operand;
+		generic_type_t* result_type = assignment_expression->operands.oir.assignee->type;
+
+		/**
+		 * Emit a new constant assignment and throw it into the entry block
+		 */
+		instruction_t* top_level_const_assignment = emit_assignment_with_const_instruction(emit_temp_var(result_type), assigned_constant, 0); 
+		insert_instruction_as_leader(top_level_const_assignment, entry);
+
+		/**
+		 * Now rewrite this statement as a constant assignment
+		 */
+		assignment_expression->statement_type = THREE_ADDR_CODE_ASSN_STMT;
+		assignment_expression->operands.oir.operand1 = top_level_const_assignment->operands.oir.assignee;
+		assignment_expression->operands.oir.constant_operand = NULL;
+		return assignment_expression->operands.oir.operand1;
+
+	/**
+	 * Otherwise something went wrong here and we need to fail out
+	 */
+	} else {
+		trigger_ice_panic("Phi assignment block did not have an assignment statement");
+		return NULL;
+	}
 }
 
 
@@ -10353,8 +10384,8 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 		 * Get the variable that is assigned to this given phi parameter. If this assignment is a const assignment,
 		 * we will force it to be a variable assignmetn in the helper
 		 */
-		three_addr_var_t* parameter_result = get_variable_result_from_block(parameter->block, parameter->variable);
-		hash_set_insert(&edge_to_value_map, parameter->block, phi_assignment);
+		three_addr_var_t* parameter_result = get_variable_result_from_block(entry, parameter->block, parameter->variable);
+		hash_set_insert(&edge_to_value_map, parameter->block, parameter_result);
 	}
 
 	/**
