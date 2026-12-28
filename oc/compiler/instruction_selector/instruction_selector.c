@@ -9948,6 +9948,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If this block is not valid then toss the entire optimization out
 			 */
 			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
+				printf("INVALID bRANCHNIGN BLOCK .L%d\n", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9964,6 +9965,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
 			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
+				printf("INVALID PHI BLOCK .L%d\n", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -10008,6 +10010,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * whole region is invalid
 		 */
 		if(does_block_dominate_given(entry_block, current) == FALSE){
+			printf("BAD DOMINANCE .L%d DOES NOT DOMINATE .L%d\n", entry_block->block_id, current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10018,6 +10021,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * must have some other exit point somewhere
 		 */
 		if(does_block_postdominate_given(exit_block, current) == FALSE){
+			printf("BAD POSTDOMINANCE\n");
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10026,6 +10030,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * If this block is not valid then toss the entire optimization out
 		 */
 		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
+				printf("INVALID bRANCHNIGN BLOCK .L%d\n", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10393,6 +10398,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
 
 	//TODO LAST VISITED BRANCH MANAGEMENT TO PHI
+	emit_jump(last_visited_branch, exit);
 
 	/**
 	 * Once we're done we can deallocate these hash sets
@@ -10491,13 +10497,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		return FALSE;
 	}
 
-	convert_phi(phi_function, top_level_block, phi_block, &branching_blocks);
-
-
 	printf("GIVEN PHI IS ELIGIBLE\n");
 	print_three_addr_code_stmt(stdout, phi_function);
 	printf("TOP LEVEL IF BLOCK IS .L%d\n", top_level_block->block_id);
 	printf("TODO\n");
+
+	//TODO MORE NEEDED
+	convert_phi(phi_function, top_level_block, phi_block, &branching_blocks);
 	return FALSE;
 }
 

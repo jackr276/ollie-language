@@ -1658,7 +1658,7 @@ u_int8_t does_block_dominate_given(basic_block_t* candidate, basic_block_t* give
 		 * Otherwise we need to go one level up the dominator chain
 		 * and consider the current cursor's immediate dominator
 		 */
-		dominator_cursor = dominator_cursor->dominator_info.immediate_postdominator;
+		dominator_cursor = dominator_cursor->dominator_info.immediate_dominator;
 	}
 
 	/**
