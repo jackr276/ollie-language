@@ -10084,8 +10084,33 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *  block_values[block] = result;
  *  return result
  */
-static void resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values){
+static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks){
+	/**
+	 * Let's first see if this block exists in our set of block values. If it does, then we don't
+	 * need to do any more work because we know what value this block comes from, and as such
+	 * we're done here
+	 */
+	three_addr_var_t* found_block_value = hash_set_get(block_values, block);
+	if(found_block_value != NULL){
+		return found_block_value;
+	}
 
+	/**
+	 * If the block is one of our "branching blocks" then we'll need
+	 * to add this block's branch to 
+	 */
+	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
+
+		//TOOD
+	} else if() {
+
+	/**
+	 * If we make it here then something is not right. The block should either be branching
+	 * or have one outgoing edge at this point. Panic here to stop further work
+	 */
+	} else {
+		trigger_ice_panic("Invalid phi block detected in conditional move conversion traversal");
+	}
 }
 
 
@@ -10132,7 +10157,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	}
 
 	//TODO MORE NEEDED
-	resolve_phi_block(entry);
+	resolve_phi_block(entry, &block_to_value_map, &edge_to_value_map);
 
 	/**
 	 * Once we're done we can deallocate these hash sets
