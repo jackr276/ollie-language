@@ -10,6 +10,7 @@
 
 #include "instruction_selector.h"
 #include "../utils/queue/heap_queue.h"
+#include "../utils/hash_set/hash_set.h"
 #include "../utils/value_numbering_table/value_numbering_table.h"
 #include "../utils/use_count_tracker/use_count_tracker.h"
 #include "../graph_analyzer/graph_analyzer.h"
@@ -10102,9 +10103,9 @@ static void resolve_phi_edge(cfg_edge_t* edge){
 
 /**
  * Algorithm convert_phi:
- * 	edge_values = []
- * 	block_value = []
- * 	instruction = []
+ * 	edge_values = hashset()
+ * 	block_values = hashset()
+ * 	instructions = dynamic_array();
  *
  * 	for parameter in phi parameters:
  * 		edge_values[parameter.edge] = parameter.variable
@@ -10114,8 +10115,20 @@ static void resolve_phi_edge(cfg_edge_t* edge){
  * 	return result;
  */
 static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basic_block_t* exit, dynamic_array_t* branching_blocks){
-	dynamic_array_t edge_values = dynamic_array_alloc();
+	/**
+	 * Give us adequate room in the keyspace for our phi parameters
+	 */
+	int32_t keyspace = phi_statement->parameters.phi_parameters.current_index * 10;
+	hash_set_t edge_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
+	hash_set_t block_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
 
+
+	/**
+	 * Once we're done we can deallocate these hash sets
+	 */
+	hash_set_dealloc(&edge_to_value_map);
+	hash_set_dealloc(&block_to_value_map);
+	//TODO WHAT TO RETURN
 }
 
 
