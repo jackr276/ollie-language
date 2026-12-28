@@ -13,6 +13,11 @@
  */
 #define DEFAULT_EDGE_SET_SIZE 8
 
+/**
+ * This global variable defines the current block ID that we have
+ * to use for all blocks
+ */
+u_int32_t current_block_id = 0;
 
 //================================== CFG Edge Set Utility ========================================
 /**
@@ -136,6 +141,90 @@ void edge_set_dealloc(edge_set_t* edge_set){
 //================================== CFG Edge Set Utility ========================================
 
 //================================== Basic Block Utilities =======================================
+/**
+ * A helper function that makes a new block id. This ensures we have an atomically
+ * increasing block ID
+ */
+static inline int32_t get_next_block_id(){
+	current_block_id++;
+	return current_block_id;
+}
+
+/**
+ * Create a basic block explicitly using the estimate
+ * that comes from the nesting stack that we maintain.
+ * 
+ * This automates the process of estimating execution
+ * frequencies, so long as we are keeping the nesting stack
+ * up-to-date
+ *
+ * The "estimate" flag tells us whether or not the user wants to
+ * estimate the block's execution frequency based on a given nesting
+ * stack level
+ */
+basic_block_t* basic_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, u_int8_t estimate){
+	/**
+	 * Allocate, add the block ID and default this to normal
+	 */
+	basic_block_t* created = calloc(1, sizeof(basic_block_t));
+	created->block_id = get_next_block_id();
+	created->block_type = BLOCK_TYPE_NORMAL;
+
+	/**
+	 * What is the estimated execution cost of this block? We will
+	 * rely entirely on the nesting stack to do this for us if it
+	 * exists properly
+	 */
+	if(nesting_stack != NULL && estimate == TRUE){
+		created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(nesting_stack);
+	}
+
+	/**
+	 * Store what function we're in and add this to the
+	 * list of function blocks
+	 */
+	created->function_defined_in = function_contained_in;
+	dynamic_array_add(&(function_contained_in->function_blocks), created);
+	return created;
+}
+
+
+/**
+ * Allocate a basic block that comes from a user-defined label statement. This will always estimate
+ * the execution frequency no matter what
+ */
+basic_block_t* labeled_block_alloc(symtab_function_record_t* function_contained_in, nesting_stack_t* nesting_stack, symtab_label_record_t* label){
+	/**
+	 * Create the block, update it's ID and state it's type
+	 */
+	basic_block_t* created = calloc(1, sizeof(basic_block_t));
+	created->block_id = get_next_block_id();
+	created->block_type = BLOCK_TYPE_LABEL;
+
+	/**
+	 * If given a nesting stack we always estimate
+	 */
+	if(nesting_stack != NULL){
+		created->estimated_execution_frequency = get_estimated_execution_frequency_from_nesting_stack(nesting_stack);
+	}
+
+	/**
+	 * We will store the block itself alongside with the label. This
+	 * will make lookup/cross reference easier when we have to
+	 * match jump statements to labels
+	 */
+	label->block = created;
+
+	/**
+	 * Store the function we're in and put this block in the set of all created
+	 * blocks
+	 */
+	created->function_defined_in = function_contained_in;
+	dynamic_array_add(&(function_contained_in->function_blocks), created);
+	return created;
+}
+
+
 /**
  * Merge two basic blocks. We always return a pointer to a, b will be deallocated
  *

@@ -55,21 +55,10 @@ struct cfg_t{
 	type_symtab_t* type_symtab;
 	//All global variables
 	dynamic_array_t global_variables;
-	//Hang onto the block id
-	u_int32_t block_id;
 	//Result of the construction
 	cfg_construction_result_type_t result;
 };
 
-
-/**
- * A helper function that makes a new block id. This ensures we have an atomically
- * increasing block ID
- */
-static inline int32_t get_next_block_id(cfg_t* cfg){
-	(cfg->block_id)++;
-	return cfg->block_id;
-}
 
 /**
  * Build the entire CFG from the AST. This function returns the CFG struct, which
