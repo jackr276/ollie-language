@@ -10121,6 +10121,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 * itself and get the conditional movement type while we are at it
 		 */
 		instruction_t* branch_stmt = block->exit_statement;
+		three_addr_var_t* branch_relies_on = branch_stmt->relies_on;
 		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 
 		/**
@@ -10129,22 +10130,49 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.if_block);
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
 
+		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
+		
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
 		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 
-		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
+		/**
+		 * Emit a dummy result and emit the conditional move expression. This will
+		 * rely on the same thing that the branch relies on and will be inserted
+		 * directly before the branch
+		 */
+		three_addr_var_t* result = emit_temp_var(result_type);
+		instruction_t* conditional_move = emit_conditional_movement_statement(result, true_value, false_value, branch_relies_on, cmove_type, branch_stmt->branch_info.branch_category, branch_stmt->line_number);
+		insert_instruction_before_given(conditional_move, branch_stmt);
 
+		/**
+		 * Now that this is in, the branch is no longer needed at all. We will delete this statement and *ALL*
+		 * of the successors that we have for this block
+		 */
+		delete_statement(branch_stmt);
+		delete_successor(block, true_edge->block);
+		delete_successor(block, false_edge->block);
 
-		//TODO EDGE MANAGEMENT AND JUMPING
-		//
-		//emit_jump(*last_visited_branch, )
-
+		/**
+		 * If we have a "last visited branch", we'll now need to jump
+		 * from that branch over to here. Once that is done, we'll
+		 * need to rewire this as the last emitted branch
+		 */
+		if(*last_visited_branch != NULL){
+			emit_jump(*last_visited_branch, block);
+		}
 
 		*last_visited_branch = block;
-		return NULL;
+
+		/**
+		 * We now need to memoize the result that we just got from exploring this
+		 * block by putting it into the hash set. This will ensure that future explorations
+		 * do not need to retraverse what we've already found
+		 */
+		hash_set_insert(block_values, block, result);
+		return result;
 
 	/**
 	 * Otherwise - it is our expectation that this block will end in an
