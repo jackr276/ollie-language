@@ -10199,6 +10199,41 @@ static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_
 
 
 /**
+ * 
+ *     ^t2_1 <- x_1
+ *     t6 <- ^t2_1 < 0
+ *     cbranch_ge .L7 else .L6
+ *
+ * .L6:
+ *     result_4 <- 1
+ *     jmp .L5
+ *
+ * .L7:
+ *     t7 <- ^t2_1 < 2
+ *     cbranch_ge .L9 else .L8
+ *
+ * .L5:
+ *     result_5 <- PHI([result_1, .L11], [result_2, .L10],
+ *                     [result_3, .L8],  [result_4, .L6])
+ *     t9 <- result_5
+ *     ret t9
+ *
+ * .L8:
+ *     result_3 <- 2
+ *     jmp .L5
+ *
+ * .L9:
+ *     t8 <- ^t2_1 < 3
+ *     cbranch_ge .L11 else .L10
+ *
+ * .L10:
+ *     result_2 <- 3
+ *     jmp .L5
+ *
+ * .L11:
+ *     result_1 <- 4
+ *     jmp .L5
+ *
  * Algorithm convert_phi:
  * 	edge_values = hashset()
  * 	block_values = hashset()
