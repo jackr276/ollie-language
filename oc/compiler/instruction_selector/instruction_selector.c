@@ -131,6 +131,7 @@ struct instruction_window_t{
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks, basic_block_t* exit_block);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
 static instruction_t* generate_OIR_lea_from_addressing_operands(addressing_operands_t* address_operands, three_addr_var_t* assignee);
@@ -10061,6 +10062,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
+ * TODO DOCUMENT ALGO
+ *
  * if block in block_values:
  * 	return block_values[block]
  *
@@ -10073,7 +10076,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		else:
  * 			result = emit_temp_var
  *
- * 		emit_conditional_move_instruction(reuslt, block's conditional, true_value, false_value)
+ * 		emit_conditional_move_instruction(result, block's conditional, true_value, false_value)
  *
  * else if block has one outgoing edge:
  * 		result = ResolveEdge(block.outgoing_edge)
@@ -10098,9 +10101,10 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 
 	/**
 	 * If the block is one of our "branching blocks" then we'll need
-	 * to add this block's branch to 
+	 * to copy over its branch and explore both areas of it
 	 */
 	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
+		//TODO
 
 	/**
 	 * Otherwise - it is our expectation that this block will end in an
@@ -10108,7 +10112,20 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 	 * block values and we'll need to resolve this edge as such
 	 */
 	} else if(does_block_end_in_unconditional_jump(block) == TRUE) {
-		//TODO resolve edge
+		/**
+		 * There should only be one lone edge to grab here, so we'll get that
+		 * and let the ResolveEdge helper take it from there
+		 */
+		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
+		three_addr_var_t* result = resolve_phi_edge(block, lone_edge, block_values, edge_values, branching_blocks, exit_block);
+
+		/**
+		 * We now need to memoize the result that we just got from exploring this
+		 * block by putting it into the hash set. This will ensure that future explorations
+		 * do not need to retraverse what we've already found
+		 */
+		hash_set_insert(block_values, block, result);
+		return result;
 
 	/**
 	 * If we make it here then something is not right. The block should either be branching
@@ -10116,6 +10133,7 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 	 */
 	} else {
 		trigger_ice_panic("Invalid phi block detected in conditional move conversion traversal");
+		return NULL;
 	}
 }
 
