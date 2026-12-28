@@ -10063,6 +10063,39 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
+ * Are two assignment expressions(constant assignment or regular assignment) the same in what they
+ * assign. Note that we do not check the assignee, just what we are assigning
+ *
+ * Example:
+ * 	
+ * 	x_1 <- 4
+ * 	x_2 <- 4 
+ *
+ * 	Identical
+ *
+ * NOTE: we assume that we are exclusively being provided assn or assn_const statements here and will
+ * not validate that
+ */
+static inline u_int8_t are_assignments_identical(instruction_t* assignment1, instruction_t* assignment2){
+	/**
+	 * Easy disqualifier here
+	 */
+	if(assignment1->statement_type != assignment2->statement_type){
+		return FALSE;
+	}
+
+	/**
+	 * If this is an assn stmt, we'll compare the two variables
+	 */
+	if(assignment1->statement_type == THREE_ADDR_CODE_ASSN_STMT){
+		return variables_equal(assignment1->operands.oir.operand1, assignment2->operands.oir.operand1);
+	} else {
+		//TODO NEED SPECIAL HANDLER
+	}
+}
+
+
+/**
  * TODO DOCUMENT ALGO
  *
  * if block in block_values:
@@ -10072,8 +10105,12 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		true_assignment = ResolveEdge(block.true_edge)
  * 		false_assignment = ResolveEdge(block.false_edge)
  *
+ * 		//Trivial selection
  * 		if true_value == false_value:
  * 			result = true_value
+ *  		block_values[block] = result;
+ *  		return result
+ *
  * 		else:
  * 			result = emit_temp_var
  *
@@ -10081,14 +10118,17 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		remove the old branch statement
  * 		chain this block into the overall block chain with direct JMPs
  *
+ * 		block_values[block] = result;
+ * 		return result
+ *
  * else if block has one outgoing edge:
  * 		result = ResolveEdge(block.outgoing_edge)
  *
+ *  	block_values[block] = result;
+ *  	return result
+ *
  * 	else:
  * 		panic for invalid
- *
- *  block_values[block] = result;
- *  return result
  */
 static instruction_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values,
 											dynamic_array_t* branching_blocks, basic_block_t* exit_block,
@@ -10126,6 +10166,8 @@ static instruction_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_
 		 */
 		instruction_t* true_assignment = resolve_phi_edge(block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 		instruction_t* false_assignment = resolve_phi_edge(block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+
+		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
 
 
 
