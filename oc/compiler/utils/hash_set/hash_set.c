@@ -5,6 +5,7 @@
 
 #include "hash_set.h"
 #include <sys/types.h>
+#include "../constants.h"
 
 
 /**
@@ -88,6 +89,35 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
 	 * If we got here then we've found nothing at all
 	 */
 	return NULL;
+}
+
+
+/**
+ * Determine whether or not the given hash set contains the given key or not
+ */
+u_int8_t hash_set_contains_key(hash_set_t* hash_set, void* key){
+	/**
+	 * Get the hash we're looking for and use it to get the given pair
+	 */
+	u_int64_t hash = hash_set->hash_function(key, hash_set->keyspace);
+	key_value_pair_t* current = hash_set->hash_set[hash];
+
+	/**
+	 * So long as the current pointer isn't NULL we'll keep searching. We
+	 * can only return for an exact value match on the key pointer
+	 */
+	while(current != NULL){
+		if(current->key == key){
+			return TRUE;
+		}
+
+		current = current->next;
+	}
+
+	/**
+	 * If we got here then we've found nothing at all
+	 */
+	return FALSE;
 }
 
 
