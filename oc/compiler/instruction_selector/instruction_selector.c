@@ -10065,6 +10065,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 /**
  * TODO DOCUMENT ALGO
  *
+ * TODO NOT VARIABLES BUT INSTRUCTIONS
  * if block in block_values:
  * 	return block_values[block]
  *
@@ -10172,7 +10173,9 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 /**
  * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
  * block. When done, this helper will return the three address variable that this edge resolves to
- *.
+ *
+ * TODO NOT VARIABLES BUT INSTRUCTIONS
+ *
  * Algorithm ResolveEdge:
  * 	if edge.block == exit:
  * 		return edge_values[edge]
@@ -10195,6 +10198,50 @@ static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_
 	 * edge points to using the resolve_phi_block helper
 	 */
 	return resolve_phi_block(edge->block, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+}
+
+
+/**
+ * We are going to have parameter assignment blocks like this:
+ * .L6:
+ *     result_4 <- 1
+ *     jmp .L5
+ *
+ * We need to extract the assignment that matches the assignee. This will also act as one
+ * last line of defense and panic should anything in here not line up
+ */
+static inline instruction_t* get_parameters_assignment_from_block(basic_block_t* block, three_addr_var_t* assignee){
+	/**
+	 * Should always be the leader statemenet
+	 */
+	instruction_t* assignment_expression = block->leader_statement;
+
+	/**
+	 * Obvious fail case if we can't find it
+	 */
+	if(assignment_expression == NULL){
+		trigger_ice_panic("Invalid phi assignment block detected\n");
+	}
+
+	/**
+	 * There should be no scenario where this *isn't* an assignment
+	 */
+	if(assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT 
+		&& assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_STMT){
+		trigger_ice_panic("Phi assignment block did not have an assignment or const assignment statement");
+	}
+
+	/**
+	 * Another check - this should always be the case
+	 */
+	if(variables_equal(assignment_expression->operands.oir.assignee, assignee) == FALSE){
+		trigger_ice_panic("Phi assignment block does not assign variable");
+	}
+	
+	/**
+	 * If we make it to here then we are in the clear
+	 */
+	return assignment_expression;
 }
 
 
@@ -10240,7 +10287,7 @@ static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_
  * 	instructions = dynamic_array();
  *
  * 	for parameter in phi parameters:
- * 		edge_values[parameter.edge] = parameter.variable
+ * 		edge_values[parameter.edge] = parameter.variable's assignment expression
  *
  * 	result = ResolveBlock(entry)
  *
@@ -10260,6 +10307,8 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 */
 	for(int32_t i = 0; i < phi_statement->parameters.phi_parameters.current_index; i++){
 		phi_parameter_t* parameter = get_phi_parameter_at_index(&(phi_statement->parameters.phi_parameters), i);
+
+
 		hash_set_insert(&edge_to_value_map, parameter->block, parameter->variable);	
 	}
 
