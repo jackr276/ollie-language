@@ -327,6 +327,24 @@ static inline int32_t edge_set_index_of(edge_set_t* edge_set, basic_block_t* bas
 
 
 /**
+ * Scan the edge set to get a reference to the edge with the associated basic block as the
+ * destination. Returns NULL if no edge is found
+ */
+static inline cfg_edge_t* get_edge_for_block(edge_set_t* edge_set, basic_block_t* basic_block){
+	/**
+	 * Linear scan through the whole thing to find the requested block
+	 */
+	for(int32_t i = 0; i < edge_set->current_index; i++){
+		if(edge_set->edges[i].block == basic_block){
+			return &(edge_set->edges[i]);
+		}
+	}
+
+	return NULL;
+}
+
+
+/**
  * Delete the edge value at the given index inside of the edge set
  */
 void edge_set_delete_at_index(edge_set_t* edge_set, int32_t index);
