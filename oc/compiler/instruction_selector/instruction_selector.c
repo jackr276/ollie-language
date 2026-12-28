@@ -10101,8 +10101,13 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 	 */
 	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
 
-		//TOOD
-	} else if() {
+	/**
+	 * Otherwise - it is our expectation that this block will end in an
+	 * unconditional jump. If it does, then this is going to be one of the so called 
+	 * block values and we'll need to resolve this edge as such
+	 */
+	} else if(does_block_end_in_unconditional_jump(block) == TRUE) {
+		//TODO resolve edge
 
 	/**
 	 * If we make it here then something is not right. The block should either be branching
