@@ -10084,7 +10084,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *  block_values[block] = result;
  *  return result
  */
-static void resolve_phi_block(){
+static void resolve_phi_block(basic_block_t* block){
 
 }
 
@@ -10122,6 +10122,17 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	hash_set_t edge_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
 	hash_set_t block_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
 
+	/**
+	 * Insert all of the phi parameters into the edge-values hashset. This maps the parameter's
+	 * block to the variable that comes from the block, according to the phi function
+	 */
+	for(int32_t i = 0; i < phi_statement->parameters.phi_parameters.current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(&(phi_statement->parameters.phi_parameters), i);
+		hash_set_insert(&edge_to_value_map, parameter->block, parameter->variable);	
+	}
+
+	//TODO MORE NEEDED
+	resolve_phi_block(entry);
 
 	/**
 	 * Once we're done we can deallocate these hash sets
