@@ -10063,39 +10063,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
- * Are two assignment expressions(constant assignment or regular assignment) the same in what they
- * assign. Note that we do not check the assignee, just what we are assigning
- *
- * Example:
- * 	
- * 	x_1 <- 4
- * 	x_2 <- 4 
- *
- * 	Identical
- *
- * NOTE: we assume that we are exclusively being provided assn or assn_const statements here and will
- * not validate that
- */
-static inline u_int8_t are_assignments_identical(instruction_t* assignment1, instruction_t* assignment2){
-	/**
-	 * Easy disqualifier here
-	 */
-	if(assignment1->statement_type != assignment2->statement_type){
-		return FALSE;
-	}
-
-	/**
-	 * If this is an assn stmt, we'll compare the two variables
-	 */
-	if(assignment1->statement_type == THREE_ADDR_CODE_ASSN_STMT){
-		return variables_equal(assignment1->operands.oir.operand1, assignment2->operands.oir.operand1);
-	} else {
-		//TODO NEED SPECIAL HANDLER
-	}
-}
-
-
-/**
  * TODO DOCUMENT ALGO
  *
  * if block in block_values:
@@ -10130,7 +10097,7 @@ static inline u_int8_t are_assignments_identical(instruction_t* assignment1, ins
  * 	else:
  * 		panic for invalid
  */
-static instruction_t* resolve_phi_block(generic_type_t* result_type, basic_block_t* block,
+static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_block_t* block,
 										hash_set_t* block_values, hash_set_t* edge_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block,
 										basic_block_t** last_visited_branch){
@@ -10253,7 +10220,7 @@ static instruction_t* resolve_phi_block(generic_type_t* result_type, basic_block
  *
  *  return ResolveBlock(edge.block);
  */
-static instruction_t* resolve_phi_edge(generic_type_t* result_type, basic_block_t* originating_block, cfg_edge_t* edge,
+static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_block_t* originating_block, cfg_edge_t* edge,
 										hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks,
 										basic_block_t* exit_block, basic_block_t** last_visited_branch){
 	/**
@@ -10261,7 +10228,7 @@ static instruction_t* resolve_phi_edge(generic_type_t* result_type, basic_block_
 	 * the edge value(three address variable assignment) that this edge resolves to
 	 */
 	if(edge->block == exit_block){
-		return hash_set_get(edge_values, edge->block);
+		return hash_set_get(edge_values, edge);
 	}
 
 	/**
@@ -10275,13 +10242,13 @@ static instruction_t* resolve_phi_edge(generic_type_t* result_type, basic_block_
 /**
  * We are going to have parameter assignment blocks like this:
  * .L6:
- *     result_4 <- 1
+ *     result_4 <- t7
  *     jmp .L5
  *
  * We need to extract the assignment that matches the assignee. This will also act as one
  * last line of defense and panic should anything in here not line up
  */
-static inline instruction_t* get_parameters_assignment_from_block(basic_block_t* block, three_addr_var_t* assignee){
+static inline three_addr_var_t* get_parameters_assignment_from_block(basic_block_t* block, three_addr_var_t* assignee){
 	/**
 	 * Should always be the leader statemenet
 	 */
@@ -10297,9 +10264,8 @@ static inline instruction_t* get_parameters_assignment_from_block(basic_block_t*
 	/**
 	 * There should be no scenario where this *isn't* an assignment
 	 */
-	if(assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT 
-		&& assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_STMT){
-		trigger_ice_panic("Phi assignment block did not have an assignment or const assignment statement");
+	if(assignment_expression->statement_type != THREE_ADDR_CODE_ASSN_STMT){
+		trigger_ice_panic("Phi assignment block did not have an assignment statement");
 	}
 
 	/**
@@ -10312,7 +10278,7 @@ static inline instruction_t* get_parameters_assignment_from_block(basic_block_t*
 	/**
 	 * If we make it to here then we are in the clear
 	 */
-	return assignment_expression;
+	return assignment_expression->operands.oir.operand1;
 }
 
 
@@ -10384,9 +10350,10 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 		phi_parameter_t* parameter = get_phi_parameter_at_index(&(phi_statement->parameters.phi_parameters), i);
 
 		/**
-		 * Extract the phi parameter's *FULL ASSIGNMENT* into the hash set
+		 * Get the variable that is assigned to this given phi parameter. If this assignment is a const assignment,
+		 * we will force it to be a variable assignmetn in the helper
 		 */
-		instruction_t* phi_assignment = get_parameters_assignment_from_block(parameter->block, parameter->variable);
+		three_addr_var_t* parameter_result = get_variable_result_from_block(parameter->block, parameter->variable);
 		hash_set_insert(&edge_to_value_map, parameter->block, phi_assignment);
 	}
 
