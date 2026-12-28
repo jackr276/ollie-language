@@ -131,7 +131,8 @@ struct instruction_window_t{
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
-static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks, basic_block_t* exit_block);
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks,
+											basic_block_t* exit_block, basic_block_t** last_visited_branch);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
 static instruction_t* generate_OIR_lea_from_addressing_operands(addressing_operands_t* address_operands, three_addr_var_t* assignee);
@@ -10072,11 +10073,13 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		false_value = ResolveEdge(block.false_edge)
  *
  * 		if true_value == false_value:
- * 			result  = true_value
+ * 			result = true_value
  * 		else:
  * 			result = emit_temp_var
  *
  * 		emit_conditional_move_instruction(result, block's conditional, true_value, false_value)
+ * 		remove the old branch statement
+ * 		chain this block into the overall block chain with direct JMPs
  *
  * else if block has one outgoing edge:
  * 		result = ResolveEdge(block.outgoing_edge)
@@ -10088,7 +10091,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *  return result
  */
 static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values,
-											dynamic_array_t* branching_blocks, basic_block_t* exit_block){
+											dynamic_array_t* branching_blocks, basic_block_t* exit_block,
+											basic_block_t** last_visited_branch){
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
 	 * need to do any more work because we know what value this block comes from, and as such
@@ -10104,7 +10108,20 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 	 * to copy over its branch and explore both areas of it
 	 */
 	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
-		//TODO
+		/**
+		 * Now that we know this is a branching block, we can extract the branch statement
+		 * itself and get the conditional movement type while we are at it
+		 */
+		instruction_t* branch_stmt = block->exit_statement;
+		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
+
+
+		//TODO EDGE MANAGEMENT AND JUMPING
+		//
+		emit_jump(*last_visited_branch, )
+
+
+		*last_visited_branch = block;
 
 	/**
 	 * Otherwise - it is our expectation that this block will end in an
@@ -10149,7 +10166,8 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
  *  return ResolveBlock(edge.block);
  */
 static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values,
-							 hash_set_t* edge_values, dynamic_array_t* branching_blocks, basic_block_t* exit_block){
+							 				hash_set_t* edge_values, dynamic_array_t* branching_blocks, basic_block_t* exit_block,
+											basic_block_t** last_visited_branch){
 	/**
 	 * If this edge goes to the exti block, then we are at the end of the road. We will return
 	 * the edge value(three address variable) that this edge resolves to
@@ -10162,7 +10180,7 @@ static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_
 	 * Otherwise, we need to iteratively explore the destination block that this
 	 * edge points to using the resolve_phi_block helper
 	 */
-	return resolve_phi_block(edge->block, block_values, edge_values, branching_blocks, exit_block);
+	return resolve_phi_block(edge->block, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 }
 
 
@@ -10196,8 +10214,15 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 		hash_set_insert(&edge_to_value_map, parameter->block, parameter->variable);	
 	}
 
-	//TODO MORE NEEDED
-	resolve_phi_block(entry, &block_to_value_map, &edge_to_value_map);
+	/**
+	 * Initially, the last visited branch is going to be NULL. Once we hit our first
+	 * block in the traversal(this will be the entry block always), we will populate
+	 * the last visited branch accordingly. It does need to be NULL to seed the search
+	 */
+	basic_block_t* last_visited_branch = NULL;
+	resolve_phi_block(entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
+
+	//TODO LAST VISITED BRANCH MANAGEMENT TO PHI
 
 	/**
 	 * Once we're done we can deallocate these hash sets
