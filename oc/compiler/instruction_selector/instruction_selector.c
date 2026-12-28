@@ -10084,7 +10084,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  *  block_values[block] = result;
  *  return result
  */
-static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks){
+static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* block_values, hash_set_t* edge_values,
+											dynamic_array_t* branching_blocks, basic_block_t* exit_block){
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
 	 * need to do any more work because we know what value this block comes from, and as such
@@ -10120,14 +10121,30 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 
 
 /**
+ * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
+ * block. When done, this helper will return the three address variable that this edge resolves to
+ *.
  * Algorithm ResolveEdge:
  * 	if edge.block == exit:
  * 		return edge_values[edge]
  *
  *  return ResolveBlock(edge.block);
  */
-static void resolve_phi_edge(cfg_edge_t* edge){
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values,
+							 hash_set_t* edge_values, dynamic_array_t* branching_blocks, basic_block_t* exit_block){
+	/**
+	 * If this edge goes to the exti block, then we are at the end of the road. We will return
+	 * the edge value(three address variable) that this edge resolves to
+	 */
+	if(edge->block == exit_block){
+		return hash_set_get(edge_values, edge->block);
+	}
 
+	/**
+	 * Otherwise, we need to iteratively explore the destination block that this
+	 * edge points to using the resolve_phi_block helper
+	 */
+	return resolve_phi_block(edge->block, block_values, edge_values, branching_blocks, exit_block);
 }
 
 
