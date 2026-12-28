@@ -131,7 +131,7 @@ struct instruction_window_t{
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
-static instruction_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values,
+static three_addr_var_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block, basic_block_t** last_visited_branch);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
@@ -10069,8 +10069,8 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 	return block_values[block]
  *
  * if block in branching_blocks:
- * 		true_assignment = ResolveEdge(block.true_edge)
- * 		false_assignment = ResolveEdge(block.false_edge)
+ * 		true_value = ResolveEdge(block.true_edge)
+ * 		false_value = ResolveEdge(block.false_edge)
  *
  * 		//Trivial selection
  * 		if true_value == false_value:
@@ -10106,9 +10106,9 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 	 * need to do any more work because we know what value this block comes from, and as such
 	 * we're done here
 	 */
-	instruction_t* found_block_assignment = hash_set_get(block_values, block);
-	if(found_block_assignment != NULL){
-		return found_block_assignment;
+	three_addr_var_t* found_result = hash_set_get(block_values, block);
+	if(found_result != NULL){
+		return found_result;
 	}
 
 	/**
@@ -10130,42 +10130,12 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
 
 		/**
-		 * Let the edge helper derive the true/false result assignment
+		 * Let the edge helper derive the true/false result values
 		 */
-		instruction_t* true_assignment = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
-		instruction_t* false_assignment = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 
 		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
-
-		/**
-		 * If the true assignee is a const assignment, we'll need to extract that
-		 * constant into an assignment of our own. Otherwise, we'll grab the result from the
-		 * assignment expression
-		 */
-		three_addr_var_t* true_result = NULL;
-		if(true_assignment->statement_type == THREE_ADDR_CODE_ASSN_CONST_STMT){
-			instruction_t* const_reassign = emit_assignment_with_const_instruction(emit_temp_var(result_type), true_assignment->operands.oir.constant_operand, 0);
-			insert_instruction_before_given(const_reassign, branch_stmt);
-			true_result = const_reassign->operands.oir.assignee;
-
-		} else {
-			true_result = true_assignment->operands.oir.operand1;
-		}
-
-		/**
-		 * If the false assignee is a const assignment, we'll need to extract that
-		 * constant into an assignment of our own. Otherwise, we'll grab the result from the
-		 * assignment expression
-		 */
-		three_addr_var_t* false_result = NULL;
-		if(false_assignment->statement_type == THREE_ADDR_CODE_ASSN_CONST_STMT){
-			instruction_t* const_reassign = emit_assignment_with_const_instruction(emit_temp_var(result_type), false_assignment->operands.oir.constant_operand, 0);
-			insert_instruction_before_given(false_assignment, branch_stmt);
-			false_result = const_reassign->operands.oir.assignee;
-
-		} else {
-			false_result = false_assignment->operands.oir.operand1;
-		}
 
 
 		//TODO EDGE MANAGEMENT AND JUMPING
@@ -10187,15 +10157,15 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 * and let the ResolveEdge helper take it from there
 		 */
 		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
-		instruction_t* result_assignment = resolve_phi_edge(result_type, block, lone_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
 		 * block by putting it into the hash set. This will ensure that future explorations
 		 * do not need to retraverse what we've already found
 		 */
-		hash_set_insert(block_values, block, result_assignment);
-		return result_assignment;
+		hash_set_insert(block_values, block, result);
+		return result;
 
 	/**
 	 * If we make it here then something is not right. The block should either be branching
@@ -10210,9 +10180,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 
 /**
  * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
- * block. When done, this helper will return the three address variable assignment that this edge resolves to
- *
- * TODO NOT VARIABLES BUT INSTRUCTIONS
+ * block. When done, this helper will return the three address variable that this edge resolves to
  *
  * Algorithm ResolveEdge:
  * 	if edge.block == exit:
@@ -10225,7 +10193,7 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 										basic_block_t* exit_block, basic_block_t** last_visited_branch){
 	/**
 	 * If this edge goes to the exti block, then we are at the end of the road. We will return
-	 * the edge value(three address variable assignment) that this edge resolves to
+	 * the edge value(three address variable) that this edge resolves to
 	 */
 	if(edge->block == exit_block){
 		return hash_set_get(edge_values, edge);
