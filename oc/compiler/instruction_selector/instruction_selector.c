@@ -10115,13 +10115,27 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 		instruction_t* branch_stmt = block->exit_statement;
 		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 
+		/**
+		 * Extract the two edges that we need using the utility
+		 */
+		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.if_block);
+		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
+
+		/**
+		 * Let the edge helper derive the true/false results as needed
+		 */
+		three_addr_var_t* true_result = resolve_phi_edge(block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* false_result = resolve_phi_edge(block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+
+
 
 		//TODO EDGE MANAGEMENT AND JUMPING
 		//
-		emit_jump(*last_visited_branch, )
+		//emit_jump(*last_visited_branch, )
 
 
 		*last_visited_branch = block;
+		return NULL;
 
 	/**
 	 * Otherwise - it is our expectation that this block will end in an
@@ -10134,7 +10148,7 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* block, hash_set_t* blo
 		 * and let the ResolveEdge helper take it from there
 		 */
 		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
-		three_addr_var_t* result = resolve_phi_edge(block, lone_edge, block_values, edge_values, branching_blocks, exit_block);
+		three_addr_var_t* result = resolve_phi_edge(block, lone_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
