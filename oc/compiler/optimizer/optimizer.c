@@ -338,6 +338,9 @@ static void mark_and_add_definition(basic_block_t* search_start, three_addr_var_
 	 * completely crash the compiler with an ICE
 	 */
 	if(marked_definition == FALSE){
+		printf("VARIABLE");
+		print_variable(stdout, variable, PRINTING_VAR_INLINE);
+		printf("\n");
 		trigger_ice_panic("Variable with no definition was found during mark and sweep run");
 	}
 }

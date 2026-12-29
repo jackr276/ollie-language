@@ -10553,6 +10553,9 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 		}
 
 	loop_exit:
+		print_all_cfg_blocks(cfg_reference);
+
+
 		/**
 		 * Run the mark and sweep pass. This will also take care of all control flow relations
 		 * that need to be recalculated
