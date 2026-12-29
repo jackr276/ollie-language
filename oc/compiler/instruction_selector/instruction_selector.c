@@ -10121,8 +10121,6 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 	 * to copy over its branch and explore both areas of it
 	 */
 	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
-		printf("BRANCHING BLOCK .L%d\n", block->block_id);
-
 		/**
 		 * Now that we know this is a branching block, we can extract the branch statement
 		 * itself and get the conditional movement type while we are at it
@@ -10132,9 +10130,6 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 		basic_block_t* if_block = branch_stmt->branch_info.if_block;
 		basic_block_t* else_block = branch_stmt->branch_info.else_block;
-
-		printf("IF block is .L%d\n", if_block->block_id);
-		printf("ELSE block is .L%d\n", else_block->block_id);
 
 		/**
 		 * Extract the two edges that we need using the utility
@@ -10167,11 +10162,17 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 
 		//TODO I THINK WE MAY NEED TO DO A DELETE ALL SUCCESSORS HERE - IDK WHAT STILL SURVIVES AFTER RESOLVING ALL OF THE
 		//PHI EDGES?
+		printf("EDGES LEFT ARE %d\n", block->successors.current_index);
 
+		for(int32_t i = 0; i < block->successors.current_index; i++){
+			cfg_edge_t* edge = get_edge_at_index(&(block->successors), i);
+			printf("EDGE IS: ");
+			print_cfg_edge(stdout, edge);
+			printf("\n");
+		}
 
-
-		delete_successor(block, true_edge->block);
-		delete_successor(block, false_edge->block);
+		delete_successor(block, if_block);
+		delete_successor(block, else_block);
 
 		printf("BRANCH CONVERTING BLOCK .L%d\n", block->block_id);
 
