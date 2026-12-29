@@ -10325,43 +10325,10 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
 
 
 /**
- *
- * TODO DOCUMENT
- * 
- * .L1:
- *     ^t2_1 <- x_1
- *     t6 <- ^t2_1 < 0
- *     cbranch_ge .L7 else .L6
- *
- * .L6:
- *     result_4 <- 1
- *     jmp .L5
- *
- * .L7:
- *     t7 <- ^t2_1 < 2
- *     cbranch_ge .L9 else .L8
- *
- * .L5:
- *     result_5 <- PHI([result_1, .L11], [result_2, .L10],
- *                     [result_3, .L8],  [result_4, .L6])
- *     t9 <- result_5
- *     ret t9
- *
- * .L8:
- *     result_3 <- 2
- *     jmp .L5
- *
- * .L9:
- *     t8 <- ^t2_1 < 3
- *     cbranch_ge .L11 else .L10
- *
- * .L10:
- *     result_2 <- 3
- *     jmp .L5
- *
- * .L11:
- *     result_1 <- 4
- *     jmp .L5
+ * Convert the given phi function, with its entry and exit statement and set of branching
+ * blocks that we have compiled previously into a set of conditional move statements. Note
+ * that running this phi converter will make all dominance relations in the function invalid,
+ * and they should be immediately recomputed after this
  *
  * Algorithm convert_phi:
  * 	edge_values = hashset()
@@ -10524,42 +10491,55 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
  */
 static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
 	/**
-	 * Before going forward, we'll need to update the control flow relations for this given function. We rely
-	 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
-	 */
-	recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
-
-	/**
-	 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
-	 * time we try to optimize this
-	 */
-	populate_use_counts_for_function(current_function_blocks);
-
-	/**
-	 * By default assume that we have not optimized anything
+	 * By default assume that we were unable to optimize a branching assignment. We'll
+	 * also need a tracker to see if we were able to optimize one in the loop
 	 */
 	u_int8_t optimized_branching_assignment = FALSE;
+	u_int8_t optimized_in_iteration = FALSE;
 
 	/**
-	 * Run through all of these function blocks
+	 * This while loop represents everything that we need to do while optimizing branching
+	 * assignments, including all needed recomputations
 	 */
-	for(int32_t i = 0; i < current_function_blocks->current_index; i++){
-		basic_block_t* candidate = dynamic_array_get_at(current_function_blocks, i);
+	do {
+		/**
+		 * Before going forward, we'll need to update the control flow relations for this given function. We rely
+		 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+		 */
+		recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
 
 		/**
-		 * Run through all of the statements so long as we are seeing phi statements
-		 *
-		 * TODO MAY NEED TO FIX HOW WE BRING STUFF BACK
+		 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
+		 * time we try to optimize this
 		 */
-		instruction_t* cursor = candidate->leader_statement;
-		while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-			optimized_branching_assignment |= convert_phi_into_conditional_move_if_possible(cursor);
-			cursor = cursor->next_statement;
+		populate_use_counts_for_function(current_function_blocks);
+
+		/**
+		 * Run through all of these function blocks
+		 */
+		for(int32_t i = 0; i < current_function_blocks->current_index; i++){
+			basic_block_t* candidate = dynamic_array_get_at(current_function_blocks, i);
+
+			/**
+			 * Run through all of the statements so long as we are seeing phi statements
+			 */
+			instruction_t* cursor = candidate->leader_statement;
+			while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+				//TODO
+
+				optimized_branching_assignment |= convert_phi_into_conditional_move_if_possible(cursor);
+				cursor = cursor->next_statement;
+			}
 		}
-	}
+
 
 	/**
-	 * Give back what we have optimized
+	 * If we optimized at least once this 
+	 */
+	} while(optimized_in_iteration == TRUE);
+
+	/**
+	 * This flag will be true if we optimized at least one branching assignment
 	 */
 	return optimized_branching_assignment;
 }
