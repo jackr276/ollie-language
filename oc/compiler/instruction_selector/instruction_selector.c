@@ -10134,12 +10134,18 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		printf("BRANCH STATEMENT IS \n");
 		print_three_addr_code_stmt(stdout, branch_stmt);
 
+		basic_block_t* if_block = branch_stmt->branch_info.if_block;
+		basic_block_t* else_block = branch_stmt->branch_info.else_block;
+
+		printf("IF block is .L%d\n", if_block->block_id);
+		printf("ELSE block is .L%d\n", else_block->block_id);
+
+
 		/**
 		 * Extract the two edges that we need using the utility
 		 */
-		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.if_block);
-		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
-
+		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), if_block);
+		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), else_block);
 
 		printf("FALSE EDGE IS \n");
 		print_cfg_edge(stdout, false_edge);
