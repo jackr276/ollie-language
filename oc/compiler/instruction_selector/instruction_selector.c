@@ -10240,7 +10240,7 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 	 * the edge value(three address variable) that this edge resolves to
 	 */
 	if(edge->block == exit_block){
-		return hash_set_get(edge_values, originating_block);
+		return hash_set_get(edge_values, edge);
 	}
 
 	/**
@@ -10394,10 +10394,12 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 
 		/**
 		 * Get the variable that is assigned to this given phi parameter. If this assignment is a const assignment,
-		 * we will force it to be a variable assignmetn in the helper
+		 * we will force it to be a variable assignmetn in the helper. We will then find the edge in here and 
+		 * map that edge to this result
 		 */
 		three_addr_var_t* parameter_result = get_variable_result_from_block(entry, parameter->block, parameter->variable);
-		hash_set_insert(&edge_to_value_map, parameter->block, parameter_result);
+		cfg_edge_t* phi_edge = get_edge_for_block(&(((basic_block_t*)(parameter->block))->successors), exit);
+		hash_set_insert(&edge_to_value_map, phi_edge, parameter_result);
 	}
 
 	/**
