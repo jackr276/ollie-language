@@ -9668,6 +9668,18 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
 
 
 /**
+ * To run the instruction simplifier we will go in a do-while loop until the "simplifier_pass" returns
+ * FALSE. Returning FALSE means that nothing changed during that run of the simplifier. Between each
+ * run we will wipe out and reset all of the use counts for this function
+ */
+static inline void run_simplifier(dynamic_array_t* function_blocks, basic_block_t* function_entry){
+	do {
+		populate_use_counts_for_function(function_blocks);
+	} while(simplifier_pass(function_entry) == TRUE);
+}
+
+
+/**
  * Centralized helper to tell us if an operation within a branching block is going
  * to be allowed for CMOV optimization
  */
@@ -10525,13 +10537,33 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 			 */
 			instruction_t* cursor = candidate->leader_statement;
 			while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
-				//TODO
+				/**
+				 * If we are able to convert at least one phi, we will immediately exit
+				 * both loops and perform a recomputation of everything. Otherwise we
+				 * just keep going
+				 */
+				if(convert_phi_into_conditional_move_if_possible(cursor) == TRUE){
+					optimized_branching_assignment |= TRUE;
+					optimized_in_iteration = TRUE;
+					goto loop_exit;
+				}
 
-				optimized_branching_assignment |= convert_phi_into_conditional_move_if_possible(cursor);
 				cursor = cursor->next_statement;
 			}
 		}
 
+	loop_exit:
+		/**
+		 * Run the mark and sweep pass. This will also take care of all control flow relations
+		 * that need to be recalculated
+		 */
+		perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit);
+
+		/**
+		 * Following that, we will run the simplifier one more time just to clean up
+		 * anything that has been exposed by this optimizaiton
+		 */
+		run_simplifier(current_function_blocks, function_entry);
 
 	/**
 	 * If we optimized at least once this 
@@ -11305,18 +11337,6 @@ static inline u_int8_t convert_memory_copy_statements_into_loads_and_stores(dyna
 
 
 /**
- * To run the instruction simplifier we will go in a do-while loop until the "simplifier_pass" returns
- * FALSE. Returning FALSE means that nothing changed during that run of the simplifier. Between each
- * run we will wipe out and reset all of the use counts for this function
- */
-static inline void run_simplifier(dynamic_array_t* function_blocks, basic_block_t* function_entry){
-	do {
-		populate_use_counts_for_function(function_blocks);
-	} while(simplifier_pass(function_entry) == TRUE);
-}
-
-
-/**
  * Will the given statement, when lowered, result in an FP comparison instruction being
  * used to set the condition codes. Note that not all statements that have FP operands
  * are guaranteed to do this, so we need to analyze these on a case-by-case basis
@@ -11616,25 +11636,7 @@ static void simplify(cfg_t* cfg){
 		/**
 		 * TODO DOCUMENT
 		 */
-		if(optimize_branching_assignments_where_possible(function_blocks, function_entry, function_exit) == TRUE){
-			/**
-			 * We need to recompute all control flow relations ones before running mark and sweep and then
-			 * again after in the event that we have a further control flow simplification
-			 */
-			recompute_all_control_flow_relations_for_function(function_blocks, function_entry, function_exit);
-
-			/**
-			 * Run the mark and sweep pass. This will also take care of all control flow relations
-			 * that need to be recalculated
-			 */
-			perform_mark_and_sweep_pass(function_blocks, function_entry, function_exit);
-
-			/**
-			 * Following that, we will run the simplifier one more time just to clean up
-			 * anything that has been exposed by this optimizaiton
-			 */
-			run_simplifier(function_blocks, function_entry);
-		}
+		optimize_branching_assignments_where_possible(function_blocks, function_entry, function_exit);
 
 		/**
 		 * The second to last thing that we'll need to do is run through the function and
