@@ -10156,25 +10156,14 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 
 		/**
 		 * Now that this is in, the branch is no longer needed at all. We will delete this statement and *ALL*
-		 * of the successors that we have for this block
+		 * of the successors that we have for this block.
+		 *
+		 * NOTE: When deleting successors, we need to delete using pre-grabbed block pointers. Deleting
+		 * successors alters the underlying successor array, and as such can break references
 		 */
 		delete_statement(branch_stmt);
-
-		//TODO I THINK WE MAY NEED TO DO A DELETE ALL SUCCESSORS HERE - IDK WHAT STILL SURVIVES AFTER RESOLVING ALL OF THE
-		//PHI EDGES?
-		printf("EDGES LEFT ARE %d\n", block->successors.current_index);
-
-		for(int32_t i = 0; i < block->successors.current_index; i++){
-			cfg_edge_t* edge = get_edge_at_index(&(block->successors), i);
-			printf("EDGE IS: ");
-			print_cfg_edge(stdout, edge);
-			printf("\n");
-		}
-
 		delete_successor(block, if_block);
 		delete_successor(block, else_block);
-
-		printf("BRANCH CONVERTING BLOCK .L%d\n", block->block_id);
 
 		/**
 		 * If we have a "last visited branch", we'll now need to jump
@@ -10245,9 +10234,12 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 	/**
 	 * If this edge goes to the exti block, then we are at the end of the road. We will return
 	 * the edge value(three address variable) that this edge resolves to
+	 *
+	 * NOTE: we need to use the originating block for the edge set, and *NOT* the edge. Edge
+	 * pointers get invalidated whenever the edge set itself changes
 	 */
 	if(edge->block == exit_block){
-		return hash_set_get(edge_values, edge);
+		return hash_set_get(edge_values, originating_block);
 	}
 
 	/**
