@@ -10121,6 +10121,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 	 * to copy over its branch and explore both areas of it
 	 */
 	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
+		printf("BRANCHING BLOCK .L%d\n", block->block_id);
+
 		/**
 		 * Now that we know this is a branching block, we can extract the branch statement
 		 * itself and get the conditional movement type while we are at it
@@ -10134,6 +10136,11 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 */
 		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.if_block);
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
+
+		if(true_edge == NULL || false_edge == NULL){
+			printf("EDGES ARE NULL");
+		}
+
 
 		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
 
