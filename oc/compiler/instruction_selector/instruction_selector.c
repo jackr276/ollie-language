@@ -10393,12 +10393,12 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 
 		/**
 		 * Get the variable that is assigned to this given phi parameter. If this assignment is a const assignment,
-		 * we will force it to be a variable assignmetn in the helper. We will then find the edge in here and 
-		 * map that edge to this result
+		 * we will force it to be a variable assignment in the helper
+		 *
+		 * We need to map the originating block(parameter block) to the parameter result
 		 */
 		three_addr_var_t* parameter_result = get_variable_result_from_block(entry, parameter->block, parameter->variable);
-		cfg_edge_t* phi_edge = get_edge_for_block(&(((basic_block_t*)(parameter->block))->successors), exit);
-		hash_set_insert(&edge_to_value_map, phi_edge, parameter_result);
+		hash_set_insert(&edge_to_value_map, parameter->block, parameter_result);
 	}
 
 	/**
@@ -10410,11 +10410,10 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
 
 	/**
-	 * Once we're done we can deallocate these hash sets
+	 * Once we're done we can deallocate these hash sets as we are completely done with them
 	 */
 	hash_set_dealloc(&edge_to_value_map);
 	hash_set_dealloc(&block_to_value_map);
-	//TODO WHAT TO RETURN
 }
 
 
@@ -10506,16 +10505,13 @@ static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi
 		return FALSE;
 	}
 
-	printf("GIVEN PHI IS ELIGIBLE\n");
-	print_three_addr_code_stmt(stdout, phi_function);
-	printf("TOP LEVEL IF BLOCK IS .L%d\n", top_level_block->block_id);
-	printf("TODO\n");
-
-	//TODO MORE NEEDED
+	/**
+	 * The helper will now convert the entire phi function into a sequence of conditional
+	 * moves now that we know this works
+	 */
 	convert_phi(phi_function, top_level_block, phi_block, &branching_blocks);
-	return FALSE;
+	return TRUE;
 }
-
 
 
 /**
