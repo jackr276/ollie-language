@@ -10388,6 +10388,15 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	basic_block_t* last_visited_branch = NULL;
 	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
 
+	//TODO WE NEED TO UPDATE HOW THIS PHI IS GOING TO WORK!!!!
+	/**
+	 * The predecessor block is going to contain what we need as the final variable. The very last
+	 * conditional move inside of this block will have what we need to assign over to the phi
+	 * assignee
+	 */
+	basic_block_t* predecessor_block = get_edge_at_index(&(exit->predecessors), 0)->block;
+
+
 	/**
 	 * Once we're done we can deallocate these hash sets as we are completely done with them
 	 */
@@ -10554,7 +10563,6 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 
 	loop_exit:
 		print_all_cfg_blocks(cfg_reference);
-
 
 		/**
 		 * Run the mark and sweep pass. This will also take care of all control flow relations
