@@ -10131,16 +10131,18 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		three_addr_var_t* branch_relies_on = branch_stmt->relies_on;
 		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 
+		printf("BRANCH STATEMENT IS \n");
+		print_three_addr_code_stmt(stdout, branch_stmt);
+
 		/**
 		 * Extract the two edges that we need using the utility
 		 */
 		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.if_block);
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), branch_stmt->branch_info.else_block);
 
-		if(true_edge == NULL || false_edge == NULL){
-			printf("EDGES ARE NULL");
-		}
 
+		printf("FALSE EDGE IS \n");
+		print_cfg_edge(stdout, false_edge);
 
 		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
 
