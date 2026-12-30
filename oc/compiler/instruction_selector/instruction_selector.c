@@ -10368,6 +10368,14 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	generic_type_t* assignee_type = phi_statement->operands.oir.assignee->type;
 
 	/**
+	 * We will need to split the entry block at its branch in order to avoid issues with control
+	 * resolution
+	 */
+
+
+
+
+	/**
 	 * Insert all of the phi parameters into the edge-values hashset. This maps the parameter's
 	 * block to the variable that comes from the block, according to the phi function
 	 */
@@ -10560,7 +10568,6 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 		}
 
 	loop_exit:
-		print_all_cfg_blocks(cfg_reference);
 		/**
 		 * Only do all of this computation if we did end up simplifying something
 		 */
