@@ -10080,7 +10080,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
- * TODO DOCUMENT ALGO
+ * TODO DOC
  *
  * if block in block_values:
  * 	return block_values[block]
@@ -10181,6 +10181,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 * If we have a "last visited branch", we'll now need to jump
 		 * from that branch over to here. Once that is done, we'll
 		 * need to rewire this as the last emitted branch
+		 *
+		 * TODO DOC THIS
 		 */
 		if(*last_visited_branch != NULL){
 			emit_jump(block, *last_visited_branch);
@@ -10392,10 +10394,22 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	/**
 	 * The predecessor block is going to contain what we need as the final variable. The very last
 	 * conditional move inside of this block will have what we need to assign over to the phi
-	 * assignee
+	 * assignee. We know that this phi block will always have one and only one predecessor due
+	 * to how the algorithm works, so we can grab it out here
+	 *
+	 * We can use the predecessor map to get this value out, as it should be stored in there
 	 */
 	basic_block_t* predecessor_block = get_edge_at_index(&(exit->predecessors), 0)->block;
+	three_addr_var_t* block_value = hash_set_get(&block_to_value_map, predecessor_block);
 
+	printf("BLOCK VALUE IS ");
+	print_variable(stdout, block_value, PRINTING_VAR_INLINE);
+	printf(" FOR BLOCK .L%d\n\n", predecessor_block->block_id);
+
+	/**
+	 * This phi statement is now completely useless - we will remove it entirely
+	 */
+	delete_statement(phi_statement);
 
 	/**
 	 * Once we're done we can deallocate these hash sets as we are completely done with them
