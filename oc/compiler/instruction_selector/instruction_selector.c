@@ -10532,6 +10532,11 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 	 */
 	do {
 		/**
+		 * Reset this for each iteration - default assumption is that we've found nothing
+		 */
+		optimized_in_iteration = FALSE;
+
+		/**
 		 * Run through all of these function blocks
 		 */
 		for(int32_t i = 0; i < current_function_blocks->current_index; i++){
@@ -10559,28 +10564,33 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 
 	loop_exit:
 		/**
-		 * Before going forward, we'll need to update the control flow relations for this given function. We rely
-		 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+		 * Only do all of this computation if we did end up simplifying something
 		 */
-		recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
+		if(optimized_in_iteration == TRUE){
+			/**
+			 * Before going forward, we'll need to update the control flow relations for this given function. We rely
+			 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+			 */
+			recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
 
-		/**
-		 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
-		 * time we try to optimize this
-		 */
-		populate_use_counts_for_function(current_function_blocks);
+			/**
+			 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
+			 * time we try to optimize this
+			 */
+			populate_use_counts_for_function(current_function_blocks);
 
-		/**
-		 * Run the mark and sweep pass. This will also take care of all control flow relations
-		 * that need to be recalculated
-		 */
-		perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit);
+			/**
+			 * Run the mark and sweep pass. This will also take care of all control flow relations
+			 * that need to be recalculated
+			 */
+			perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit);
 
-		/**
-		 * Following that, we will run the simplifier one more time just to clean up
-		 * anything that has been exposed by this optimizaiton
-		 */
-		run_simplifier(current_function_blocks, function_entry);
+			/**
+			 * Following that, we will run the simplifier one more time just to clean up
+			 * anything that has been exposed by this optimizaiton
+			 */
+			run_simplifier(current_function_blocks, function_entry);
+		}
 
 	/**
 	 * If we optimized at least once this 
