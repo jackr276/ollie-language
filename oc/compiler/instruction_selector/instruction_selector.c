@@ -132,7 +132,7 @@ static instruction_t* emit_register_movement_instruction_directly(three_addr_var
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
 static three_addr_var_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values,
-										dynamic_array_t* branching_blocks, basic_block_t* exit_block, basic_block_t** last_visited_branch);
+										dynamic_array_t* branching_blocks, basic_block_t* exit_block, basic_block_t** first_visited_branch,  basic_block_t** last_visited_branch);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
 static instruction_t* generate_OIR_lea_from_addressing_operands(addressing_operands_t* address_operands, three_addr_var_t* assignee);
@@ -9960,7 +9960,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If this block is not valid then toss the entire optimization out
 			 */
 			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
-				printf("INVALID bRANCHNIGN BLOCK .L%d\n", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -9977,7 +9976,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 			 * If we are unable to validate this phi block then we fail out right here
 			 */
 			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
-				printf("INVALID PHI BLOCK .L%d\n", phi_parameter_block->block_id);
 				dynamic_array_dealloc(&worklist);
 				return FALSE;
 			}
@@ -10022,7 +10020,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * whole region is invalid
 		 */
 		if(does_block_dominate_given(entry_block, current) == FALSE){
-			printf("BAD DOMINANCE .L%d DOES NOT DOMINATE .L%d\n", entry_block->block_id, current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10033,7 +10030,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * must have some other exit point somewhere
 		 */
 		if(does_block_postdominate_given(exit_block, current) == FALSE){
-			printf("BAD POSTDOMINANCE\n");
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10042,7 +10038,6 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		 * If this block is not valid then toss the entire optimization out
 		 */
 		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
-				printf("INVALID bRANCHNIGN BLOCK .L%d\n", current->block_id);
 			dynamic_array_dealloc(&worklist);
 			return FALSE;
 		}
@@ -10117,7 +10112,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_block_t* block,
 										hash_set_t* block_values, hash_set_t* edge_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block,
-										basic_block_t** last_visited_branch){
+										basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
 	 * need to do any more work because we know what value this block comes from, and as such
@@ -10154,8 +10149,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
-		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
-		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 
 		/**
 		 * Emit a dummy result and emit the conditional move expression. This will
@@ -10188,6 +10183,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 			emit_jump(block, *last_visited_branch);
 		} else {
 			emit_jump(block, exit_block);
+			*first_visited_branch = block;
 		}
 
 		*last_visited_branch = block;
@@ -10211,7 +10207,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 * and let the ResolveEdge helper take it from there
 		 */
 		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
-		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
@@ -10244,7 +10240,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
  */
 static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_block_t* originating_block, cfg_edge_t* edge,
 										hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks,
-										basic_block_t* exit_block, basic_block_t** last_visited_branch){
+										basic_block_t* exit_block, basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
 	/**
 	 * If this edge goes to the exti block, then we are at the end of the road. We will return
 	 * the edge value(three address variable) that this edge resolves to
@@ -10260,7 +10256,7 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 	 * Otherwise, we need to iteratively explore the destination block that this
 	 * edge points to using the resolve_phi_block helper
 	 */
-	return resolve_phi_block(result_type, edge->block, block_values, edge_values, branching_blocks, exit_block, last_visited_branch);
+	return resolve_phi_block(result_type, edge->block, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 }
 
 
@@ -10388,13 +10384,12 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 * the last visited branch accordingly. It does need to be NULL to seed the search
 	 */
 	basic_block_t* last_visited_branch = NULL;
-	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
+	basic_block_t* first_visited_branch = NULL;
+	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
 
 	//TODO WE NEED TO UPDATE HOW THIS PHI IS GOING TO WORK!!!!
+	printf("FIRST VISITED IS .L%d\n", first_visited_branch->block_id);
 
-	printf("BLOCK VALUE IS ");
-	print_variable(stdout, block_value, PRINTING_VAR_INLINE);
-	printf(" FOR BLOCK .L%d\n\n", predecessor_block->block_id);
 
 	/**
 	 * This phi statement is now completely useless - we will remove it entirely
