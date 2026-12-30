@@ -10390,6 +10390,15 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	//TODO WE NEED TO UPDATE HOW THIS PHI IS GOING TO WORK!!!!
 	printf("FIRST VISITED IS .L%d\n", first_visited_branch->block_id);
 
+	three_addr_var_t* final_assignee = hash_set_get(&block_to_value_map, first_visited_branch);
+	printf("FINAL ASSIGNEE VALUE IS ");
+	print_variable(stdout, final_assignee, PRINTING_VAR_INLINE);
+	printf("\n");
+
+	instruction_t* assignment_instruction = emit_assignment_instruction(phi_statement->operands.oir.assignee, emit_var_copy(final_assignee), phi_statement->line_number);
+	insert_instruction_before_given(assignment_instruction, phi_statement);
+
+
 
 	/**
 	 * This phi statement is now completely useless - we will remove it entirely
