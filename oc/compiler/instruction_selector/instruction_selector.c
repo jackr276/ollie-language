@@ -10337,8 +10337,23 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
  * We will *NOT* chain the old branch and the newly created one together, that is
  * the responsibility of the caller later on
  */
-static inline basic_block_t* split_block_at_branch(basic_block_t* branch){
+static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
+	/**
+	 * Allocate a brand new branching block from here. This block will have the
+	 * old block's branch moved over to it
+	 */
+	basic_block_t* new_branching_block = basic_block_alloc(branch_block->function_defined_in, NULL, FALSE);
+	new_branching_block->estimated_execution_frequency = branch_block->estimated_execution_frequency;
+
+
 	//TODO
+	//
+	//
+	/**
+	 * Give back the new branching block. The original mutated block should
+	 * already be retained by the caler
+	 */
+	return new_branching_block;
 }
 
 
@@ -10372,12 +10387,24 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	/**
 	 * We will need to split the entry block at its branch in order to avoid issues with control
 	 * resolution. We will split the new block at the branch statement itself, so that we are
-	 * able to safely reorder things
+	 * able to safely reorder things. This will return a new block with the first branch itself
+	 * inside of it
 	 */
-	basic_block_t* new_entry = split_block_at_branch(entry);
+	basic_block_t* new_entry_branch = split_block_at_branch(entry);
 
+	/**
+	 * Now that we've split the block, we'll need to replace the
+	 * pointer to the original entry blcok with one to the
+	 * new entry branch
+	 */
+	for(int32_t i = 0; i < branching_blocks->current_index; i++){
+		basic_block_t* cursor = dynamic_array_get_at(branching_blocks, i);
 
-
+		if(cursor == entry){
+			branching_blocks->internal_array[i] = new_entry_branch;
+			break;
+		}
+	}
 
 	/**
 	 * Insert all of the phi parameters into the edge-values hashset. This maps the parameter's
