@@ -10113,15 +10113,6 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 										hash_set_t* block_values, hash_set_t* edge_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block,
 										basic_block_t** last_visited_branch){
-
-
-	//TODO LOOK AT SUGGESTED CHANGES AND COME UP WITH ON YOUR OWN THIS IS NOT GOING TO BE SUFFICIENT
-
-
-
-
-
-
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
 	 * need to do any more work because we know what value this block comes from, and as such
@@ -10341,6 +10332,17 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
 
 
 /**
+ * Split apart a given basic block at the branch, retaining everything that the
+ * branch may need. In reality this looks like just retaining the "relies-on" field.
+ * We will *NOT* chain the old branch and the newly created one together, that is
+ * the responsibility of the caller later on
+ */
+static inline basic_block_t* split_block_at_branch(basic_block_t* branch){
+	//TODO
+}
+
+
+/**
  * Convert the given phi function, with its entry and exit statement and set of branching
  * blocks that we have compiled previously into a set of conditional move statements. Note
  * that running this phi converter will make all dominance relations in the function invalid,
@@ -10369,8 +10371,10 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 
 	/**
 	 * We will need to split the entry block at its branch in order to avoid issues with control
-	 * resolution
+	 * resolution. We will split the new block at the branch statement itself, so that we are
+	 * able to safely reorder things
 	 */
+	basic_block_t* new_entry = split_block_at_branch(entry);
 
 
 
