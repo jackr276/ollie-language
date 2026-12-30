@@ -10391,16 +10391,6 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &last_visited_branch);
 
 	//TODO WE NEED TO UPDATE HOW THIS PHI IS GOING TO WORK!!!!
-	/**
-	 * The predecessor block is going to contain what we need as the final variable. The very last
-	 * conditional move inside of this block will have what we need to assign over to the phi
-	 * assignee. We know that this phi block will always have one and only one predecessor due
-	 * to how the algorithm works, so we can grab it out here
-	 *
-	 * We can use the predecessor map to get this value out, as it should be stored in there
-	 */
-	basic_block_t* predecessor_block = get_edge_at_index(&(exit->predecessors), 0)->block;
-	three_addr_var_t* block_value = hash_set_get(&block_to_value_map, predecessor_block);
 
 	printf("BLOCK VALUE IS ");
 	print_variable(stdout, block_value, PRINTING_VAR_INLINE);
@@ -10538,18 +10528,6 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 	 */
 	do {
 		/**
-		 * Before going forward, we'll need to update the control flow relations for this given function. We rely
-		 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
-		 */
-		recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
-
-		/**
-		 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
-		 * time we try to optimize this
-		 */
-		populate_use_counts_for_function(current_function_blocks);
-
-		/**
 		 * Run through all of these function blocks
 		 */
 		for(int32_t i = 0; i < current_function_blocks->current_index; i++){
@@ -10576,7 +10554,17 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 		}
 
 	loop_exit:
-		print_all_cfg_blocks(cfg_reference);
+		/**
+		 * Before going forward, we'll need to update the control flow relations for this given function. We rely
+		 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+		 */
+		recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
+
+		/**
+		 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
+		 * time we try to optimize this
+		 */
+		populate_use_counts_for_function(current_function_blocks);
 
 		/**
 		 * Run the mark and sweep pass. This will also take care of all control flow relations
