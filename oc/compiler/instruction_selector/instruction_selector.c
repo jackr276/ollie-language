@@ -10010,7 +10010,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		/**
 		 * If we already have this as a branching block then skip ahead
 		 */
-		if(dynamic_array_contains(branching_blocks, current) == TRUE){
+		if(dynamic_array_contains(branching_blocks, current) != NOT_FOUND){
 			continue;
 		}
 
@@ -10366,9 +10366,13 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	new_branching_block->estimated_execution_frequency = branch_block->estimated_execution_frequency;
 
 	/**
-	 * First thing that we'll do is move the branch itself over to the new block
+	 * First thing that we'll do is move the branch itself over to the new block. 
+	 *
+	 * NOTE: we need to get the cursor now, before we start deleting and
+	 * reorienting stuff
 	 */
 	instruction_t* branch_stmt = branch_block->exit_statement;
+	instruction_t* cursor = branch_stmt->previous_statement;
 	delete_statement(branch_stmt);
 	add_statement(new_branching_block, branch_stmt);
 
@@ -10389,7 +10393,6 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	 * that sets branch eligible flags. That is the last thing that
 	 * we will transplant over
 	 */
-	instruction_t* cursor = branch_stmt->previous_statement;
 	while(cursor != NULL){
 		/**
 		 * Get a temp and then bump the cursor up
@@ -10412,6 +10415,9 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 			break;
 		}
 	}
+
+	print_ordered_block(stdout, branch_block, PRINT_THREE_ADDRESS_CODE);
+	print_ordered_block(stdout, new_branching_block, PRINT_THREE_ADDRESS_CODE);
 
 	/**
 	 * Give back the new branching block. The original mutated block should
@@ -10459,13 +10465,11 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 
 	/**
 	 * Now that we've split the block, we'll need to replace the
-	 * pointer to the original entry blcok with one to the
+	 * pointer to the original entry block with one to the
 	 * new entry branch
 	 */
 	for(int32_t i = 0; i < branching_blocks->current_index; i++){
-		basic_block_t* cursor = dynamic_array_get_at(branching_blocks, i);
-
-		if(cursor == entry){
+		if(branching_blocks->internal_array[i] == entry){
 			branching_blocks->internal_array[i] = new_entry_branch;
 			break;
 		}
@@ -10497,6 +10501,11 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	basic_block_t* last_visited_branch = NULL;
 	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
 
+	/**
+	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
+	 * that we last visited to the exit block
+	 */
+	emit_jump(first_visited_branch, entry);
 	emit_jump(last_visited_branch, exit);
 
 	instruction_t* assignment_instruction = emit_assignment_instruction(phi_statement->operands.oir.assignee, emit_var_copy(final_assignee), phi_statement->line_number);
