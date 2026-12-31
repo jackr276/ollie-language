@@ -9898,9 +9898,7 @@ static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_
  * 		source_block = phi parameter's block
  *
  * 		if block has a branch:
- * 			validate the branching block
- * 			add block to worklist
- *
+ * 			block is invalid - we do not consider branches as phi params for this
  * 		else:
  * 			validate the non-branching block
  *
@@ -9951,20 +9949,12 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 		basic_block_t* phi_parameter_block = phi_parameter->block;
 
 		/**
-		 * If the block ends in a branch we just add it to the worklist. Before doing
-		 * so we'll validate this branching block to exclude any problematic branches 
-		 * that we end up with here
+		 * If a phi parameter block(that is a block that a phi parameter references) ends
+		 * in a branch, then this optimization is not going to work. We'll fail out here
 		 */
 		if(does_block_end_in_branch(phi_parameter_block) == TRUE){
-			/**
-			 * If this block is not valid then toss the entire optimization out
-			 */
-			if(is_branching_block_valid_for_cmov_optimization(phi_parameter_block) == FALSE){
-				dynamic_array_dealloc(&worklist);
-				return FALSE;
-			}
-
-			dynamic_array_add(&worklist, phi_parameter_block);
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
 
 		/**
 		 * Otherwise if the block ends in an unconditional jump then this should
@@ -10281,6 +10271,7 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
 	 * Obvious fail case if we can't find it
 	 */
 	if(assignment_expression == NULL){
+		printf("BLOCK .L%d\n", block->block_id);
 		trigger_ice_panic("Invalid phi assignment block detected\n");
 	}
 
