@@ -10221,6 +10221,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 	 * or have one outgoing edge at this point. Panic here to stop further work
 	 */
 	} else {
+		printf("BLOCK .L%d\n", block->block_id);
 		trigger_ice_panic("Invalid phi block detected in conditional move conversion traversal");
 		return NULL;
 	}
@@ -10382,7 +10383,7 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	 * of the new branching block
 	 */
 	basic_block_t* if_block = branch_stmt->branch_info.if_block;
-	basic_block_t* else_block = branch_stmt->branch_info.if_block;
+	basic_block_t* else_block = branch_stmt->branch_info.else_block;
 	delete_successor(branch_block, if_block);
 	delete_successor(branch_block, else_block);
 	add_successor(new_branching_block, if_block, EDGE_TYPE_REAL);
@@ -10496,10 +10497,12 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 * Initially, the last visited branch is going to be NULL. Once we hit our first
 	 * block in the traversal(this will be the entry block always), we will populate
 	 * the last visited branch accordingly. It does need to be NULL to seed the search
+	 *
+	 * It is important that we invoke the phi resolver on the new entry branch block
 	 */
 	basic_block_t* first_visited_branch = NULL;
 	basic_block_t* last_visited_branch = NULL;
-	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, entry, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
+	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, new_entry_branch, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
 
 	/**
 	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
@@ -10678,6 +10681,8 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 		 * Only do all of this computation if we did end up simplifying something
 		 */
 		if(optimized_in_iteration == TRUE){
+			print_all_cfg_blocks(cfg_reference);
+
 			/**
 			 * Before going forward, we'll need to update the control flow relations for this given function. We rely
 			 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
