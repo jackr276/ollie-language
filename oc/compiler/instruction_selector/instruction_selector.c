@@ -10285,7 +10285,7 @@ static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_
 	 * Otherwise, we need to iteratively explore the destination block that this
 	 * edge points to using the resolve_phi_block helper
 	 */
-	return resolve_phi_block(result_type, edge->block, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+	return resolve_phi_block(edge->block, params);
 }
 
 
@@ -10521,15 +10521,22 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	}
 
 	/**
-	 * Initially, the last visited branch is going to be NULL. Once we hit our first
-	 * block in the traversal(this will be the entry block always), we will populate
-	 * the last visited branch accordingly. It does need to be NULL to seed the search
-	 *
-	 * It is important that we invoke the phi resolver on the new entry branch block
+	 * Now that we've done all of the setup, we can invoke the resolver using the
+	 * recursive traversal helper. We'll first package up the parameters that are
+	 * needed in here
 	 */
 	basic_block_t* first_visited_branch = NULL;
 	basic_block_t* last_visited_branch = NULL;
-	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, new_entry_branch, &block_values, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
+	phi_resolver_params_t params = {
+									assignee_type,
+									&block_values,
+									branching_blocks,
+									exit,
+									&first_visited_branch,
+									&last_visited_branch
+								   };
+
+	three_addr_var_t* final_assignee = resolve_phi_block(new_entry_branch, &params);
 
 	/**
 	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
@@ -10538,12 +10545,12 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	emit_jump(entry, first_visited_branch);
 	emit_jump(last_visited_branch, exit);
 
+	/**
+	 * To tie everything in we'll emit an assignment instruction using the phi assignee and the final resolved variable, and then
+	 * we'll scrap the old phi statement entirely
+	 */
 	instruction_t* assignment_instruction = emit_assignment_instruction(phi_statement->operands.oir.assignee, emit_var_copy(final_assignee), phi_statement->line_number);
 	insert_instruction_before_given(assignment_instruction, phi_statement);
-
-	/**
-	 * This phi statement is now completely useless - we will remove it entirely
-	 */
 	delete_statement(phi_statement);
 
 	/**
