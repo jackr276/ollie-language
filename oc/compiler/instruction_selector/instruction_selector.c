@@ -10336,6 +10336,24 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
  * branch may need. In reality this looks like just retaining the "relies-on" field.
  * We will *NOT* chain the old branch and the newly created one together, that is
  * the responsibility of the caller later on
+ *
+ * See the example below as to what we're trying to do:
+ *
+ * .L3:
+ * 	t2 <- 5
+ * 	t3 <- 4
+ * 	t5 <- x_1 < 0
+ * 	branch_ge .L7 else .L8
+ *
+ * Will turn into:
+ * 	.L3:
+ * 	  t2 <- 5
+ * 	  t3 <- 4
+ *  -- NO JUMP ADDED FOR NOW ---
+ *
+ *  .L4:
+ *    t5 <- x_1 < 0
+ *    branch_ge .L7 else .L8
  */
 static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	/**
