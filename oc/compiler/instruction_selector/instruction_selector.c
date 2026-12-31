@@ -10083,7 +10083,14 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
 
 
 /**
- * TODO DOC
+ * Determine the variable that a given block resolves to and memoize the result. This
+ * algorithm works by either:
+ * 	1.) If we have a branching block, then we need to convert that branch into a conditional
+ * 		move and the memoize(store) the result in our block hash set
+ * 	2.) If we have a non-branching block, then we need to figure out what its edge resolves
+ * 		to and again memoize(store) the result in our block hash set
+ *
+ * 	We maintain the first/last visited branch pointers 
  *
  * if block in block_values:
  * 	return block_values[block]
@@ -10095,15 +10102,11 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		//Trivial selection
  * 		if true_value == false_value:
  * 			result = true_value
- *  		block_values[block] = result;
- *  		return result
  *
  * 		else:
  * 			result = emit_temp_var
- *
- * 		emit_conditional_move_instruction(result, block's conditional, true_value, false_value)
- * 		remove the old branch statement
- * 		chain this block into the overall block chain with direct JMPs
+ * 			emit_conditional_move_instruction(result, block's conditional, true_value, false_value)
+ * 			remove the old branch statement
  *
  * 		block_values[block] = result;
  * 		return result
@@ -10123,37 +10126,38 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* originating_block, phi
 	 * need to do any more work because we know what value this block resolves to, meaning that we've
 	 * already explored this path
 	 */
-	three_addr_var_t* found_result = hash_set_get(block_values, block);
+	three_addr_var_t* found_result = hash_set_get(params->block_values, originating_block);
 	if(found_result != NULL){
 		return found_result;
 	}
 
 	/**
 	 * If the block is one of our "branching blocks" then we'll need
-	 * to copy over its branch and explore both areas of it
+	 * to convert the branch into an equivalent conditional move statement.
+	 * This is done by first recursively exploring both of its edges, and
+	 * then packaging both resulting values into a conditional move statement
 	 */
-	if(dynamic_array_contains(branching_blocks, block) != NOT_FOUND){
+	if(dynamic_array_contains(params->branching_blocks, originating_block) != NOT_FOUND){
 		/**
 		 * Now that we know this is a branching block, we can extract the branch statement
 		 * itself and get the conditional movement type while we are at it
 		 */
-		instruction_t* branch_stmt = block->exit_statement;
+		instruction_t* branch_stmt = originating_block->exit_statement;
 		three_addr_var_t* branch_relies_on = branch_stmt->relies_on;
-		conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 		basic_block_t* if_block = branch_stmt->branch_info.if_block;
 		basic_block_t* else_block = branch_stmt->branch_info.else_block;
 
 		/**
 		 * Extract the two edges that we need using the utility
 		 */
-		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), if_block);
-		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), else_block);
+		cfg_edge_t* true_edge = get_edge_for_block(&(originating_block->successors), if_block);
+		cfg_edge_t* false_edge = get_edge_for_block(&(originating_block->successors), else_block);
 
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
-		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
-		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		three_addr_var_t* true_value = resolve_phi_edge(originating_block, true_edge, params);
+		three_addr_var_t* false_value = resolve_phi_edge(originating_block, false_edge, params);
 
 		/**
 		 * If the true and false paths do not result in the same value, then we will emit a conditional move between them
@@ -10166,7 +10170,8 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* originating_block, phi
 			 * rely on the same thing that the branch relies on and will be inserted
 			 * directly before the branch
 			 */
-			result = emit_temp_var(result_type);
+			result = emit_temp_var(params->result_type);
+			conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
 			instruction_t* conditional_move = emit_conditional_movement_statement(result, true_value, false_value, branch_relies_on, cmove_type, branch_stmt->branch_info.branch_category, branch_stmt->line_number);
 			insert_instruction_before_given(conditional_move, branch_stmt);
 
@@ -10188,51 +10193,61 @@ static three_addr_var_t* resolve_phi_block(basic_block_t* originating_block, phi
 		 * successors alters the underlying successor array, and as such can break references
 		 */
 		delete_statement(branch_stmt);
-		delete_successor(block, if_block);
-		delete_successor(block, else_block);
+		delete_successor(originating_block, if_block);
+		delete_successor(originating_block, else_block);
 
 		/**
-		 * If we have a "last visited branch", we'll now need to jump
-		 * from that branch over to here. Once that is done, we'll
-		 * need to rewire this as the last emitted branch
+		 * In order to maintain cohesion, we need to correctly chain these converted
+		 * branching blocks back together into a big chain of jump statements. To do
+		 * this, we maintain two references:
+		 * 	1.) The last visited branch points to the branch immediately prior that we've
+		 * 		converted. It is updated every iteration. At the end, the last visited
+		 * 		block will be chained to the exit block
+		 * 	2.) The first visited branch points to the very first branch we ended up
+		 * 		converting. When this algorithm returns, we'll need to chain the old
+		 * 		entry block into the first visited branch
 		 *
-		 * TODO DOC THIS
+		 * Maintaining these both allows us to build the block chain as we go down
+		 * recursively and keep the order correct
 		 */
-		if(*last_visited_branch != NULL){
-			emit_jump(*last_visited_branch, block);
+		if(*(params->last_visited_branch) != NULL){
+			emit_jump(*(params->last_visited_branch), originating_block);
 		} else {
-			*first_visited_branch = block;
+			*(params->first_visited_branch) = originating_block;
 		}
 
-		*last_visited_branch = block;
+		/**
+		 * No matter what happened this is the last branch that we visited
+		 */
+		*(params->last_visited_branch) = originating_block;
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
 		 * block by putting it into the hash set. This will ensure that future explorations
 		 * do not need to retraverse what we've already found
 		 */
-		hash_set_insert(block_values, block, result);
+		hash_set_insert(params->block_values, originating_block, result);
 		return result;
 
 	/**
-	 * Otherwise - it is our expectation that this block will end in an
+	 * Otherwise, it is our expectation that this block will end in an
 	 * unconditional jump. If it does, then this is going to be one of the so called 
 	 * block values and we'll need to resolve this edge as such
 	 */
-	} else if(does_block_end_in_unconditional_jump(block) == TRUE) {
+	} else if(does_block_end_in_unconditional_jump(originating_block) == TRUE) {
 		/**
 		 * There should only be one lone edge to grab here, so we'll get that
 		 * and let the ResolveEdge helper take it from there
 		 */
-		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
-		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		cfg_edge_t* lone_edge = get_edge_at_index(&(originating_block->successors), 0);
+		three_addr_var_t* result = resolve_phi_edge(originating_block, lone_edge, params);
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
 		 * block by putting it into the hash set. This will ensure that future explorations
 		 * do not need to retraverse what we've already found
 		 */
-		hash_set_insert(block_values, block, result);
+		hash_set_insert(params->block_values, originating_block, result);
 		return result;
 
 	/**
