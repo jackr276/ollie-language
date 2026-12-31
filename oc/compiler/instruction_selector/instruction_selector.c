@@ -10460,15 +10460,12 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
  * that running this phi converter will make all dominance relations in the function invalid,
  * and they should be immediately recomputed after this
  *
- *
- * TODO REDO VALUES
  * Algorithm convert_phi:
- * 	edge_values = hashset()
  * 	block_values = hashset()
  * 	instructions = dynamic_array();
  *
  * 	for parameter in phi parameters:
- * 		edge_values[parameter.edge] = parameter.variable's assignment expression
+ * 		block_values[parameter.block] = parameter.variable's assignee
  *
  * 	result = ResolveBlock(entry)
  *
