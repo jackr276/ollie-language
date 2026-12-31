@@ -11819,7 +11819,11 @@ static void simplify(cfg_t* cfg){
 		perform_control_flow_elimination(function_blocks, function_entry, function_exit);
 
 		/**
-		 * TODO DOCUMENT
+		 * Once we have done control flow elimination, we will now go through and and optimize
+		 * branching assignments into conditional move chains where applicable and beneficial. This
+		 * helper function will take care of all needed recomputation in the even that conditional
+		 * moves are generated. It will also maximally convert if-else chains, so the result is 
+		 * givne back in simplest possible form
 		 */
 		optimize_branching_assignments_where_possible(function_blocks, function_entry, function_exit);
 
