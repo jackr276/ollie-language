@@ -10221,7 +10221,6 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 	 * or have one outgoing edge at this point. Panic here to stop further work
 	 */
 	} else {
-		printf("BLOCK .L%d\n", block->block_id);
 		trigger_ice_panic("Invalid phi block detected in conditional move conversion traversal");
 		return NULL;
 	}
@@ -10417,9 +10416,6 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 		}
 	}
 
-	print_ordered_block(stdout, branch_block, PRINT_THREE_ADDRESS_CODE);
-	print_ordered_block(stdout, new_branching_block, PRINT_THREE_ADDRESS_CODE);
-
 	/**
 	 * Give back the new branching block. The original mutated block should
 	 * already be retained by the caler
@@ -10508,7 +10504,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
 	 * that we last visited to the exit block
 	 */
-	emit_jump(first_visited_branch, entry);
+	emit_jump(entry, first_visited_branch);
 	emit_jump(last_visited_branch, exit);
 
 	instruction_t* assignment_instruction = emit_assignment_instruction(phi_statement->operands.oir.assignee, emit_var_copy(final_assignee), phi_statement->line_number);
