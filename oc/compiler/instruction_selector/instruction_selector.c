@@ -10,6 +10,7 @@
 
 #include "instruction_selector.h"
 #include "../utils/queue/heap_queue.h"
+#include "../utils/hash_set/hash_set.h"
 #include "../utils/value_numbering_table/value_numbering_table.h"
 #include "../utils/use_count_tracker/use_count_tracker.h"
 #include "../graph_analyzer/graph_analyzer.h"
@@ -51,14 +52,13 @@ static heap_queue_t bfs_traversal_queue;
 //Maintain a reference to the use count tracker
 static use_count_tracker_t use_count_tracker;
 
-//The window for our "sliding window" optimizer
+/**
+ * Predeclare struct types for use later on
+ */
 typedef struct instruction_window_t instruction_window_t;
-
-//The copy pair struct for our copy pair emittal
 typedef struct instruction_copy_pair_t instruction_copy_pair_t;
-
-//For storing optional const/var operands
 typedef struct operand_value_t operand_value_t;
+typedef struct phi_resolver_params_t phi_resolver_params_t;
 
 /**
  * What is the alignment type for a given variable. Most of the time
@@ -125,11 +125,32 @@ struct instruction_window_t{
 	instruction_t* instruction3;
 };
 
+/**
+ * This struct packages everything that we need for each call to resolve_phi_edge
+ * and resolve_phi_block. The paramaeters are:
+ * 	
+ * 	1.) Result type - the generic type of the final phi assignee
+ * 	2.) Block values - hash set that maps block to variable value
+ * 	3.) Branching blocks - the predetermined set of all branching blocks
+ * 	4.) Region exit block - the block that ends the branching region
+ * 	5.) First visited branch - dynamic reference to the very first block we visit
+ * 	6.) Last visited branch - dynamic reference to the very last block we visit
+ */
+struct phi_resolver_params_t {
+	generic_type_t* result_type;
+	hash_set_t* block_values;
+	dynamic_array_t* branching_blocks;
+	basic_block_t* region_exit_block;
+	basic_block_t** first_visited_branch;
+	basic_block_t** last_visited_branch;
+};
+
 
 //Predeclared functions for reference
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, phi_resolver_params_t* params);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
 static instruction_t* generate_OIR_lea_from_addressing_operands(addressing_operands_t* address_operands, three_addr_var_t* assignee);
@@ -803,6 +824,30 @@ static inline u_int8_t is_integer_to_sse_conversion_instruction(instruction_type
 			return TRUE;
 		default:
 			return FALSE;
+	}
+}
+
+
+/**
+ * Simple helper to tell if a block ends in a branch or not
+ */
+static inline u_int8_t does_block_end_in_branch(basic_block_t* block){
+	if(block->exit_statement->statement_type == THREE_ADDR_CODE_BRANCH_STMT){
+		return TRUE;
+	} else {
+		return FALSE;
+	}
+}
+
+
+/**
+ * Simple helper to tell if a block ends in an unconditional jump or not
+ */
+static inline u_int8_t does_block_end_in_unconditional_jump(basic_block_t* block){
+	if(block->exit_statement->statement_type == THREE_ADDR_CODE_JUMP_STMT){
+		return TRUE;
+	} else {
+		return FALSE;
 	}
 }
 
@@ -2719,13 +2764,24 @@ static inline void perform_call_lowering_in_function(dynamic_array_t* function_b
  * every single instruction and updating based on the operands
  */
 static inline void populate_use_counts_for_function(dynamic_array_t* function_blocks){
+	/**
+	 * Before going on we need to reset all of our use counts
+	 */
+	reset_all_use_counts(&use_count_tracker);
+
+	/**
+	 * Now we can spin through the function and populate them
+	 */
 	for(int32_t i = 0; i < function_blocks->current_index; i++){
 		basic_block_t* block = dynamic_array_get_at(function_blocks, i);
 		
-		//Run through every signle instruction
 		instruction_t* instruction_cursor = block->leader_statement;
 		while(instruction_cursor != NULL){
-			//Don't count phi functions in this
+			/**
+			 * The nature of what relies on these counts would be polluted by
+			 * the phi-function counts, so we will not count them, at least
+			 * for the time being
+			 */
 			if(instruction_cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
 				instruction_cursor = instruction_cursor->next_statement;
 				continue;
@@ -9630,6 +9686,1083 @@ static inline void perform_control_flow_elimination(dynamic_array_t* function_bl
 
 
 /**
+ * To run the instruction simplifier we will go in a do-while loop until the "simplifier_pass" returns
+ * FALSE. Returning FALSE means that nothing changed during that run of the simplifier. Between each
+ * run we will wipe out and reset all of the use counts for this function
+ */
+static inline void run_simplifier(dynamic_array_t* function_blocks, basic_block_t* function_entry){
+	do {
+		populate_use_counts_for_function(function_blocks);
+	} while(simplifier_pass(function_entry) == TRUE);
+}
+
+
+/**
+ * Centralized helper to tell us if an operation within a branching block is going
+ * to be allowed for CMOV optimization
+ */
+static inline u_int8_t is_operation_cmov_optimization_valid(instruction_t* instruction){
+	switch(instruction->instruction_type){
+		case THREE_ADDR_CODE_BIN_OP_STMT:
+		case THREE_ADDR_CODE_BIN_OP_WITH_CONST_STMT:{
+			if(instruction->op != F_SLASH && instruction->op != MOD){
+				return TRUE;
+			} else {
+				return FALSE;
+			}
+		}
+
+		case THREE_ADDR_CODE_FUNC_CALL:
+		case THREE_ADDR_CODE_INDIRECT_FUNC_CALL:
+		case THREE_ADDR_CODE_ASM_INLINE_STMT:
+		case THREE_ADDR_CODE_MEMORY_COPY_STATEMENT:
+		case THREE_ADDR_CODE_STORE_STATEMENT:
+		case THREE_ADDR_CODE_LOAD_STATEMENT:
+		case THREE_ADDR_CODE_INITIALIZER_STMT:{
+			return FALSE;
+		}
+	
+		default:{
+			return TRUE;
+		}
+	}
+}
+
+
+/**
+ * Is the given branching block valid for the conditional move optimization? To verify this we need
+ * to ensure that no instructions have branch external side effects *OR* instructions that may rely
+ * on the execution order of a branch. We are pretty restrictive here - we will stop optimizing if
+ * we see loads, stores, initializers, division, modulo, function calls, etc.
+ *
+ * For example:
+ *
+ * 	if(x == 0){
+ * 		result = 3;
+ * 	} else if(10 / x == 2){
+ * 		result = 4;
+ * 	} else {
+ * 		result = 5;
+ * 	}
+ *
+ * This is not safe to reorder because of the division operation
+ */
+static inline u_int8_t is_branching_block_valid_for_cmov_optimization(basic_block_t* branching_block){
+	/**
+	 * We don't want multiple entries into this branching block itself. The block will
+	 * however have more than one successor
+	 */
+	if(branching_block->predecessors.current_index > 1){
+		return FALSE;
+	}
+
+	/**
+	 * Make sure that this isn't somehow self-referential or loop shaped. Remember that we
+	 * may have a function entry block here, in which case the predecessor count would be 0,
+	 * so only check if we actually have predecessors
+	 */
+	if(branching_block->predecessors.current_index == 1){
+		basic_block_t* lone_predecessor = get_edge_at_index(&(branching_block->predecessors), 0)->block;
+		if(lone_predecessor == branching_block){
+			return FALSE;
+		}
+	}
+
+	/**
+	 * Now let's crawl through all of the instructions and see if they're on the banned
+	 * list or not
+	 */
+	instruction_t* cursor = branching_block->leader_statement;
+	while(cursor != NULL){
+		/**
+		 * One failure is enough to toss the entire block and optimization
+		 * attempt out for good
+		 */
+		if(is_operation_cmov_optimization_valid(cursor) == FALSE){
+			return FALSE;
+		}
+
+		cursor = cursor->next_statement;
+	}
+
+	/**
+	 *  If we survived all the way down here then this worked
+	 */
+	return TRUE;
+}
+
+
+/**
+ * Is the given predecessor block valid for branch assignment folding into conditional moves? 
+ *
+ * Our criteria for this is as follows:
+ * 	1.) Each block must have one successor and one predecessor only
+ * 	2.) The only non-jump instruction must be an assignment or constant assignment
+ * 		instruction
+ * 	3.) The assigned variable must be the parameter that we're looking for
+ */
+static inline u_int8_t is_phi_block_valid_for_assignment_branch_reduction(basic_block_t* phi_block, three_addr_var_t* target_variable){
+	/**
+	 * If this phi block has more than one predecessor itself, this isn't
+	 * going to work because we don't have the kind of if-else-if funnel that we're
+	 * looking for
+	 */
+	if(phi_block->predecessors.current_index != 1){
+		return FALSE;
+	}
+
+	/**
+	 * Let's also make sure that the phi block's predecessor is not itself. It would
+	 * be unusual for this to happen but having it happen would trigger
+	 * some weird shenanigans
+	 */
+	basic_block_t* lone_predecessor = get_edge_at_index(&(phi_block->predecessors), 0)->block;
+	if(lone_predecessor == phi_block){
+		return FALSE;
+	}
+
+	/**
+	 * If we have more than one successor, then this also
+	 * isn't eligible because again we don't have the funnel
+	 * shape that we are looking for
+	 */
+	if(phi_block->successors.current_index != 1){
+		return FALSE;
+	}
+
+	/**
+	 * Following this we need to determine if the contents of the block
+	 * itself are eligible for this kind of optimization. These 
+	 * go as follows:
+	 *
+	 * 1.) The very last instruction is a direct jump to our candidate block
+	 * 2.) The block has a final non-temporary variable assignment with a viable type for this
+	 * 3.) The block takes no other actions besides these
+	 *
+	 * The last line is specifically important to avoid side effects of doing this
+	 */
+	instruction_t* cursor = phi_block->exit_statement;
+
+	/**
+	 * Check 1: exit statement must be an unconditional jump to 
+	 * our candidate block
+	 */
+	if(cursor->statement_type != THREE_ADDR_CODE_JUMP_STMT){
+		return FALSE;
+	}
+
+	/**
+	 * Check 2: the second to last instruction is a non-temporary variable assignment
+	 * with a type that we specifically support for conditional movement
+	 */
+	cursor = cursor->previous_statement;
+	if(cursor == NULL){
+		return FALSE;
+	}
+
+	/**
+	 * If they aren't assignment expressions then we're done
+	 */
+	if(cursor->statement_type != THREE_ADDR_CODE_ASSN_STMT && cursor->statement_type != THREE_ADDR_CODE_ASSN_CONST_STMT){
+		return FALSE;
+	}
+
+	/**
+	 * Now let's see if we're able to invalidate the assignee's variable type or the actual type of the variable itself
+	 */
+	if(is_type_conditional_move_compatible(cursor->operands.oir.assignee->type) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Make sure that the variable being assigned is what we're after
+	 */
+	if(variables_equal(target_variable, cursor->operands.oir.assignee) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Check 3: verify that there is nothing else in this block besides the
+	 * assignment to our variable. That means that at this point, we should
+	 * see nothing here
+	 */
+	cursor = cursor->previous_statement;
+	if(cursor != NULL){
+		return FALSE;
+	}
+
+	/**
+	 * If we've survived all the way to down here, then we are good
+	 */
+	return TRUE;
+}
+
+
+/**
+ * Find and validate all of the branching blocks within the given phi statement. This general
+ * algorithm makes use of the reverse dominance frontier of each of the phi blocks. Remember
+ * that the reverse dominance frontier is the set of all blocks that are barely not postdominated
+ * by the current block. This will help us to identify the branching blocks that lead up to the
+ * given phi parameters. This
+ *
+ * Algorithm:
+ * 	exit = phi block
+ * 	entry = IDOM(exit)
+ *
+ * 	branching_blocks = {}
+ * 	worklist = {}
+ *
+ * 	for each phi parameter:
+ * 		source_block = phi parameter's block
+ *
+ * 		if block has a branch:
+ * 			block is invalid - we do not consider branches as phi params for this
+ * 		else:
+ * 			validate the non-branching block
+ *
+ * 			for each block in the RDF of the source block:
+ * 				add the RDF block to worklist
+ *
+ * 	while worklist is not empty:
+ * 		block = remove from worklist
+ * 		
+ * 		if block in branching_blocks:
+ * 			continue
+ *
+ * 		if the block is not dominated by the entry block:
+ * 			fail out - this is invalid
+ *
+ * 		validate the branching block
+ *
+ * 		add blocks to branching blocks
+ *
+ * 		if block == entry:
+ * 			continue
+ *
+ * 		for block in this block's RDF:
+ * 			add block to worklist
+ *
+ * We will also be performing branching block vlaidations and regular phi block validations along the way
+ * whilst doing this
+ */
+static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement, dynamic_array_t* branching_blocks){
+	/**
+	 * We'll need a worklist, the merge(phi) block and the entry block
+	 * which should come as the IDOM
+	 */
+	dynamic_array_t worklist = dynamic_array_alloc();
+	basic_block_t* exit_block = phi_statement->block_contained_in;
+	basic_block_t* entry_block = exit_block->dominator_info.immediate_dominator;
+
+	/**
+	 * For each phi parameter, if the block has a branch, we'll add it to the worklist. Otherwise,
+	 * we'll run through the RDF of that block and add it to the worklist
+	 */
+	phi_parameter_array_t* phi_parameters = &(phi_statement->parameters.phi_parameters);
+	for(int32_t i = 0; i < phi_parameters->current_index; i++){
+		/**
+		 * Extract the parameter and its associated block
+		 */
+		phi_parameter_t* phi_parameter = get_phi_parameter_at_index(phi_parameters, i);
+		basic_block_t* phi_parameter_block = phi_parameter->block;
+
+		/**
+		 * If a phi parameter block(that is a block that a phi parameter references) ends
+		 * in a branch, then this optimization is not going to work. We'll fail out here
+		 */
+		if(does_block_end_in_branch(phi_parameter_block) == TRUE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+
+		/**
+		 * Otherwise if the block ends in an unconditional jump then this should
+		 * be our phi block. We will validate this and then add everything in its
+		 * reverse dominance frontier
+		 */
+		} else if(does_block_end_in_unconditional_jump(phi_parameter_block) == TRUE){
+			/**
+			 * If we are unable to validate this phi block then we fail out right here
+			 */
+			if(is_phi_block_valid_for_assignment_branch_reduction(phi_parameter_block, phi_parameter->variable) == FALSE){
+				dynamic_array_dealloc(&worklist);
+				return FALSE;
+			}
+
+			/**
+			 * Now that we know the block is valid, we will add each of the blocks in its
+			 * reverse dominance frontier to the worklist
+			 */
+			for(int32_t j = 0; j < phi_parameter_block->reverse_dominance_frontier.current_index; j++){
+				basic_block_t* rdf_block = dynamic_array_get_at(&(phi_parameter_block->reverse_dominance_frontier), j);
+				dynamic_array_add(&worklist, rdf_block);
+			}
+
+		/**
+		 * This is a final sanity check. If we get here, we may have a block that
+		 * ends in a user defined jump or an indirect jump. Either way, we don't 
+		 * want to be messing with those in this algorithm, so we'll
+		 * exit out
+		 */
+		} else {
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+	}
+
+	/**
+	 * So long as the worklist is not empty we keep iterating
+	 */
+	while(dynamic_array_is_empty(&worklist) == FALSE){
+		basic_block_t* current = dynamic_array_delete_from_back(&worklist);
+
+		/**
+		 * If we already have this as a branching block then skip ahead
+		 */
+		if(dynamic_array_contains(branching_blocks, current) != NOT_FOUND){
+			continue;
+		}
+
+		/**
+		 * If this branching block is not strictly dominated by the entry
+		 * block then we have some other entry into the region, and the
+		 * whole region is invalid
+		 */
+		if(does_block_dominate_given(entry_block, current) == FALSE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+
+		/**
+		 * Another check - if the branching block is not strictly postdominated
+		 * by the exit block then this entire region is also invalid because we
+		 * must have some other exit point somewhere
+		 */
+		if(does_block_postdominate_given(exit_block, current) == FALSE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+
+		/**
+		 * If this block is not valid then toss the entire optimization out
+		 */
+		if(is_branching_block_valid_for_cmov_optimization(current) == FALSE){
+			dynamic_array_dealloc(&worklist);
+			return FALSE;
+		}
+
+		/**
+		 * If we survived to down here, then this branching block is valid and
+		 * we can add it to the set of all branching blocks
+		 */
+		dynamic_array_add(branching_blocks, current);
+
+		/**
+		 * If this is the entry block then we don't need to consider the RDF
+		 */
+		if(current == entry_block){
+			continue;
+		}
+
+		/**
+		 * Otherwise, we'll add everything else in this function's reverse dominance
+		 * frontier to the worklist
+		 */
+		for(int32_t i = 0; i < current->reverse_dominance_frontier.current_index; i++){
+			basic_block_t* rdf_block = dynamic_array_get_at(&(current->reverse_dominance_frontier), i);
+			dynamic_array_add(&worklist, rdf_block);
+		}
+	}
+
+	/**
+	 * If we made it here then this whole thing worked and we will proceed with
+	 * optimizing this into a series of conditional moves
+	 */
+	dynamic_array_dealloc(&worklist);
+	return TRUE;
+}
+
+
+/**
+ * Determine the variable that a given block resolves to and memoize the result. This
+ * algorithm works by either:
+ * 	1.) If we have a branching block, then we need to convert that branch into a conditional
+ * 		move and the memoize(store) the result in our block hash set
+ * 	2.) If we have a non-branching block, then we need to figure out what its edge resolves
+ * 		to and again memoize(store) the result in our block hash set
+ *
+ * 	We maintain the first/last visited branch pointers 
+ *
+ * if block in block_values:
+ * 	return block_values[block]
+ *
+ * if block in branching_blocks:
+ * 		true_value = ResolveEdge(block.true_edge)
+ * 		false_value = ResolveEdge(block.false_edge)
+ *
+ * 		//Trivial selection
+ * 		if true_value == false_value:
+ * 			result = true_value
+ *
+ * 		else:
+ * 			result = emit_temp_var
+ * 			emit_conditional_move_instruction(result, block's conditional, true_value, false_value)
+ * 			remove the old branch statement
+ *
+ * 		block_values[block] = result;
+ * 		return result
+ *
+ * else if block has one outgoing edge:
+ * 		result = ResolveEdge(block.outgoing_edge)
+ *
+ *  	block_values[block] = result;
+ *  	return result
+ *
+ * 	else:
+ * 		panic for invalid
+ */
+static three_addr_var_t* resolve_phi_block(basic_block_t* originating_block, phi_resolver_params_t* params){
+	/**
+	 * Let's first see if this block exists in our set of block values. If it does, then we don't
+	 * need to do any more work because we know what value this block resolves to, meaning that we've
+	 * already explored this path
+	 */
+	three_addr_var_t* found_result = hash_set_get(params->block_values, originating_block);
+	if(found_result != NULL){
+		return found_result;
+	}
+
+	/**
+	 * If the block is one of our "branching blocks" then we'll need
+	 * to convert the branch into an equivalent conditional move statement.
+	 * This is done by first recursively exploring both of its edges, and
+	 * then packaging both resulting values into a conditional move statement
+	 */
+	if(dynamic_array_contains(params->branching_blocks, originating_block) != NOT_FOUND){
+		/**
+		 * Now that we know this is a branching block, we can extract the branch statement
+		 * itself and get the conditional movement type while we are at it
+		 */
+		instruction_t* branch_stmt = originating_block->exit_statement;
+		three_addr_var_t* branch_relies_on = branch_stmt->relies_on;
+		basic_block_t* if_block = branch_stmt->branch_info.if_block;
+		basic_block_t* else_block = branch_stmt->branch_info.else_block;
+
+		/**
+		 * Extract the two edges that we need using the utility
+		 */
+		cfg_edge_t* true_edge = get_edge_for_block(&(originating_block->successors), if_block);
+		cfg_edge_t* false_edge = get_edge_for_block(&(originating_block->successors), else_block);
+
+		/**
+		 * Let the edge helper derive the true/false result values
+		 */
+		three_addr_var_t* true_value = resolve_phi_edge(originating_block, true_edge, params);
+		three_addr_var_t* false_value = resolve_phi_edge(originating_block, false_edge, params);
+
+		/**
+		 * If the true and false paths do not result in the same value, then we will emit a conditional move between them
+		 * and insert that into the block
+		 */
+		three_addr_var_t* result = NULL;
+		if(variables_equal(true_value, false_value) == FALSE){
+			/**
+			 * Emit a dummy result and emit the conditional move expression. This will
+			 * rely on the same thing that the branch relies on and will be inserted
+			 * directly before the branch
+			 */
+			result = emit_temp_var(params->result_type);
+			conditional_movement_type_t cmove_type = convert_branch_type_to_conditional_movement_type(branch_stmt->branch_info.branch_type);
+			instruction_t* conditional_move = emit_conditional_movement_statement(result, true_value, false_value, branch_relies_on, cmove_type, branch_stmt->branch_info.branch_category, branch_stmt->line_number);
+			insert_instruction_before_given(conditional_move, branch_stmt);
+
+		/**
+		 * Otherwise, they are equal so we don't need a conditional move at all. All that we 
+		 * need now is to make the result one of the given variables. This will effectively
+		 * remove an entire branch, making the final cmove chain shorter in terms of decisions
+		 * than the original if-else-if 
+		 */
+		} else {
+			result = true_value;
+		}
+
+		/**
+		 * Now that this is in, the branch is no longer needed at all. We will delete this statement and *ALL*
+		 * of the successors that we have for this block.
+		 *
+		 * NOTE: When deleting successors, we need to delete using pre-grabbed block pointers. Deleting
+		 * successors alters the underlying successor array, and as such can break references
+		 */
+		delete_statement(branch_stmt);
+		delete_successor(originating_block, if_block);
+		delete_successor(originating_block, else_block);
+
+		/**
+		 * In order to maintain cohesion, we need to correctly chain these converted
+		 * branching blocks back together into a big chain of jump statements. To do
+		 * this, we maintain two references:
+		 * 	1.) The last visited branch points to the branch immediately prior that we've
+		 * 		converted. It is updated every iteration. At the end, the last visited
+		 * 		block will be chained to the exit block
+		 * 	2.) The first visited branch points to the very first branch we ended up
+		 * 		converting. When this algorithm returns, we'll need to chain the old
+		 * 		entry block into the first visited branch
+		 *
+		 * Maintaining these both allows us to build the block chain as we go down
+		 * recursively and keep the order correct
+		 */
+		if(*(params->last_visited_branch) != NULL){
+			emit_jump(*(params->last_visited_branch), originating_block);
+		} else {
+			*(params->first_visited_branch) = originating_block;
+		}
+
+		/**
+		 * No matter what happened this is the last branch that we visited
+		 */
+		*(params->last_visited_branch) = originating_block;
+
+		/**
+		 * We now need to memoize the result that we just got from exploring this
+		 * block by putting it into the hash set. This will ensure that future explorations
+		 * do not need to retraverse what we've already found
+		 */
+		hash_set_insert(params->block_values, originating_block, result);
+		return result;
+
+	/**
+	 * Otherwise, it is our expectation that this block will end in an
+	 * unconditional jump. If it does, then this is going to be one of the so called 
+	 * block values and we'll need to resolve this edge as such
+	 */
+	} else if(does_block_end_in_unconditional_jump(originating_block) == TRUE) {
+		/**
+		 * There should only be one lone edge to grab here, so we'll get that
+		 * and let the ResolveEdge helper take it from there
+		 */
+		cfg_edge_t* lone_edge = get_edge_at_index(&(originating_block->successors), 0);
+		three_addr_var_t* result = resolve_phi_edge(originating_block, lone_edge, params);
+
+		/**
+		 * We now need to memoize the result that we just got from exploring this
+		 * block by putting it into the hash set. This will ensure that future explorations
+		 * do not need to retraverse what we've already found
+		 */
+		hash_set_insert(params->block_values, originating_block, result);
+		return result;
+
+	/**
+	 * If we make it here then something is not right. The block should either be branching
+	 * or have one outgoing edge at this point. Panic here to stop further work
+	 */
+	} else {
+		trigger_ice_panic("Invalid phi block detected in conditional move conversion traversal");
+		return NULL;
+	}
+}
+
+
+/**
+ * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
+ * block. When done, this helper will return the three address variable that this edge resolves to. We rely
+ * on the memoization that the resolve_phi_block does to prevent us from reexploring previously explored paths
+ *
+ * Algorithm ResolveEdge:
+ * 	if edge.block == exit:
+ * 		return block_values[edge's originating block]
+ *
+ *  return ResolveBlock(edge.block);
+ */
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, phi_resolver_params_t* params){
+	/**
+	 * If this edge goes to the exit block, then we are at the end of the road. We will return
+	 * the edge value(three address variable) that this edge's originating block resolves to
+	 */
+	if(edge->block == params->region_exit_block){
+		return hash_set_get(params->block_values, originating_block);
+	}
+
+	/**
+	 * Otherwise, we need to iteratively explore the destination block that this
+	 * edge points to using the resolve_phi_block helper
+	 */
+	return resolve_phi_block(edge->block, params);
+}
+
+
+/**
+ * We are going to have parameter assignment blocks like this:
+ * .L6:
+ *     result_4 <- t7
+ *     jmp .L5
+ *
+ * We need to extract the assignment that matches the assignee. This will also act as one
+ * last line of defense and panic should anything in here not line up. 
+ *
+ * In the event that we have a constant assignment, we will forc the constant assignment into
+ * a regular assignment expression
+ */
+static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* entry, basic_block_t* block, three_addr_var_t* assignee){
+	/**
+	 * Should always be the leader statement
+	 */
+	instruction_t* assignment_expression = block->leader_statement;
+
+	/**
+	 * Obvious fail case if we can't find it
+	 */
+	if(assignment_expression == NULL){
+		trigger_ice_panic("Invalid phi assignment block detected\n");
+	}
+
+	/**
+	 * Another check - this should always be the case
+	 */
+	if(variables_equal(assignment_expression->operands.oir.assignee, assignee) == FALSE){
+		trigger_ice_panic("Phi assignment block does not assign variable");
+	}
+
+	/**
+	 * We already have an assignment - so nothing to worry about here. We'll
+	 * just give back what is being assigned
+	 */
+	if(assignment_expression->statement_type == THREE_ADDR_CODE_ASSN_STMT){
+		return assignment_expression->operands.oir.operand1;
+
+	/**
+	 * Otherwise, we have a constant assignment, so we'll need to fix this by
+	 * forcing it into an assn stmt through the use of the entry block
+	 */
+	} else if(assignment_expression->statement_type == THREE_ADDR_CODE_ASSN_CONST_STMT){
+		/**
+		 * Extract the assigned constant and the given variable type
+		 */
+		three_addr_const_t* assigned_constant = assignment_expression->operands.oir.constant_operand;
+		generic_type_t* result_type = assignment_expression->operands.oir.assignee->type;
+
+		/**
+		 * Emit a new constant assignment and throw it into the entry block
+		 */
+		instruction_t* top_level_const_assignment = emit_assignment_with_const_instruction(emit_temp_var(result_type), assigned_constant, 0); 
+		insert_instruction_as_leader(top_level_const_assignment, entry);
+
+		/**
+		 * Now rewrite this statement as a constant assignment
+		 */
+		assignment_expression->statement_type = THREE_ADDR_CODE_ASSN_STMT;
+		assignment_expression->operands.oir.operand1 = top_level_const_assignment->operands.oir.assignee;
+		assignment_expression->operands.oir.constant_operand = NULL;
+		return assignment_expression->operands.oir.operand1;
+
+	/**
+	 * Otherwise something went wrong here and we need to fail out
+	 */
+	} else {
+		trigger_ice_panic("Phi assignment block did not have an assignment statement");
+		return NULL;
+	}
+}
+
+
+/**
+ * Split apart a given basic block at the branch, retaining everything that the
+ * branch may need. In reality this looks like just retaining the "relies-on" field.
+ * We will *NOT* chain the old branch and the newly created one together, that is
+ * the responsibility of the caller later on
+ *
+ * See the example below as to what we're trying to do:
+ *
+ * .L3:
+ * 	t2 <- 5
+ * 	t3 <- 4
+ * 	t5 <- x_1 < 0
+ * 	branch_ge .L7 else .L8
+ *
+ * Will turn into:
+ * 	.L3:
+ * 	  t2 <- 5
+ * 	  t3 <- 4
+ *  -- NO JUMP ADDED FOR NOW ---
+ *
+ *  .L4:
+ *    t5 <- x_1 < 0
+ *    branch_ge .L7 else .L8
+ */
+static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
+	/**
+	 * Allocate a brand new branching block from here. This block will have the
+	 * old block's branch moved over to it
+	 */
+	basic_block_t* new_branching_block = basic_block_alloc(branch_block->function_defined_in, NULL, FALSE);
+	new_branching_block->estimated_execution_frequency = branch_block->estimated_execution_frequency;
+
+	/**
+	 * First thing that we'll do is move the branch itself over to the new block. 
+	 *
+	 * NOTE: we need to get the cursor now, before we start deleting and
+	 * reorienting stuff
+	 */
+	instruction_t* branch_stmt = branch_block->exit_statement;
+	instruction_t* cursor = branch_stmt->previous_statement;
+	delete_statement(branch_stmt);
+	add_statement(new_branching_block, branch_stmt);
+
+	/**
+	 * Successor management - the if and else block are *NO LONGER*
+	 * successors of the old branching block, but are successors
+	 * of the new branching block
+	 */
+	basic_block_t* if_block = branch_stmt->branch_info.if_block;
+	basic_block_t* else_block = branch_stmt->branch_info.else_block;
+	delete_successor(branch_block, if_block);
+	delete_successor(branch_block, else_block);
+	add_successor(new_branching_block, if_block, EDGE_TYPE_REAL);
+	add_successor(new_branching_block, else_block, EDGE_TYPE_REAL);
+
+	/**
+	 * Now we will continue to crawl back until we find an instruction
+	 * that sets branch eligible flags. That is the last thing that
+	 * we will transplant over
+	 */
+	while(cursor != NULL){
+		/**
+		 * Get a temp and then bump the cursor up
+		 */
+		instruction_t* temp = cursor;
+		cursor = cursor->previous_statement;
+
+		/**
+		 * Then put this over at the very front of the branching block
+		 */
+		delete_statement(temp);
+		insert_instruction_as_leader(temp, new_branching_block);
+
+		/**
+		 * If we have just copied over the value that sets branch eligible flags,
+		 * then we've found the branching statement and we are done, so we can
+		 * leave out of the loop
+		 */
+		if(does_OIR_statement_set_branch_eligible_flags(temp) == TRUE){
+			break;
+		}
+	}
+
+	/**
+	 * Give back the new branching block. The original mutated block should
+	 * already be retained by the caler
+	 */
+	return new_branching_block;
+}
+
+
+/**
+ * Convert the given phi function, with its entry and exit statement and set of branching
+ * blocks that we have compiled previously into a set of conditional move statements. Note
+ * that running this phi converter will make all dominance relations in the function invalid,
+ * and they should be immediately recomputed after this
+ *
+ * Algorithm convert_phi:
+ * 	block_values = hashset()
+ * 	instructions = dynamic_array();
+ *
+ * 	for parameter in phi parameters:
+ * 		block_values[parameter.block] = parameter.variable's assignee
+ *
+ * 	result = ResolveBlock(entry)
+ *
+ * 	return result;
+ */
+static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basic_block_t* exit, dynamic_array_t* branching_blocks){
+	/**
+	 * Give us adequate room in the keyspace for our phi parameters
+	 */
+	int32_t keyspace = phi_statement->parameters.phi_parameters.current_index * 10;
+	hash_set_t block_values = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
+	generic_type_t* assignee_type = phi_statement->operands.oir.assignee->type;
+
+	/**
+	 * We will need to split the entry block at its branch in order to avoid issues with control
+	 * resolution. We will split the new block at the branch statement itself, so that we are
+	 * able to safely reorder things. This will return a new block with the first branch itself
+	 * inside of it. Once done, this "new entry branch" will contain branch info only, leaving
+	 * our actual entry block free to just have setup info
+	 */
+	basic_block_t* new_entry_branch = split_block_at_branch(entry);
+
+	/**
+	 * Now that we've split the block, we'll need to replace the
+	 * pointer to the original entry block with one to the
+	 * new entry branch
+	 */
+	for(int32_t i = 0; i < branching_blocks->current_index; i++){
+		if(branching_blocks->internal_array[i] == entry){
+			branching_blocks->internal_array[i] = new_entry_branch;
+			break;
+		}
+	}
+
+	/**
+	 * Insert all of the phi parameters into the edge-values hashset. This maps the parameter's
+	 * block to the variable that comes from the block, according to the phi function
+	 */
+	for(int32_t i = 0; i < phi_statement->parameters.phi_parameters.current_index; i++){
+		phi_parameter_t* parameter = get_phi_parameter_at_index(&(phi_statement->parameters.phi_parameters), i);
+
+		/**
+		 * Get the variable that is assigned to this given phi parameter. If this assignment is a const assignment,
+		 * we will force it to be a variable assignment in the helper
+		 *
+		 * We need to map the originating block(parameter block) to the parameter result
+		 */
+		three_addr_var_t* parameter_result = get_variable_result_from_block(entry, parameter->block, parameter->variable);
+		hash_set_insert(&block_values, parameter->block, parameter_result);
+	}
+
+	/**
+	 * Now that we've done all of the setup, we can invoke the resolver using the
+	 * recursive traversal helper. We'll first package up the parameters that are
+	 * needed in here
+	 */
+	basic_block_t* first_visited_branch = NULL;
+	basic_block_t* last_visited_branch = NULL;
+	phi_resolver_params_t params = {
+									assignee_type,
+									&block_values,
+									branching_blocks,
+									exit,
+									&first_visited_branch,
+									&last_visited_branch
+								   };
+
+	three_addr_var_t* final_assignee = resolve_phi_block(new_entry_branch, &params);
+
+	/**
+	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
+	 * that we last visited to the exit block
+	 */
+	emit_jump(entry, first_visited_branch);
+	emit_jump(last_visited_branch, exit);
+
+	/**
+	 * To tie everything in we'll emit an assignment instruction using the phi assignee and the final resolved variable, and then
+	 * we'll scrap the old phi statement entirely
+	 */
+	instruction_t* assignment_instruction = emit_assignment_instruction(phi_statement->operands.oir.assignee, emit_var_copy(final_assignee), phi_statement->line_number);
+	insert_instruction_before_given(assignment_instruction, phi_statement);
+	delete_statement(phi_statement);
+
+	/**
+	 * Once we're done we can deallocate the block to value hash set
+	 */
+	hash_set_dealloc(&block_values);
+}
+
+
+/**
+ * If we have examples like below, we can optimize into converting moves where we avoid the jumping
+ * altogether in favor of this kind of conditional assignment. This is a common pattern that we'll
+ * have people do so it is worth it to optimize into a conditional assignment. 
+ *
+ * Here is an example of what we are looking to do:
+ *
+ * .L3:
+ * 	t5 <- x_0 > y_0
+ * 	branch_le .L4 else .L5
+ *
+ * .L5:
+ * 	z_0 <- x_0 
+ * 	jmp .L6
+ *
+ * .L4:
+ * 	z_1 <- y_0 
+ * 	jmp .L6
+ *
+ * .L6:
+ * 	 z_2 <- phi(z_0, z_1)
+ * 	 ...
+ * 	 ...
+ *
+ * We would be able to convert this into:
+ * 	t5 <- x_0 > y_0
+ * 	z_2 <- cmove_le y_0 else x_0
+ *
+ * This function returns true if we were able to optimize and false if we were not
+ */
+static u_int8_t convert_phi_into_conditional_move_if_possible(instruction_t* phi_function){
+	/**
+	 * Extract the block, phi parameters, and type that we'll need to do this
+	 */
+	basic_block_t* phi_block = phi_function->block_contained_in;
+	phi_parameter_array_t* phi_parameters = &(phi_function->parameters.phi_parameters);
+	generic_type_t* phi_type = phi_function->operands.oir.assignee->type;
+
+	/**
+	 * Some types(like floats) are not compatible for conditional moves
+	 * at all. If we see something like this then there is nothing more
+	 * that we can do
+	 */
+	if(is_type_conditional_move_compatible(phi_type) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Anything more than 4 and this becomes generally unprofitable. We are essentially creating
+	 * a giant chain of instructions. If we have a giant conditional move chain all in one
+	 * block, the register pressure for that will be quite high(remember that we have to
+	 * keep the unconditionally moved else value alive)
+	 */
+	if(phi_parameters->current_index > MAX_IF_TO_CMOV_CONDITIONALS){
+		return FALSE;
+	}
+
+	/**
+	 * The top level block is whatever dominates this phi block. Remember that domination
+	 * in this context means that all paths that hit the phi block must first pass through
+	 * the dominator. We are using the immediate dominator because it is the closest
+	 * block that dominates. In the example above, .L3 dominates .L6. If this top
+	 * level block ends up being a switch statement, we cannot proceed
+	 */
+	basic_block_t* top_level_block = phi_block->dominator_info.immediate_dominator;
+
+	/**
+	 * Before going on, we must also verify that the "merge" block(the phi function's block)
+	 * *postdominates* the top level block. If it does not, then we have some other exit from
+	 * the if-else-if chain that we can't optimize and we'll have to leave
+	 */
+	if(does_block_postdominate_given(phi_block, top_level_block) == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * Now that we know the entry and exit are valid, we will traverse everywhere from exit
+	 * to entry and validate all blocks inbetween. Along our traversal, we will also be validating
+	 * the branching and non-branching blocks to ensure that they are safe to optimize. If this
+	 * helper returns FALSE it means that we found something that prohibits us from doing this optimization,
+	 * so we will leave
+	 */
+	dynamic_array_t branching_blocks = dynamic_array_alloc();
+	if(traverse_and_validate_region_blocks(phi_function, &branching_blocks) == FALSE){
+		dynamic_array_dealloc(&branching_blocks);
+		return FALSE;
+	}
+
+	/**
+	 * The helper will now convert the entire phi function into a sequence of conditional
+	 * moves now that we know this works
+	 */
+	convert_phi(phi_function, top_level_block, phi_block, &branching_blocks);
+	return TRUE;
+}
+
+
+/**
+ * Spin through the entire function and attempt to convert phi fucntions into conditional moves. This
+ * has the end goal of reducing the overall amount of branching. Note that this is only possible
+ * in simplified cases, where the blocks preceeding the phi are empty
+ *
+ * This function returns true if we were able to optimize at least one branching assignment and false if we
+ * were not
+ */
+static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* current_function_blocks, basic_block_t* function_entry, basic_block_t* function_exit){
+	/**
+	 * By default assume that we were unable to optimize a branching assignment. We'll
+	 * also need a tracker to see if we were able to optimize one in the loop
+	 */
+	u_int8_t optimized_branching_assignment = FALSE;
+	u_int8_t optimized_in_iteration = FALSE;
+
+	/**
+	 * This while loop represents everything that we need to do while optimizing branching
+	 * assignments, including all needed recomputations
+	 */
+	do {
+		/**
+		 * Reset this for each iteration - default assumption is that we've found nothing
+		 */
+		optimized_in_iteration = FALSE;
+
+		/**
+		 * Run through all of these function blocks
+		 */
+		for(int32_t i = 0; i < current_function_blocks->current_index; i++){
+			basic_block_t* candidate = dynamic_array_get_at(current_function_blocks, i);
+
+			/**
+			 * Run through all of the statements so long as we are seeing phi statements
+			 */
+			instruction_t* cursor = candidate->leader_statement;
+			while(cursor != NULL && cursor->statement_type == THREE_ADDR_CODE_PHI_STMT){
+				/**
+				 * If we are able to convert at least one phi, we will immediately exit
+				 * both loops and perform a recomputation of everything. Otherwise we
+				 * just keep going
+				 */
+				if(convert_phi_into_conditional_move_if_possible(cursor) == TRUE){
+					optimized_branching_assignment |= TRUE;
+					optimized_in_iteration = TRUE;
+					goto loop_exit;
+				}
+
+				cursor = cursor->next_statement;
+			}
+		}
+
+	loop_exit:
+		/**
+		 * Only do all of this computation if we did end up simplifying something
+		 */
+		if(optimized_in_iteration == TRUE){
+			/**
+			 * Before going forward, we'll need to update the control flow relations for this given function. We rely
+			 * on dominator information for a lot of our decisions, so a fresh set of these is necessary
+			 */
+			recompute_all_control_flow_relations_for_function(current_function_blocks, function_entry, function_exit);
+
+			/**
+			 * Doing this inavoidably screws the ordering up for everything in the function. As such, we'll
+			 * need to reorder the entire thing once we get here
+			 */
+			order_function_blocks(current_function_blocks, function_entry);
+
+			/**
+			 * Doing this relies on use counts for us. As such, we'll repopulate the use counts every
+			 * time we try to optimize this
+			 */
+			populate_use_counts_for_function(current_function_blocks);
+
+			/**
+			 * Run the mark and sweep pass first. This will also take care of all control flow relations
+			 * that need to be recalculated
+			 */
+			perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit);
+
+			/**
+			 * Following that we will run a branch reduction pass. This will allow us to compress
+			 * the blocks that end in jumps into one big block
+			 */
+			if(perform_branch_reduction_pass(current_function_blocks, function_entry, function_exit) == SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW){
+				order_function_blocks(current_function_blocks, function_entry);
+			}
+
+			/**
+			 * Following that, we will run the simplifier one more time just to clean up
+			 * anything that has been exposed by this optimizaiton
+			 */
+			run_simplifier(current_function_blocks, function_entry);
+		}
+
+	/**
+	 * If we optimized at least once this 
+	 */
+	} while(optimized_in_iteration == TRUE);
+
+	/**
+	 * This flag will be true if we optimized at least one branching assignment
+	 */
+	return optimized_branching_assignment;
+}
+
+
+/**
  * Emit a constant copy if and only if this is not a NULL pointer
  */
 static inline three_addr_const_t* emit_constant_copy_if_not_null(three_addr_const_t* constant){
@@ -10389,19 +11522,6 @@ static inline u_int8_t convert_memory_copy_statements_into_loads_and_stores(dyna
 
 
 /**
- * To run the instruction simplifier we will go in a do-while loop until the "simplifier_pass" returns
- * FALSE. Returning FALSE means that nothing changed during that run of the simplifier. Between each
- * run we will wipe out and reset all of the use counts for this function
- */
-static inline void run_simplifier(dynamic_array_t* function_blocks, basic_block_t* function_entry){
-	do {
-		reset_all_use_counts(&use_count_tracker);
-		populate_use_counts_for_function(function_blocks);
-	} while(simplifier_pass(function_entry) == TRUE);
-}
-
-
-/**
  * Will the given statement, when lowered, result in an FP comparison instruction being
  * used to set the condition codes. Note that not all statements that have FP operands
  * are guaranteed to do this, so we need to analyze these on a case-by-case basis
@@ -10697,6 +11817,15 @@ static void simplify(cfg_t* cfg){
 		 * path that we can prove it always would take
 		 */
 		perform_control_flow_elimination(function_blocks, function_entry, function_exit);
+
+		/**
+		 * Once we have done control flow elimination, we will now go through and and optimize
+		 * branching assignments into conditional move chains where applicable and beneficial. This
+		 * helper function will take care of all needed recomputation in the even that conditional
+		 * moves are generated. It will also maximally convert if-else chains, so the result is 
+		 * givne back in simplest possible form
+		 */
+		optimize_branching_assignments_where_possible(function_blocks, function_entry, function_exit);
 
 		/**
 		 * The second to last thing that we'll need to do is run through the function and
@@ -19423,7 +20552,6 @@ static void select_instructions(cfg_t* cfg){
 		/**
 		 * Before we select anything let's do one final use count revamp for this function
 		 */
-		reset_all_use_counts(&use_count_tracker);
 		populate_use_counts_for_function(&(function_record->function_blocks));
 
 		//Save the current block here

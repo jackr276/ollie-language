@@ -76,6 +76,11 @@ int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value);
 void* hash_set_get(hash_set_t* hash_set, void* key);
 
 /**
+ * Determine whether or not the given hash set contains the given key or not
+ */
+u_int8_t hash_set_contains_key(hash_set_t* hash_set, void* key);
+
+/**
  * A generic string hash that callers can default to. Uses the 
  * FNV-1a 64 bit hash:
  */

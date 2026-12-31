@@ -4,7 +4,19 @@
  */
 
 #include "hash_set.h"
+#include <stdio.h>
 #include <sys/types.h>
+#include "../constants.h"
+
+/**
+ * Trigger a fatal internal compiler error panic with the given message
+ * 
+ * NOTE: THIS WILL CRASH THE PROGRAM DELIBERATELY
+ */
+static inline void trigger_ice_panic(char* message){
+	fprintf(stderr, "Fatal Internal Compiler Error: %s\n", message);
+	exit(1);
+}
 
 
 /**
@@ -29,6 +41,13 @@ hash_set_t hash_set_alloc(u_int64_t (*hash_function)(void*, int32_t), int32_t ke
  * 0 if not. This may be used for collision counting and performance monitoring
  */
 int32_t hash_set_insert(hash_set_t* hash_set, void* key, void* value){
+	/**
+	 * Sanity check before we allow this
+	 */
+	if(value == NULL){
+		trigger_ice_panic("Attempt to insert a NULL value into a hashset");
+	}
+
 	/**
 	 * First we'll use the predefined hash to get the hash value
 	 */
@@ -88,6 +107,35 @@ void* hash_set_get(hash_set_t* hash_set, void* key){
 	 * If we got here then we've found nothing at all
 	 */
 	return NULL;
+}
+
+
+/**
+ * Determine whether or not the given hash set contains the given key or not
+ */
+u_int8_t hash_set_contains_key(hash_set_t* hash_set, void* key){
+	/**
+	 * Get the hash we're looking for and use it to get the given pair
+	 */
+	u_int64_t hash = hash_set->hash_function(key, hash_set->keyspace);
+	key_value_pair_t* current = hash_set->hash_set[hash];
+
+	/**
+	 * So long as the current pointer isn't NULL we'll keep searching. We
+	 * can only return for an exact value match on the key pointer
+	 */
+	while(current != NULL){
+		if(current->key == key){
+			return TRUE;
+		}
+
+		current = current->next;
+	}
+
+	/**
+	 * If we got here then we've found nothing at all
+	 */
+	return FALSE;
 }
 
 

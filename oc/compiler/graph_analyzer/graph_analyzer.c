@@ -231,6 +231,7 @@ u_int8_t delete_all_unreachable_blocks(basic_block_t* function_entry, dynamic_ar
 static inline void initialize_block_for_idom_computation(basic_block_t* block){
 	block->dominator_info.ancestor = NULL;
 	block->dominator_info.immediate_dominator = NULL;
+	block->dominator_info.immediate_postdominator = NULL;
 	block->dominator_info.optimal_candidate = NULL;
 	block->dominator_info.semidominator_number = LT_UNNUMBERED;
 	block->dominator_info.parent = NULL;
@@ -1094,7 +1095,7 @@ static inline void build_dominator_trees(dynamic_array_t* function_blocks){
 		 */
 		if(immediate_dominator != NULL){
 			add_dominator_child(immediate_dominator, current);
-		}
+		} 
 	}
 }
 
@@ -1602,6 +1603,69 @@ void get_post_order_traversal(dynamic_array_t* function_blocks, basic_block_t* f
 	post_order_traversal_rec(post_order_traversal, function_entry_block);
 }
 
+
+/**
+ * Does the candidate block postdominate the given block? This means that, in order to go from
+ * the given block to the function's exit, all paths must flow through the candidate block
+ */
+u_int8_t does_block_postdominate_given(basic_block_t* candidate, basic_block_t* given){
+	/**
+	 * So long as we have postdominators to check we will keep checking
+	 */
+	basic_block_t* postdominator_cursor = given;
+	while(postdominator_cursor != NULL){
+		/**
+		 * If the candidate is equal to the cursor block, then we have
+		 * a match and the candidate does postdominate the given block
+		 */
+		if(candidate == postdominator_cursor){
+			return TRUE;
+		}
+
+		/**
+		 * Otherwise we need to go one level up the postdominator chain
+		 * and consider the current cursor's immediate postdominator
+		 */
+		postdominator_cursor = postdominator_cursor->dominator_info.immediate_postdominator;
+	}
+
+	/**
+	 * If we made it here then the given block does not postdominate the candidate
+	 */
+	return FALSE;
+}
+
+
+/**
+ * Does the candidate block dominate the given block? This means that, in order to go from the
+ * function entry to the given block, all paths must flow throw the candidate block
+ */
+u_int8_t does_block_dominate_given(basic_block_t* candidate, basic_block_t* given){
+	/**
+	 * So long as we have dominators to check we will keep checking
+	 */
+	basic_block_t* dominator_cursor = given;
+	while(dominator_cursor != NULL){
+		/**
+		 * If the candidate is equal to the cursor block, then we have
+		 * a match and the candidate does dominate the given block
+		 */
+		if(candidate == dominator_cursor){
+			return TRUE;
+		}
+
+		/**
+		 * Otherwise we need to go one level up the dominator chain
+		 * and consider the current cursor's immediate dominator
+		 */
+		dominator_cursor = dominator_cursor->dominator_info.immediate_dominator;
+	}
+
+	/**
+	 * If we made it here then the given block does not dominate the candidate
+	 */
+	return FALSE;
+}
 
 
 /**
