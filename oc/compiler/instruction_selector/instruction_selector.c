@@ -150,8 +150,7 @@ struct phi_resolver_params_t {
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
-static three_addr_var_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values,
-										dynamic_array_t* branching_blocks, basic_block_t* exit_block, basic_block_t** first_visited_branch, basic_block_t** last_visited_branch);
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, phi_resolver_params_t* params);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
 static instruction_t* generate_OIR_lea_from_addressing_operands(addressing_operands_t* address_operands, three_addr_var_t* assignee);
@@ -10118,10 +10117,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 	else:
  * 		panic for invalid
  */
-static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_block_t* block,
-										hash_set_t* block_values,
-										dynamic_array_t* branching_blocks, basic_block_t* exit_block,
-										basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
+static three_addr_var_t* resolve_phi_block(basic_block_t* originating_block, phi_resolver_params_t* params){
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
 	 * need to do any more work because we know what value this block resolves to, meaning that we've
@@ -10252,28 +10248,22 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 
 /**
  * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
- * block. When done, this helper will return the three address variable that this edge resolves to
- *
- * TODO REDO
+ * block. When done, this helper will return the three address variable that this edge resolves to. We rely
+ * on the memoization that the resolve_phi_block does to prevent us from reexploring previously explored paths
  *
  * Algorithm ResolveEdge:
  * 	if edge.block == exit:
- * 		return edge_values[edge]
+ * 		return block_values[edge's originating block]
  *
  *  return ResolveBlock(edge.block);
  */
-static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_block_t* originating_block, cfg_edge_t* edge,
-										hash_set_t* block_values, dynamic_array_t* branching_blocks,
-										basic_block_t* exit_block, basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
+static three_addr_var_t* resolve_phi_edge(basic_block_t* originating_block, cfg_edge_t* edge, phi_resolver_params_t* params){
 	/**
-	 * If this edge goes to the exti block, then we are at the end of the road. We will return
-	 * the edge value(three address variable) that this edge resolves to
-	 *
-	 * NOTE: we need to use the originating block for the edge set, and *NOT* the edge. Edge
-	 * pointers get invalidated whenever the edge set itself changes
+	 * If this edge goes to the exit block, then we are at the end of the road. We will return
+	 * the edge value(three address variable) that this edge's originating block resolves to
 	 */
-	if(edge->block == exit_block){
-		return hash_set_get(block_values, originating_block);
+	if(edge->block == params->region_exit_block){
+		return hash_set_get(params->block_values, originating_block);
 	}
 
 	/**
