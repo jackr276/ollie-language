@@ -131,16 +131,14 @@ struct instruction_window_t{
  * 	
  * 	1.) Result type - the generic type of the final phi assignee
  * 	2.) Block values - hash set that maps block to variable value
- * 	3.) Edge values - hash set that maps edge block to variable value
- * 	4.) Branching blocks - the predetermined set of all branching blocks
- * 	5.) Region exit block - the block that ends the branching region
- * 	6.) First visited branch - dynamic reference to the very first block we visit
+ * 	3.) Branching blocks - the predetermined set of all branching blocks
+ * 	4.) Region exit block - the block that ends the branching region
+ * 	5.) First visited branch - dynamic reference to the very first block we visit
  * 	6.) Last visited branch - dynamic reference to the very last block we visit
  */
 struct phi_resolver_params_t {
 	generic_type_t* result_type;
 	hash_set_t* block_values;
-	hash_set_t* edge_values;
 	dynamic_array_t* branching_blocks;
 	basic_block_t* region_exit_block;
 	basic_block_t** first_visited_branch;
@@ -152,7 +150,7 @@ struct phi_resolver_params_t {
 static instruction_t* emit_register_movement_instruction_directly(three_addr_var_t* destination_register, three_addr_var_t* source_register);
 static void convert_array_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* array_initializer, instruction_t* original_instruction);
 static void convert_struct_initializer_into_OIR_stores(addressing_operands_t* base_address, three_addr_initializer_t* struct_initializer, instruction_t* original_instruction);
-static three_addr_var_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values, hash_set_t* edge_values,
+static three_addr_var_t* resolve_phi_edge(generic_type_t* assignee_type, basic_block_t* originating_block, cfg_edge_t* edge, hash_set_t* block_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block, basic_block_t** first_visited_branch, basic_block_t** last_visited_branch);
 static inline three_addr_var_t* create_and_insert_converting_move_instruction(instruction_t* after_instruction, three_addr_var_t* source, generic_type_t* destination_type);
 static inline u_int8_t does_statement_use_fp_comparison(instruction_t* statement);
@@ -10121,7 +10119,7 @@ static u_int8_t traverse_and_validate_region_blocks(instruction_t* phi_statement
  * 		panic for invalid
  */
 static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_block_t* block,
-										hash_set_t* block_values, hash_set_t* edge_values,
+										hash_set_t* block_values,
 										dynamic_array_t* branching_blocks, basic_block_t* exit_block,
 										basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
 	/**
@@ -10158,8 +10156,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
-		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
-		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		three_addr_var_t* true_value = resolve_phi_edge(result_type, block, true_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 
 		/**
 		 * If the true and false paths do not result in the same value, then we will emit a conditional move between them
@@ -10231,7 +10229,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		 * and let the ResolveEdge helper take it from there
 		 */
 		cfg_edge_t* lone_edge = get_edge_at_index(&(block->successors), 0);
-		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+		three_addr_var_t* result = resolve_phi_edge(result_type, block, lone_edge, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 
 		/**
 		 * We now need to memoize the result that we just got from exploring this
@@ -10256,6 +10254,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
  * The resolve phi edge helper is invoked when we need to resolve a single outgoing edge from the originating
  * block. When done, this helper will return the three address variable that this edge resolves to
  *
+ * TODO REDO
+ *
  * Algorithm ResolveEdge:
  * 	if edge.block == exit:
  * 		return edge_values[edge]
@@ -10263,7 +10263,7 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
  *  return ResolveBlock(edge.block);
  */
 static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_block_t* originating_block, cfg_edge_t* edge,
-										hash_set_t* block_values, hash_set_t* edge_values, dynamic_array_t* branching_blocks,
+										hash_set_t* block_values, dynamic_array_t* branching_blocks,
 										basic_block_t* exit_block, basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
 	/**
 	 * If this edge goes to the exti block, then we are at the end of the road. We will return
@@ -10273,14 +10273,14 @@ static three_addr_var_t* resolve_phi_edge(generic_type_t* result_type, basic_blo
 	 * pointers get invalidated whenever the edge set itself changes
 	 */
 	if(edge->block == exit_block){
-		return hash_set_get(edge_values, originating_block);
+		return hash_set_get(block_values, originating_block);
 	}
 
 	/**
 	 * Otherwise, we need to iteratively explore the destination block that this
 	 * edge points to using the resolve_phi_block helper
 	 */
-	return resolve_phi_block(result_type, edge->block, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
+	return resolve_phi_block(result_type, edge->block, block_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 }
 
 
@@ -10455,6 +10455,8 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
  * that running this phi converter will make all dominance relations in the function invalid,
  * and they should be immediately recomputed after this
  *
+ *
+ * TODO REDO VALUES
  * Algorithm convert_phi:
  * 	edge_values = hashset()
  * 	block_values = hashset()
@@ -10472,8 +10474,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 * Give us adequate room in the keyspace for our phi parameters
 	 */
 	int32_t keyspace = phi_statement->parameters.phi_parameters.current_index * 10;
-	hash_set_t edge_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
-	hash_set_t block_to_value_map = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
+	hash_set_t block_values = hash_set_alloc(hash_pointer_FNV_1a64, keyspace);
 	generic_type_t* assignee_type = phi_statement->operands.oir.assignee->type;
 
 	/**
@@ -10511,7 +10512,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 		 * We need to map the originating block(parameter block) to the parameter result
 		 */
 		three_addr_var_t* parameter_result = get_variable_result_from_block(entry, parameter->block, parameter->variable);
-		hash_set_insert(&edge_to_value_map, parameter->block, parameter_result);
+		hash_set_insert(&block_values, parameter->block, parameter_result);
 	}
 
 	/**
@@ -10523,7 +10524,7 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 */
 	basic_block_t* first_visited_branch = NULL;
 	basic_block_t* last_visited_branch = NULL;
-	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, new_entry_branch, &block_to_value_map, &edge_to_value_map, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
+	three_addr_var_t* final_assignee = resolve_phi_block(assignee_type, new_entry_branch, &block_values, branching_blocks, exit, &first_visited_branch, &last_visited_branch);
 
 	/**
 	 * Final linkage - jump from the entry to the branch that we first visited and from the branch
@@ -10541,10 +10542,9 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	delete_statement(phi_statement);
 
 	/**
-	 * Once we're done we can deallocate these hash sets as we are completely done with them
+	 * Once we're done we can deallocate the block to value hash set
 	 */
-	hash_set_dealloc(&edge_to_value_map);
-	hash_set_dealloc(&block_to_value_map);
+	hash_set_dealloc(&block_values);
 }
 
 
