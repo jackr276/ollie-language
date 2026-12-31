@@ -10271,7 +10271,6 @@ static inline three_addr_var_t* get_variable_result_from_block(basic_block_t* en
 	 * Obvious fail case if we can't find it
 	 */
 	if(assignment_expression == NULL){
-		printf("BLOCK .L%d\n", block->block_id);
 		trigger_ice_panic("Invalid phi assignment block detected\n");
 	}
 
@@ -10687,10 +10686,16 @@ static u_int8_t optimize_branching_assignments_where_possible(dynamic_array_t* c
 			populate_use_counts_for_function(current_function_blocks);
 
 			/**
-			 * Run the mark and sweep pass. This will also take care of all control flow relations
-			 * that need to be recalculated. If necessary we will reorder the blocks at this point
+			 * Run the mark and sweep pass first. This will also take care of all control flow relations
+			 * that need to be recalculated
 			 */
-			if(perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit) == SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW){
+			perform_mark_and_sweep_pass(current_function_blocks, function_entry, function_exit);
+
+			/**
+			 * Following that we will run a branch reduction pass. This will allow us to compress
+			 * the blocks that end in jumps into one big block
+			 */
+			if(perform_branch_reduction_pass(current_function_blocks, function_entry, function_exit) == SIMPLIFICATION_INSTRUCTIONS_AND_CONTROL_FLOW){
 				order_function_blocks(current_function_blocks, function_entry);
 			}
 
