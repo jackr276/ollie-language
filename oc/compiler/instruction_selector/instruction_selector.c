@@ -10134,8 +10134,6 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		cfg_edge_t* true_edge = get_edge_for_block(&(block->successors), if_block);
 		cfg_edge_t* false_edge = get_edge_for_block(&(block->successors), else_block);
 
-		//TODO IMPLEMENT THE DUPLICATE STUFF LATER ON
-
 		/**
 		 * Let the edge helper derive the true/false result values
 		 */
@@ -10143,13 +10141,27 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 		three_addr_var_t* false_value = resolve_phi_edge(result_type, block, false_edge, block_values, edge_values, branching_blocks, exit_block, first_visited_branch, last_visited_branch);
 
 		/**
-		 * Emit a dummy result and emit the conditional move expression. This will
-		 * rely on the same thing that the branch relies on and will be inserted
-		 * directly before the branch
+		 * If the true and false paths do not result in the same value, then we will emit a conditional move between them
+		 * and insert that into the block
 		 */
-		three_addr_var_t* result = emit_temp_var(result_type);
-		instruction_t* conditional_move = emit_conditional_movement_statement(result, true_value, false_value, branch_relies_on, cmove_type, branch_stmt->branch_info.branch_category, branch_stmt->line_number);
-		insert_instruction_before_given(conditional_move, branch_stmt);
+		three_addr_var_t* result = NULL;
+		if(variables_equal(true_value, false_value) == FALSE){
+			/**
+			 * Emit a dummy result and emit the conditional move expression. This will
+			 * rely on the same thing that the branch relies on and will be inserted
+			 * directly before the branch
+			 */
+			result = emit_temp_var(result_type);
+			instruction_t* conditional_move = emit_conditional_movement_statement(result, true_value, false_value, branch_relies_on, cmove_type, branch_stmt->branch_info.branch_category, branch_stmt->line_number);
+			insert_instruction_before_given(conditional_move, branch_stmt);
+
+		/**
+		 * Otherwise, they are equal so we don't need a conditional move at all. All that we 
+		 * need now is to make the result one of the given variables
+		 */
+		} else {
+			result = true_value;
+		}
 
 		/**
 		 * Now that this is in, the branch is no longer needed at all. We will delete this statement and *ALL*
