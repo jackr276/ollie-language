@@ -10371,6 +10371,18 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	add_statement(new_branching_block, branch_stmt);
 
 	/**
+	 * Successor management - the if and else block are *NO LONGER*
+	 * successors of the old branching block, but are successors
+	 * of the new branching block
+	 */
+	basic_block_t* if_block = branch_stmt->branch_info.if_block;
+	basic_block_t* else_block = branch_stmt->branch_info.if_block;
+	delete_successor(branch_block, if_block);
+	delete_successor(branch_block, else_block);
+	add_successor(new_branching_block, if_block, EDGE_TYPE_REAL);
+	add_successor(new_branching_block, else_block, EDGE_TYPE_REAL);
+
+	/**
 	 * Now we will continue to crawl back until we find an instruction
 	 * that sets branch eligible flags. That is the last thing that
 	 * we will transplant over
@@ -10399,10 +10411,6 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 		}
 	}
 
-
-	//TODO
-	//
-	//
 	/**
 	 * Give back the new branching block. The original mutated block should
 	 * already be retained by the caler
@@ -10442,7 +10450,8 @@ static void convert_phi(instruction_t* phi_statement, basic_block_t* entry, basi
 	 * We will need to split the entry block at its branch in order to avoid issues with control
 	 * resolution. We will split the new block at the branch statement itself, so that we are
 	 * able to safely reorder things. This will return a new block with the first branch itself
-	 * inside of it
+	 * inside of it. Once done, this "new entry branch" will contain branch info only, leaving
+	 * our actual entry block free to just have setup info
 	 */
 	basic_block_t* new_entry_branch = split_block_at_branch(entry);
 
