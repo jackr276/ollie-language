@@ -52,14 +52,13 @@ static heap_queue_t bfs_traversal_queue;
 //Maintain a reference to the use count tracker
 static use_count_tracker_t use_count_tracker;
 
-//The window for our "sliding window" optimizer
+/**
+ * Predeclare struct types for use later on
+ */
 typedef struct instruction_window_t instruction_window_t;
-
-//The copy pair struct for our copy pair emittal
 typedef struct instruction_copy_pair_t instruction_copy_pair_t;
-
-//For storing optional const/var operands
 typedef struct operand_value_t operand_value_t;
+typedef struct phi_resolver_params_t phi_resolver_params_t;
 
 /**
  * What is the alignment type for a given variable. Most of the time
@@ -124,6 +123,28 @@ struct instruction_window_t{
 	instruction_t* instruction1;
 	instruction_t* instruction2;
 	instruction_t* instruction3;
+};
+
+/**
+ * This struct packages everything that we need for each call to resolve_phi_edge
+ * and resolve_phi_block. The paramaeters are:
+ * 	
+ * 	1.) Result type - the generic type of the final phi assignee
+ * 	2.) Block values - hash set that maps block to variable value
+ * 	3.) Edge values - hash set that maps edge block to variable value
+ * 	4.) Branching blocks - the predetermined set of all branching blocks
+ * 	5.) Region exit block - the block that ends the branching region
+ * 	6.) First visited branch - dynamic reference to the very first block we visit
+ * 	6.) Last visited branch - dynamic reference to the very last block we visit
+ */
+struct phi_resolver_params_t {
+	generic_type_t* result_type;
+	hash_set_t* block_values;
+	hash_set_t* edge_values;
+	dynamic_array_t* branching_blocks;
+	basic_block_t* region_exit_block;
+	basic_block_t** first_visited_branch;
+	basic_block_t** last_visited_branch;
 };
 
 
@@ -10105,8 +10126,8 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 										basic_block_t** first_visited_branch, basic_block_t** last_visited_branch){
 	/**
 	 * Let's first see if this block exists in our set of block values. If it does, then we don't
-	 * need to do any more work because we know what value this block comes from, and as such
-	 * we're done here
+	 * need to do any more work because we know what value this block resolves to, meaning that we've
+	 * already explored this path
 	 */
 	three_addr_var_t* found_result = hash_set_get(block_values, block);
 	if(found_result != NULL){
@@ -10157,7 +10178,9 @@ static three_addr_var_t* resolve_phi_block(generic_type_t* result_type, basic_bl
 
 		/**
 		 * Otherwise, they are equal so we don't need a conditional move at all. All that we 
-		 * need now is to make the result one of the given variables
+		 * need now is to make the result one of the given variables. This will effectively
+		 * remove an entire branch, making the final cmove chain shorter in terms of decisions
+		 * than the original if-else-if 
 		 */
 		} else {
 			result = true_value;
