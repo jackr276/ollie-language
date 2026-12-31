@@ -5,15 +5,15 @@
 
 
 pub fn to_cond_moves(x:i32) -> i32 {
-	let value:i32 = 5;
+	let value:i32 = 77;
 	declare result:i32;
 
 	if(x == 4){
-		result = value;
+		result = 3;
 	} else if (x == 3){
 		result = value;
 	} else {
-		result = 3;
+		result = value;
 	}
 
 	ret result;
@@ -21,6 +21,6 @@ pub fn to_cond_moves(x:i32) -> i32 {
 
 
 pub fn main() -> i32 {
-	OUNIT: [exit_status = 3]
+	OUNIT: [exit_status = 77]
 	ret @to_cond_moves(5);
 }
