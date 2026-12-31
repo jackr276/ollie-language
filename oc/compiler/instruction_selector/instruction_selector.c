@@ -10345,6 +10345,42 @@ static inline basic_block_t* split_block_at_branch(basic_block_t* branch_block){
 	basic_block_t* new_branching_block = basic_block_alloc(branch_block->function_defined_in, NULL, FALSE);
 	new_branching_block->estimated_execution_frequency = branch_block->estimated_execution_frequency;
 
+	/**
+	 * First thing that we'll do is move the branch itself over to the new block
+	 */
+	instruction_t* branch_stmt = branch_block->exit_statement;
+	delete_statement(branch_stmt);
+	add_statement(new_branching_block, branch_stmt);
+
+	/**
+	 * Now we will continue to crawl back until we find an instruction
+	 * that sets branch eligible flags. That is the last thing that
+	 * we will transplant over
+	 */
+	instruction_t* cursor = branch_stmt->previous_statement;
+	while(cursor != NULL){
+		/**
+		 * Get a temp and then bump the cursor up
+		 */
+		instruction_t* temp = cursor;
+		cursor = cursor->previous_statement;
+
+		/**
+		 * Then put this over at the very front of the branching block
+		 */
+		delete_statement(temp);
+		insert_instruction_as_leader(temp, new_branching_block);
+
+		/**
+		 * If we have just copied over the value that sets branch eligible flags,
+		 * then we've found the branching statement and we are done, so we can
+		 * leave out of the loop
+		 */
+		if(does_OIR_statement_set_branch_eligible_flags(temp) == TRUE){
+			break;
+		}
+	}
+
 
 	//TODO
 	//
