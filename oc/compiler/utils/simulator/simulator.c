@@ -2344,6 +2344,18 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 
 
 /**
+ * Simulate a conditional move statement that we know does come from a floating point comparison. Because of this, we will
+ * need to pay attention to the parity flag and obey floating point branching rules. These rules are the same as regular
+ * branching, just applied to conditional moves
+ */
+static inline simulated_execution_result_t simulate_conditional_move_with_parity_consideration(instruction_t* conditional_move_statment, RFLAGS_t* flags){
+	//TODO NOT IMPLEMENTED
+	printf("TODO NOT IMPLEMENTED\n");
+	exit(1);
+}
+
+
+/**
  * Given the flags at the time of conditional move execution, determine what value the given conditional move will always select. This
  * will always return a valid variable or constant, because the conditional move must always execute in a way that gives back one value
  */
@@ -2355,6 +2367,6 @@ simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t
 	if(comes_from_fp_comparison == FALSE){
 		return simulate_conditional_move_without_parity_consideration(conditional_move_statement, &flags);
 	} else {
-		return simulate_conditional_move_with_parity_consideration(conditional_move_statement, flags);
+		return simulate_conditional_move_with_parity_consideration(conditional_move_statement, &flags);
 	}
 }
