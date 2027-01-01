@@ -9417,8 +9417,13 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 	   	}
 	}
 
-	//TODO
-	return FALSE;
+	/**
+	 * Now that we're done, we can insert the new assignment and remove the old
+	 * conditional move expression entirely
+	 */
+	insert_instruction_before_given(new_assignment, conditional_move_statement);
+	delete_statement(conditional_move_statement);
+	return TRUE;
 }
 
 
