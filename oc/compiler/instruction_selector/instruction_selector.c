@@ -9368,7 +9368,7 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 	 * Determine off the bat whether or not this statement uses floating point comparison. This
 	 * will be important for simulating the CMOVE later on
 	 */
-	u_int8_t uses_fp_comparison = does_statement_use_fp_comparison(flag_setting_statement);
+	u_int8_t comes_from_fp_comparison = does_statement_use_fp_comparison(flag_setting_statement);
 
 	/**
 	 * Now we will simulate the execution of this flag setting statement if possible. The simulator
@@ -9378,6 +9378,31 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 	simulated_flags_t flags = simulate_instruction_flags_after_execution(flag_setting_statement);	
 	if(flags.simulation_possible == FALSE){
 		return FALSE;
+	}
+
+	/**
+	 * We're now able to simulate the result using everything that we've predetermined. Then based
+	 * on the given result's type we will create the appropriate assignment instruction
+	 */
+	simulated_execution_result_t simulated_result = simulate_conditional_move_given_flags(conditional_move_statement, comes_from_fp_comparison, flags.flag_register);
+	switch(simulated_result.result_type){
+		case RESULT_TYPE_VAR: {
+			break;
+		}
+
+		case RESULT_TYPE_CONST: {
+			break;
+		}
+
+		/**
+		 * This somehow failed which should be impossible by this stage in the pipeline, so
+		 * panic and get out 
+		 */
+		case RESULT_TYPE_NONE: {
+			trigger_ice_panic("Simulation of conditional move failed");
+			return FALSE;
+	   	}
+
 	}
 
 
