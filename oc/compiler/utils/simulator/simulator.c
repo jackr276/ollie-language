@@ -2094,13 +2094,21 @@ basic_block_t* simulate_branch_execution_given_flags(instruction_t* branch_state
  * for this are the exact same as for branching. The only difference now is that we're returning either a variable or a constant
  * (our OIR allows for constants in the else category) and will need to adjust to suite that
  */
-static inline simulated_execution_result_t simulate_conditional_move_without_parity_consideration(instruction_t* conditional_move_statemnt, RFLAGS_t* flags){
+static inline simulated_execution_result_t simulate_conditional_move_without_parity_consideration(instruction_t* conditional_move_statement, RFLAGS_t* flags){
+	/**
+	 * Extrcat the move type and maintain a flag as to whether or not
+	 * we selected the true path. This means the following:
+	 * 	selected_true_value == TRUE -> extract the value from operand1
+	 * 	selected_true_value == FALSE -> extract the value from either operand2 or constant_operand
+	 */
+	conditional_movement_type_t move_type = conditional_move_statement->movement_type;
+	u_int8_t selected_true_value = FALSE;
 
-	switch(branch_type){
+	switch(move_type){
 		/**
-		 * Branch if not equal looks at the zero flag exclusively
+		 * Move if not equal looks at the zero flag exclusively
 		 *
-		 * Condition to jump to physical if block: ZF == 0
+		 * Condition to select the TRUE value: ZF == 0
 		 */
 		case BRANCH_NE: {
 			if(get_zero_flag(&flags) == 0){
@@ -2111,9 +2119,9 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Branch if equal looks at the zero flag exclusively
+		 * Move if equal looks at the zero flag exclusively
 		 *
-		 * Condition to jump to physical if block: ZF == 1
+		 * Condition to select the TRUE value: ZF == 1
 		 */
 		case BRANCH_E: {
 			if(get_zero_flag(&flags) == 1){
@@ -2124,9 +2132,9 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Branch if not zero looks at the zero flag exclusively
+		 * Move if not zero looks at the zero flag exclusively
 		 *
-		 * Condition to jump to physical if block: ZF == 0
+		 * Condition to select the TRUE value: ZF == 0
 		 */
 		case BRANCH_NZ: {
 			if(get_zero_flag(&flags) == 0){
@@ -2137,9 +2145,9 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Branch if zero looks at the zero flag exclusively
+		 * Move if zero looks at the zero flag exclusively
 		 *
-		 * Condition to jump to physical if block: ZF == 1
+		 * Condition to select the TRUE value: ZF == 1
 		 */
 		case BRANCH_Z: {
 			if(get_zero_flag(&flags) == 1){
@@ -2150,12 +2158,12 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Signed branch less than - jump to if when the subtraction result's
+		 * Signed move less than - select the TRUE value when the subtraction result's
 		 * sign is different from the signed overflow flag. This means that we've
 		 * either had no overflow and a negative result or overflow and a positive
 		 * result, meaning that the first operand is less than the second
 		 *
-		 * Condition to jump to physical if block: SF != OF
+		 * Condition to select the TRUE value: SF != OF
 		 */
 		case BRANCH_L: {
 			if(get_sign_flag(&flags) != get_overflow_flag(&flags)){
@@ -2166,13 +2174,13 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Signed branch less than or equal - jump to if when the subtraction result's
+		 * Signed move less than or equal - select the TRUE value when the subtraction result's
 		 * sign is different from the signed overflow flag *OR* when the zero flag has
 		 * been set. This means that we've  either had no overflow and a negative result
 		 * or overflow and a positive result, meaning that the first operand is less than 
 		 * the second, or we just have the zero flag set meaning that they're equal
 		 *
-		 * Condition to jump to physical if block: ZF == 1 || (SF != OF)
+		 * Condition to select the TRUE value: ZF == 1 || (SF != OF)
 		 */
 		case BRANCH_LE: {
 			if((get_zero_flag(&flags) == 1) || (get_sign_flag(&flags) != get_overflow_flag(&flags))){
@@ -2183,11 +2191,11 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Unsigned branch if below - jump to if when the carry flag has been set, indicating
+		 * Unsigned move if below - select the TRUE value when the carry flag has been set, indicating
 		 * an unsigned overflow in the subtraction process which means that the first operand
 		 * is smaller than the second
 		 *
-		 * Condition to jump to physical if block: CF == 1
+		 * Condition to select the TRUE value: CF == 1
 		 */
 		case BRANCH_B: {
 			if(get_carry_flag(&flags) == 1){
@@ -2198,11 +2206,11 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Unsigned branch if below or equal - jump to if when the carry flag has been set, indicating
+		 * Unsigned move if below or equal - select the TRUE value when the carry flag has been set, indicating
 		 * an unsigned overflow in the subtraction process which means that the first operand
 		 * is smaller than the second, *OR* when the zero flag has been set indicating equality
 		 *
-		 * Condition to jump to physical if block: CF == 1 || ZF == 1
+		 * Condition to select the TRUE value: CF == 1 || ZF == 1
 		 */
 		case BRANCH_BE: {
 			if((get_carry_flag(&flags) == 1) || (get_zero_flag(&flags) == 1)){
@@ -2213,13 +2221,13 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Signed branch when greater will execute when the sign flag and the overflow
+		 * Signed mvoe when greater will execute when the sign flag and the overflow
 		 * flag are equal *AND* the zero flag is unset. When the sign and overflow flags
 		 * are equal, it means that either the result is positive and there was no overflow
 		 * *OR* the result was negative and there was overflow, both meaning that the first
 		 * operand is more than but not equal to the second
 		 *
-		 * Condition to jump to physical if block: ZF == 0 && SF == OF
+		 * Condition to select the TRUE value: ZF == 0 && SF == OF
 		 */
 		case BRANCH_G: {
 			if((get_zero_flag(&flags) == 0) && (get_sign_flag(&flags) == get_overflow_flag(&flags))){
@@ -2230,14 +2238,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Signed branch when greater or equal will execute when the sign flag and the overflow
+		 * Signed move when greater or equal will execute when the sign flag and the overflow
 		 * flag are equal. When the sign and overflow flags are equal, it means that either the
 		 * result is positive and there was no overflow *OR* the result was negative and there 
 		 * was overflow, both meaning that the first operand is more than but not equal to the second.
 		 * It could also indicate that the two operands are equal, whcih accounts for our equals
 		 * case
 		 *
-		 * Condition to jump to physical if block: SF == OF
+		 * Condition to select the TRUE value: SF == OF
 		 */
 		case BRANCH_GE: {
 			if(get_sign_flag(&flags) == get_overflow_flag(&flags)){
@@ -2248,10 +2256,10 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Unsigned branch if above occurs when we zero flag is unset and the carry flag
+		 * Unsigned move if above occurs when we zero flag is unset and the carry flag
 		 * is also unset, indicating that there was no unsigned overflow
 		 *
-		 * Condition to jump to physical if block: ZF == 0 && CF == 0
+		 * Condition to select the TRUE value: ZF == 0 && CF == 0
 		 */
 		case BRANCH_A: {
 			if((get_zero_flag(&flags) == 0) && (get_carry_flag(&flags) == 0)){
@@ -2262,10 +2270,10 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Unsigned branch if above occurs when the carry flag is unset, indicating
+		 * Unsigned move if above occurs when the carry flag is unset, indicating
 		 * that there is no unsigned overflow
 		 *
-		 * Condition to jump to physical if block: CF == 0
+		 * Condition to select the TRUE value: CF == 0
 		 */
 		case BRANCH_AE: {
 			if(get_carry_flag(&flags) == 0){
@@ -2276,10 +2284,10 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		}
 
 		/**
-		 * Any unrecognized branch requires a panic on our part
+		 * Any unrecognized conditional move type requires a panic on our part
 		 */
 		default: {
-			trigger_ice_panic("Invalid branch type encountered in simulator");
+			trigger_ice_panic("Invalid conditional move type encountered in simulator");
 			return NULL;
 		}
 	}
