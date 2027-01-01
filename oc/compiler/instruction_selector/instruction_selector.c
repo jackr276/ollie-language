@@ -9311,6 +9311,40 @@ static inline void remove_all_phi_parameters_with_given_block(basic_block_t* tar
  * and FALSE if it could not. We assume that most of these will not be convertible
  */
 static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditional_move_statement){
+	/**
+	 * Extract the block and the variable that we explicitly rely on
+	 */
+	basic_block_t* block = conditional_move_statement->block_contained_in;
+	three_addr_var_t* relies_on = conditional_move_statement->relies_on;
+
+	/**
+	 * We will now use the cursor to trace our way up the block and attempt
+	 * to find the "relies_on" statement that is setting the flags. We should
+	 * always be able to find this, and will panic the compiler if we cannot
+	 * or if we find something else that clobbers flags along the way
+	 */
+	instruction_t* cursor = conditional_move_statement->previous_statement;
+	instruction_t* flag_setting_statement = NULL;
+	while(cursor != NULL){
+		/**
+		 * If these two values are equal then we are all set, and we can jump
+		 * out of the search at this point
+		 */
+		if(variables_equal(cursor->operands.oir.assignee, relies_on) == TRUE){
+			flag_setting_statement = cursor;
+			break;
+		}
+
+		/**
+		 * Fail case - we have a 
+		 */
+
+
+		cursor = cursor->previous_statement;
+	}
+
+
+	//TODO
 
 
 }
