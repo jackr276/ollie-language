@@ -2110,12 +2110,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 0
 		 */
-		case BRANCH_NE: {
-			if(get_zero_flag(&flags) == 0){
-				return if_block;
+		case MOVE_NE: {
+			if(get_zero_flag(flags) == 0){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2123,12 +2125,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 1
 		 */
-		case BRANCH_E: {
-			if(get_zero_flag(&flags) == 1){
-				return if_block;
+		case MOVE_E: {
+			if(get_zero_flag(flags) == 1){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2136,12 +2140,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 0
 		 */
-		case BRANCH_NZ: {
-			if(get_zero_flag(&flags) == 0){
-				return if_block;
+		case MOVE_NZ: {
+			if(get_zero_flag(flags) == 0){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2149,12 +2155,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 1
 		 */
-		case BRANCH_Z: {
-			if(get_zero_flag(&flags) == 1){
-				return if_block;
+		case MOVE_Z: {
+			if(get_zero_flag(flags) == 1){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2165,12 +2173,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: SF != OF
 		 */
-		case BRANCH_L: {
-			if(get_sign_flag(&flags) != get_overflow_flag(&flags)){
-				return if_block;
+		case MOVE_L: {
+			if(get_sign_flag(flags) != get_overflow_flag(flags)){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2182,12 +2192,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 1 || (SF != OF)
 		 */
-		case BRANCH_LE: {
-			if((get_zero_flag(&flags) == 1) || (get_sign_flag(&flags) != get_overflow_flag(&flags))){
-				return if_block;
+		case MOVE_LE: {
+			if((get_zero_flag(flags) == 1) || (get_sign_flag(flags) != get_overflow_flag(flags))){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2197,12 +2209,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: CF == 1
 		 */
-		case BRANCH_B: {
-			if(get_carry_flag(&flags) == 1){
-				return if_block;
+		case MOVE_B: {
+			if(get_carry_flag(flags) == 1){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2212,16 +2226,18 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: CF == 1 || ZF == 1
 		 */
-		case BRANCH_BE: {
-			if((get_carry_flag(&flags) == 1) || (get_zero_flag(&flags) == 1)){
-				return if_block;
+		case MOVE_BE: {
+			if((get_carry_flag(flags) == 1) || (get_zero_flag(flags) == 1)){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
-		 * Signed mvoe when greater will execute when the sign flag and the overflow
+		 * Signed move when greater will execute when the sign flag and the overflow
 		 * flag are equal *AND* the zero flag is unset. When the sign and overflow flags
 		 * are equal, it means that either the result is positive and there was no overflow
 		 * *OR* the result was negative and there was overflow, both meaning that the first
@@ -2229,12 +2245,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 0 && SF == OF
 		 */
-		case BRANCH_G: {
-			if((get_zero_flag(&flags) == 0) && (get_sign_flag(&flags) == get_overflow_flag(&flags))){
-				return if_block;
+		case MOVE_G: {
+			if((get_zero_flag(flags) == 0) && (get_sign_flag(flags) == get_overflow_flag(flags))){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2247,12 +2265,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: SF == OF
 		 */
-		case BRANCH_GE: {
-			if(get_sign_flag(&flags) == get_overflow_flag(&flags)){
-				return if_block;
+		case MOVE_GE: {
+			if(get_sign_flag(flags) == get_overflow_flag(flags)){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2261,12 +2281,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: ZF == 0 && CF == 0
 		 */
-		case BRANCH_A: {
-			if((get_zero_flag(&flags) == 0) && (get_carry_flag(&flags) == 0)){
-				return if_block;
+		case MOVE_A: {
+			if((get_zero_flag(flags) == 0) && (get_carry_flag(flags) == 0)){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2275,12 +2297,14 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 *
 		 * Condition to select the TRUE value: CF == 0
 		 */
-		case BRANCH_AE: {
-			if(get_carry_flag(&flags) == 0){
-				return if_block;
+		case MOVE_AE: {
+			if(get_carry_flag(flags) == 0){
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
@@ -2288,10 +2312,10 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 */
 		default: {
 			trigger_ice_panic("Invalid conditional move type encountered in simulator");
-			return NULL;
+			return BLANK_SIMULATED_EXECUTION_RESULT;
 		}
-	}
 
+	}
 }
 
 
