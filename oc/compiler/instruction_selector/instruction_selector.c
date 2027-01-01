@@ -9364,10 +9364,26 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 		trigger_ice_panic("Conditional move was found to rely on non-flag setting statement");
 	}
 
+	/**
+	 * Determine off the bat whether or not this statement uses floating point comparison. This
+	 * will be important for simulating the CMOVE later on
+	 */
+	u_int8_t uses_fp_comparison = does_statement_use_fp_comparison(flag_setting_statement);
+
+	/**
+	 * Now we will simulate the execution of this flag setting statement if possible. The simulator
+	 * will take care of all of this. If it is not possible to simulate(we expect that to happen most
+	 * of the time), then we will just get out now
+	 */
+	simulated_flags_t flags = simulate_instruction_flags_after_execution(flag_setting_statement);	
+	if(flags.simulation_possible == FALSE){
+		return FALSE;
+
+	}
+
 
 	//TODO
-
-
+	return FALSE;
 }
 
 
