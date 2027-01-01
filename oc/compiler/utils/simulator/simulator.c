@@ -2090,6 +2090,205 @@ basic_block_t* simulate_branch_execution_given_flags(instruction_t* branch_state
 
 
 /**
+ * Simulate a conditional move statement without any consideration given to the parity flag. The underlying flag requirements
+ * for this are the exact same as for branching. The only difference now is that we're returning either a variable or a constant
+ * (our OIR allows for constants in the else category) and will need to adjust to suite that
+ */
+static inline simulated_execution_result_t simulate_conditional_move_without_parity_consideration(instruction_t* conditional_move_statemnt, RFLAGS_t* flags){
+
+	switch(branch_type){
+		/**
+		 * Branch if not equal looks at the zero flag exclusively
+		 *
+		 * Condition to jump to physical if block: ZF == 0
+		 */
+		case BRANCH_NE: {
+			if(get_zero_flag(&flags) == 0){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Branch if equal looks at the zero flag exclusively
+		 *
+		 * Condition to jump to physical if block: ZF == 1
+		 */
+		case BRANCH_E: {
+			if(get_zero_flag(&flags) == 1){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Branch if not zero looks at the zero flag exclusively
+		 *
+		 * Condition to jump to physical if block: ZF == 0
+		 */
+		case BRANCH_NZ: {
+			if(get_zero_flag(&flags) == 0){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Branch if zero looks at the zero flag exclusively
+		 *
+		 * Condition to jump to physical if block: ZF == 1
+		 */
+		case BRANCH_Z: {
+			if(get_zero_flag(&flags) == 1){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Signed branch less than - jump to if when the subtraction result's
+		 * sign is different from the signed overflow flag. This means that we've
+		 * either had no overflow and a negative result or overflow and a positive
+		 * result, meaning that the first operand is less than the second
+		 *
+		 * Condition to jump to physical if block: SF != OF
+		 */
+		case BRANCH_L: {
+			if(get_sign_flag(&flags) != get_overflow_flag(&flags)){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Signed branch less than or equal - jump to if when the subtraction result's
+		 * sign is different from the signed overflow flag *OR* when the zero flag has
+		 * been set. This means that we've  either had no overflow and a negative result
+		 * or overflow and a positive result, meaning that the first operand is less than 
+		 * the second, or we just have the zero flag set meaning that they're equal
+		 *
+		 * Condition to jump to physical if block: ZF == 1 || (SF != OF)
+		 */
+		case BRANCH_LE: {
+			if((get_zero_flag(&flags) == 1) || (get_sign_flag(&flags) != get_overflow_flag(&flags))){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Unsigned branch if below - jump to if when the carry flag has been set, indicating
+		 * an unsigned overflow in the subtraction process which means that the first operand
+		 * is smaller than the second
+		 *
+		 * Condition to jump to physical if block: CF == 1
+		 */
+		case BRANCH_B: {
+			if(get_carry_flag(&flags) == 1){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Unsigned branch if below or equal - jump to if when the carry flag has been set, indicating
+		 * an unsigned overflow in the subtraction process which means that the first operand
+		 * is smaller than the second, *OR* when the zero flag has been set indicating equality
+		 *
+		 * Condition to jump to physical if block: CF == 1 || ZF == 1
+		 */
+		case BRANCH_BE: {
+			if((get_carry_flag(&flags) == 1) || (get_zero_flag(&flags) == 1)){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Signed branch when greater will execute when the sign flag and the overflow
+		 * flag are equal *AND* the zero flag is unset. When the sign and overflow flags
+		 * are equal, it means that either the result is positive and there was no overflow
+		 * *OR* the result was negative and there was overflow, both meaning that the first
+		 * operand is more than but not equal to the second
+		 *
+		 * Condition to jump to physical if block: ZF == 0 && SF == OF
+		 */
+		case BRANCH_G: {
+			if((get_zero_flag(&flags) == 0) && (get_sign_flag(&flags) == get_overflow_flag(&flags))){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Signed branch when greater or equal will execute when the sign flag and the overflow
+		 * flag are equal. When the sign and overflow flags are equal, it means that either the
+		 * result is positive and there was no overflow *OR* the result was negative and there 
+		 * was overflow, both meaning that the first operand is more than but not equal to the second.
+		 * It could also indicate that the two operands are equal, whcih accounts for our equals
+		 * case
+		 *
+		 * Condition to jump to physical if block: SF == OF
+		 */
+		case BRANCH_GE: {
+			if(get_sign_flag(&flags) == get_overflow_flag(&flags)){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Unsigned branch if above occurs when we zero flag is unset and the carry flag
+		 * is also unset, indicating that there was no unsigned overflow
+		 *
+		 * Condition to jump to physical if block: ZF == 0 && CF == 0
+		 */
+		case BRANCH_A: {
+			if((get_zero_flag(&flags) == 0) && (get_carry_flag(&flags) == 0)){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Unsigned branch if above occurs when the carry flag is unset, indicating
+		 * that there is no unsigned overflow
+		 *
+		 * Condition to jump to physical if block: CF == 0
+		 */
+		case BRANCH_AE: {
+			if(get_carry_flag(&flags) == 0){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Any unrecognized branch requires a panic on our part
+		 */
+		default: {
+			trigger_ice_panic("Invalid branch type encountered in simulator");
+			return NULL;
+		}
+	}
+
+}
+
+
+
+/**
  * Given the flags at the time of conditional move execution, determine what value the given conditional move will always select. This
  * will always return a valid variable or constant, because the conditional move must always execute in a way that gives back one value
  */
@@ -2099,8 +2298,8 @@ simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t
 	 * on an FP comparison and need to consider parity
 	 */
 	if(comes_from_fp_comparison == FALSE){
-		return simulate_conditional_move_without_parity_consideration(branch_statement, flags);
+		return simulate_conditional_move_without_parity_consideration(conditional_move_statement, flags);
 	} else {
-		return simulate_conditional_move_with_parity_consideration(branch_statement, flags);
+		return simulate_conditional_move_with_parity_consideration(conditional_move_statement, flags);
 	}
 }
