@@ -9378,7 +9378,6 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 	simulated_flags_t flags = simulate_instruction_flags_after_execution(flag_setting_statement);	
 	if(flags.simulation_possible == FALSE){
 		return FALSE;
-
 	}
 
 

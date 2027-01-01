@@ -2087,3 +2087,20 @@ basic_block_t* simulate_branch_execution_given_flags(instruction_t* branch_state
 		return simulate_branch_with_parity_consideration(branch_statement, flags);
 	}
 }
+
+
+/**
+ * Given the flags at the time of conditional move execution, determine what value the given conditional move will always select. This
+ * will always return a valid variable or constant, because the conditional move must always execute in a way that gives back one value
+ */
+simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t* conditional_move_statement, u_int8_t comes_from_fp_comparison, RFLAGS_t flags){
+	/**
+	 * Just like branching, we will execute difference based on whether or not we're branching based
+	 * on an FP comparison and need to consider parity
+	 */
+	if(comes_from_fp_comparison == FALSE){
+		return simulate_conditional_move_without_parity_consideration(branch_statement, flags);
+	} else {
+		return simulate_conditional_move_with_parity_consideration(branch_statement, flags);
+	}
+}
