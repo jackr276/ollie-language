@@ -9563,38 +9563,52 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 		basic_block_t* function_block = dynamic_array_get_at(function_blocks, i);
 
 		/**
-		 * Get the end statement. If it's NULL(this is possible) then just skip
-		 * ahead
+		 * Run through every instruction starting at the top attempting to simulate
+		 * them all here
 		 */
-		instruction_t* ending_statement = function_block->exit_statement;
-		if(ending_statement == NULL){
-			continue;
-		}
-
-		switch(ending_statement->statement_type){
+		instruction_t* cursor = function_block->leader_statement;
+		while(cursor != NULL){
 			/**
-			 * Let the helper determine if we are able to eliminate this
-			 * branch statement. Maintian the elimination occurred flag
-			 * to keep track of what we've done
+			 * Preemptively grab the next statement pointer here. We will
+			 * use this to advance our cursor later on
 			 */
-			case THREE_ADDR_CODE_BRANCH_STMT: {
-				elimination_occurred |= eliminate_branch_if_possible(ending_statement);
-				break;
+			instruction_t* next_statement = cursor->next_statement;
+
+			switch(cursor->statement_type){
+				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
+					//TODO
+					break;
+				}
+
+				/**
+				 * Let the helper determine if we are able to eliminate this
+				 * branch statement. Maintian the elimination occurred flag
+				 * to keep track of what we've done
+				 */
+				case THREE_ADDR_CODE_BRANCH_STMT: {
+					elimination_occurred |= eliminate_branch_if_possible(cursor);
+					break;
+				}
+
+				/**
+				 * Let the helper determine if we are able to eliminate this indirect
+				 * jump statement. Indirect jumps come from handles, switches or in statements
+				 * and have jump tables accompanying them
+				 */
+				case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
+					elimination_occurred |= eliminate_indirect_jump_if_possible(cursor);
+					break;
+				}
+
+				default: {
+					break;
+				}
 			}
 
 			/**
-			 * Let the helper determine if we are able to eliminate this indirect
-			 * jump statement. Indirect jumps come from handles, switches or in statements
-			 * and have jump tables accompanying them
+			 * Use the stored next statement to advance to the next value
 			 */
-			case THREE_ADDR_CODE_INDIRECT_JUMP_STMT: {
-				elimination_occurred |= eliminate_indirect_jump_if_possible(ending_statement);
-				break;
-			}
-
-			default: {
-				continue;
-			}
+			cursor = next_statement;
 		}
 	}
 
