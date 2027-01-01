@@ -2332,7 +2332,7 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 	} else {
 		if(conditional_move_statement->operands.oir.constant_operand == NULL){
 			result.result_type = RESULT_TYPE_VAR;
-			result.value.variable_value = conditional_move_statement->operands.oir.operand1;
+			result.value.variable_value = conditional_move_statement->operands.oir.operand2;
 		} else {
 			result.result_type = RESULT_TYPE_CONST;
 			result.value.constant_value = conditional_move_statement->operands.oir.constant_operand;
