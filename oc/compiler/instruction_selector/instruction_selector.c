@@ -9303,6 +9303,20 @@ static inline void remove_all_phi_parameters_with_given_block(basic_block_t* tar
 
 
 /**
+ * Convert the given conditional move statement into a regular assignment expression in the event
+ * that we are able to trace our way up the block and determine the state of the flags that this
+ * move statement relies on.
+ *
+ * NOTE: this function returns TRUE if the conditional move could be converted into an assignment
+ * and FALSE if it could not. We assume that most of these will not be convertible
+ */
+static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditional_move_statement){
+
+
+}
+
+
+/**
  * Eliminate the given branch if possible. To do this, we'll need to trace up
  * the block to find the statement that this branch "relies on". If we are able
  * to prove what flags that statement will set via a simulation, then we will
@@ -9575,8 +9589,12 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			instruction_t* next_statement = cursor->next_statement;
 
 			switch(cursor->statement_type){
+				/**
+				 * Let the helper determine if we are able to convert this conditional
+				 * move statement into a regular move statement via flags simulation
+				 */
 				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
-					//TODO
+					elimination_occurred |= eliminate_conditional_move_if_possible(cursor);
 					break;
 				}
 
