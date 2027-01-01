@@ -9336,11 +9336,32 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 		}
 
 		/**
-		 * Fail case - we have a 
+		 * Fail case - we have an instruction that clobbers condition codes but
+		 * it's not what we rely on. This is a sign of a big issue and should
+		 * result in a panic
 		 */
-
+		if(does_OIR_statement_alter_flags(cursor) == TRUE){
+			trigger_ice_panic("RFLAGS register trampling detected in conditional move reduction");
+		}
 
 		cursor = cursor->previous_statement;
+	}
+
+	/**
+	 * Fail case - we searched the whole block and never found anything that sets flags.
+	 * This again is a sign of a large issue and will be a panic
+	 */
+	if(flag_setting_statement == NULL){
+		trigger_ice_panic("Unable to find flag setting statement within block for conditional move statement");
+	}
+
+	/**
+	 * Final fail case - we found it but this statement does not set flags at all. This
+	 * means that the conditional move is at the mercy of whatever other statements set
+	 * flags before this and is therefore invalid
+	 */
+	if(does_OIR_statement_set_branch_eligible_flags(flag_setting_statement) == FALSE){
+		trigger_ice_panic("Conditional move was found to rely on non-flag setting statement");
 	}
 
 
