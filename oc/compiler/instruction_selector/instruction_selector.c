@@ -9385,12 +9385,25 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 	 * on the given result's type we will create the appropriate assignment instruction
 	 */
 	simulated_execution_result_t simulated_result = simulate_conditional_move_given_flags(conditional_move_statement, comes_from_fp_comparison, flags.flag_register);
+	instruction_t* new_assignment = NULL;
 	switch(simulated_result.result_type){
+		/**
+		 * Variable result will have us creating an assignment instruction
+		 */
 		case RESULT_TYPE_VAR: {
+			new_assignment = emit_assignment_instruction(conditional_move_statement->operands.oir.assignee,
+														simulated_result.value.variable_value,
+														conditional_move_statement->line_number);
 			break;
 		}
 
+		/**
+		 * Constant result will have us creating a constant assignment
+		 */
 		case RESULT_TYPE_CONST: {
+			new_assignment = emit_assignment_with_const_instruction(conditional_move_statement->operands.oir.assignee,
+																	simulated_result.value.constant_value,
+																	conditional_move_statement->line_number);
 			break;
 		}
 
@@ -9402,9 +9415,7 @@ static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditiona
 			trigger_ice_panic("Simulation of conditional move failed");
 			return FALSE;
 	   	}
-
 	}
-
 
 	//TODO
 	return FALSE;
