@@ -17,14 +17,14 @@
  * and a boolean denoting whether a simulation was even possible. If
  * the simulation was not possible, the flags register is junk
  */
-typedef struct simulated_execution_result_t simulated_execution_result_t;
-struct simulated_execution_result_t{
+typedef struct simulated_flags_t simulated_flags_t;
+struct simulated_flags_t{
 	RFLAGS_t flag_register;
 	int32_t simulated_value;
 	u_int8_t simulation_possible;
 };
 
-#define BLANK_SIMULATED_EXECUTION_RESULT (simulated_execution_result_t){{0}, 0, FALSE}
+#define BLANK_SIMULATED_FLAGS (simulated_flags_t){{0}, 0, FALSE}
 
 /**
  * Simulate the execution of the given instruction. The simulation will not return the actual value result, instead
@@ -33,7 +33,7 @@ struct simulated_execution_result_t{
  *
  * There is no guarantee that an instruction passed into this simulator can be simulated
  */
-simulated_execution_result_t simulate_instruction_flags_after_execution(instruction_t* instruction);
+simulated_flags_t simulate_instruction_flags_after_execution(instruction_t* instruction);
 
 /**
  * Simulate the value of an offset-adjusted input using the given variable and the given offset. This is intended
@@ -41,7 +41,7 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
  * the given variable cannot be found in the block, then this simulation is not possible. There is no guarantee that
  * any set of values passed into the simulator can be simulated
  */
-simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset);
+simulated_flags_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset);
 
 /**
  * Simulate the execution of an indirect jump statement given the integer value of the input. In the event that the
