@@ -9375,7 +9375,7 @@ static u_int8_t eliminate_branch_if_possible(instruction_t* branch_statement){
 	 * for this given branch statement. There is now a chance that we can cheaply determine
 	 * whether or not we know what path this branch will always take
 	 */
-	simulated_execution_result_t simulation_result = simulate_instruction_flags_after_execution(flag_setting_statement);
+	simulated_flags_t simulation_result = simulate_instruction_flags_after_execution(flag_setting_statement);
 
 	/**
 	 * If we find that it's impossible to simulate this bail out now, returning FALSE so that
@@ -9488,7 +9488,7 @@ static u_int8_t eliminate_indirect_jump_if_possible(instruction_t* indirect_jump
 	 * the switch input after the given offset. If we are not able to simulate this(quite common),
 	 * then we just return FALSE now
 	 */
-	simulated_execution_result_t input_simulation_result = simulate_value_after_offset_adjustment(block, relies_on, offset);
+	simulated_flags_t input_simulation_result = simulate_value_after_offset_adjustment(block, relies_on, offset);
 	if(input_simulation_result.simulation_possible == FALSE){
 		return FALSE;
 	}

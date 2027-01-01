@@ -13,6 +13,16 @@
 #include <sys/types.h>
 
 /**
+ * Simple enum for distinguishing between types
+ */
+typedef enum {
+	RESULT_TYPE_NONE,
+	RESULT_TYPE_CONST,
+	RESULT_TYPE_VAR,
+} simulated_execution_result_type_t;
+
+
+/**
  * A simluated execution returns the flag register after execution
  * and a boolean denoting whether a simulation was even possible. If
  * the simulation was not possible, the flags register is junk
@@ -24,7 +34,22 @@ struct simulated_flags_t{
 	u_int8_t simulation_possible;
 };
 
+/**
+ * For simulating conditional moves we won't be returning a block but rather
+ * a constant or variable result
+ */
+typedef struct simulated_execution_result_t simulated_execution_result_t;
+struct simulated_execution_result_t {
+	union {
+		three_addr_var_t* variable_value;
+		three_addr_const_t* constant_value;
+	} value;
+
+	simulated_execution_result_type_t result_type;
+};
+
 #define BLANK_SIMULATED_FLAGS (simulated_flags_t){{0}, 0, FALSE}
+#define BLANK_SIMULATED_EXECUTION_RESULT (simulated_execution_result_t){{NULL}, RESULT_TYPE_NONE}
 
 /**
  * Simulate the execution of the given instruction. The simulation will not return the actual value result, instead
