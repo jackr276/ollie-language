@@ -2103,6 +2103,7 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 	 */
 	conditional_movement_type_t move_type = conditional_move_statement->movement_type;
 	u_int8_t selected_true_value = FALSE;
+	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
 
 	switch(move_type){
 		/**
@@ -2312,12 +2313,34 @@ static inline simulated_execution_result_t simulate_conditional_move_without_par
 		 */
 		default: {
 			trigger_ice_panic("Invalid conditional move type encountered in simulator");
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return result;
 		}
-
 	}
-}
 
+	/**
+	 * If we selected the true value, then the only option is a variable as it always
+	 * comes from operand1
+	 */
+	if(selected_true_value == TRUE){
+		result.result_type = RESULT_TYPE_VAR;
+		result.value.variable_value = conditional_move_statement->operands.oir.operand1;
+
+	/**
+	 * If we selected the false value, then we have 2 options. We could be returning
+	 * a variable or a constant based on what is in that slot
+	 */
+	} else {
+		if(conditional_move_statement->operands.oir.constant_operand == NULL){
+			result.result_type = RESULT_TYPE_VAR;
+			result.value.variable_value = conditional_move_statement->operands.oir.operand1;
+		} else {
+			result.result_type = RESULT_TYPE_CONST;
+			result.value.constant_value = conditional_move_statement->operands.oir.constant_operand;
+		}
+	}
+
+	return result;
+}
 
 
 /**
@@ -2330,7 +2353,7 @@ simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t
 	 * on an FP comparison and need to consider parity
 	 */
 	if(comes_from_fp_comparison == FALSE){
-		return simulate_conditional_move_without_parity_consideration(conditional_move_statement, flags);
+		return simulate_conditional_move_without_parity_consideration(conditional_move_statement, &flags);
 	} else {
 		return simulate_conditional_move_with_parity_consideration(conditional_move_statement, flags);
 	}
