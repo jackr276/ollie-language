@@ -224,11 +224,11 @@ static search_result_t search_for_variable_assignment_in_block(instruction_t* st
  *
  * Integer subtraction(subX) will set: CF, OF, SF, ZF, AF, PF
  */
-static simulated_execution_result_t simulate_flags_from_subtraction_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
+static simulated_flags_t simulate_flags_from_subtraction_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
+	simulated_flags_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -343,11 +343,11 @@ static simulated_execution_result_t simulate_flags_from_subtraction_with_constan
  *
  * Integer addition(addX) will set: CF, OF, SF, ZF, AF, PF
  */
-static simulated_execution_result_t simulate_flags_from_addition_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
+static simulated_flags_t simulate_flags_from_addition_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
+	simulated_flags_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -463,11 +463,11 @@ static simulated_execution_result_t simulate_flags_from_addition_with_constants(
  *
  * NOTE: bitwise AND can also be used to represent the TEST command in this context
  */
-static simulated_execution_result_t simulate_flags_from_bitwise_and_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
+static simulated_flags_t simulate_flags_from_bitwise_and_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
+	simulated_flags_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -534,11 +534,11 @@ static simulated_execution_result_t simulate_flags_from_bitwise_and_with_constan
  *
  * Bitwise OR will set: SF, ZF, PF
  */
-static simulated_execution_result_t simulate_flags_from_bitwise_or_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
+static simulated_flags_t simulate_flags_from_bitwise_or_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
+	simulated_flags_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -604,11 +604,11 @@ static simulated_execution_result_t simulate_flags_from_bitwise_or_with_constant
  *
  * Bitwise XOR will set: SF, ZF, PF
  */
-static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
+static simulated_flags_t simulate_flags_from_bitwise_xor_with_constants(u_int64_t raw_constant1, u_int64_t raw_constant2, generic_type_t* operand_type){
 	/**
 	 * Initialize our results. If we get here then we know that this is going to work
 	 */
-	simulated_execution_result_t execution_result = {{0}, 0, TRUE};
+	simulated_flags_t execution_result = {{0}, 0, TRUE};
 
 	/**
 	 * Get the actual operand bit width and then create an appropriate mask
@@ -688,8 +688,8 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_constan
  *
  * Bitwise XOR will set: SF, ZF, PF
  */
-static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_identical_operands(){
-	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+static simulated_flags_t simulate_flags_from_bitwise_xor_with_identical_operands(){
+	simulated_flags_t result = BLANK_SIMULATED_FLAGS;
 
 	/**
 	 * Flag that this was possible, and set both the zero flag and parity flags
@@ -720,8 +720,8 @@ static simulated_execution_result_t simulate_flags_from_bitwise_xor_with_identic
  *
  * Integer subtraction(subX/cmpX) will set: CF, OF, SF, ZF, AF, PF
  */
-static simulated_execution_result_t simulate_flags_from_integer_subtraction_with_identical_operands(){
-	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+static simulated_flags_t simulate_flags_from_integer_subtraction_with_identical_operands(){
+	simulated_flags_t result = BLANK_SIMULATED_FLAGS;
 
 	/**
 	 * Flag that this was possible, then set the zero and parity flags
@@ -755,8 +755,8 @@ static simulated_execution_result_t simulate_flags_from_integer_subtraction_with
  * 		pf = 0
  * 		cf = 0
  */
-static simulated_execution_result_t simulate_flags_from_f32_constant_comparison(float constant1, float constant2){
-	simulated_execution_result_t result = {{0}, 0, TRUE};
+static simulated_flags_t simulate_flags_from_f32_constant_comparison(float constant1, float constant2){
+	simulated_flags_t result = {{0}, 0, TRUE};
 
 	/**
 	 * Case 1: if either values is not a number, we set all 3 flags
@@ -813,8 +813,8 @@ static simulated_execution_result_t simulate_flags_from_f32_constant_comparison(
  * 		pf = 0
  * 		cf = 0
  */
-static simulated_execution_result_t simulate_flags_from_f64_constant_comparison(double constant1, double constant2){
-	simulated_execution_result_t result = {{0}, 0, TRUE};
+static simulated_flags_t simulate_flags_from_f64_constant_comparison(double constant1, double constant2){
+	simulated_flags_t result = {{0}, 0, TRUE};
 
 	/**
 	 * Case 1: if either values is not a number, we set all 3 flags
@@ -856,7 +856,7 @@ static simulated_execution_result_t simulate_flags_from_f64_constant_comparison(
  * the statement, and then will call out to the appropriate simulation method based on whether or not we're
  * dealing with a floating point or general purpose value
  */
-static simulated_execution_result_t simulate_test_if_not_zero_flags_after_execution(instruction_t* instruction){
+static simulated_flags_t simulate_test_if_not_zero_flags_after_execution(instruction_t* instruction){
 	/**
 	 * Extract the operand type from the type storage area
 	 */
@@ -885,7 +885,7 @@ static simulated_execution_result_t simulate_test_if_not_zero_flags_after_execut
 		 * nothing with this
 		 */
 		if(search_result.result_type != SEARCH_RESULT_TYPE_CONST){
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return BLANK_SIMULATED_FLAGS;
 		}
 
 		/**
@@ -947,7 +947,7 @@ static simulated_execution_result_t simulate_test_if_not_zero_flags_after_execut
  * not are just checking to see if the value is zero or not. As such, we really
  * only need to check if we have a zero here
  */
-simulated_execution_result_t simulate_logical_not_flags_after_execution(instruction_t* instruction){
+simulated_flags_t simulate_logical_not_flags_after_execution(instruction_t* instruction){
 	/**
 	 * First extract the logical not operand and search for it's assignment
 	 * within the block
@@ -962,7 +962,7 @@ simulated_execution_result_t simulate_logical_not_flags_after_execution(instruct
 	 * nothing with this
 	 */
 	if(search_result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
+		return BLANK_SIMULATED_FLAGS;
 	}
 
 	/**
@@ -1014,7 +1014,7 @@ simulated_execution_result_t simulate_logical_not_flags_after_execution(instruct
  * NOTE: floating point negation should never actually be used to set flags. In the event that 
  * we encounter a floating point negation that is supposedly setting flags here, we will panic
  */
-static simulated_execution_result_t simulate_negation_flags_after_execution(instruction_t* instruction){
+static simulated_flags_t simulate_negation_flags_after_execution(instruction_t* instruction){
 	/**
 	 * First extract the negation operand and its type. In the event that we have
 	 * a floating point operand we will panic
@@ -1030,7 +1030,7 @@ static simulated_execution_result_t simulate_negation_flags_after_execution(inst
 	 */
 	search_result_t search_result = search_for_variable_assignment_in_block(instruction, logical_not_operand);
 	if(search_result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
+		return BLANK_SIMULATED_FLAGS;
 	}
 
 	/**
@@ -1125,7 +1125,7 @@ static inline generic_type_t* get_destination_type_for_binary_operation_instruct
  * NOTE: we will only do this for binary operations that do set flags. If we encounter a binary operation
  * that does not set flags we will panic
  */
-static simulated_execution_result_t simulate_binary_operation_flags_after_execution(instruction_t* instruction){
+static simulated_flags_t simulate_binary_operation_flags_after_execution(instruction_t* instruction){
 	/**
 	 * Extract the first operand and get the type that we're after
 	 */
@@ -1287,7 +1287,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 			default: {
 				sprintf(compiler_error_info, "Operator %s does not set branch actionable flags and is therefore invalid for simulation", operator_token_to_string(instruction->op));
 				trigger_ice_panic(compiler_error_info);
-				return BLANK_SIMULATED_EXECUTION_RESULT;
+				return BLANK_SIMULATED_FLAGS;
 			}
 		}
 
@@ -1301,7 +1301,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 		 * due to the possibility of NaN that we cannot account for here
 		 */
 		if(IS_FLOATING_POINT(operand_type) == TRUE){
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return BLANK_SIMULATED_FLAGS;
 		}
 
 		/**
@@ -1329,7 +1329,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 			if(instruction->memory_access_type == NO_MEMORY_ACCESS){
 				second_operand = instruction->operands.oir.operand2;
 			} else {
-				return BLANK_SIMULATED_EXECUTION_RESULT;
+				return BLANK_SIMULATED_FLAGS;
 			}
 		}
 
@@ -1338,7 +1338,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 		 * that we are able to do
 		 */
 		if(variables_equal(first_operand, second_operand) == FALSE){
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return BLANK_SIMULATED_FLAGS;
 		}
 
 		/**
@@ -1387,7 +1387,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
 			 * 	try to simulate this
 			 */
 			default: {
-				return BLANK_SIMULATED_EXECUTION_RESULT;
+				return BLANK_SIMULATED_FLAGS;
 			}
 		}
 	}
@@ -1402,7 +1402,7 @@ static simulated_execution_result_t simulate_binary_operation_flags_after_execut
  * NOTE: we will only do this for binary operations that do set flags. If we encounter a binary operation
  * that does not set flags we will panic
  */
-static simulated_execution_result_t simulate_binary_operation_with_constant_flags_after_execution(instruction_t* instruction){
+static simulated_flags_t simulate_binary_operation_with_constant_flags_after_execution(instruction_t* instruction){
 	/**
 	 * Extract the first operand and determine the overall operand type for this instruction
 	 */
@@ -1415,7 +1415,7 @@ static simulated_execution_result_t simulate_binary_operation_with_constant_flag
 	 */
 	search_result_t op1_result = search_for_variable_assignment_in_block(instruction, operand1);
 	if(op1_result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
+		return BLANK_SIMULATED_FLAGS;
 	}
 
 	/**
@@ -1543,7 +1543,7 @@ static simulated_execution_result_t simulate_binary_operation_with_constant_flag
 		default: {
 			sprintf(compiler_error_info, "Operator %s does not set branch actionable flags and is therefore invalid for simulation", operator_token_to_string(instruction->op));
 			trigger_ice_panic(compiler_error_info);
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return BLANK_SIMULATED_FLAGS;
 		}
 	}
 }
@@ -1556,7 +1556,7 @@ static simulated_execution_result_t simulate_binary_operation_with_constant_flag
  *
  * There is no guarantee that an instruction passed into this simulator can be simulated
  */
-simulated_execution_result_t simulate_instruction_flags_after_execution(instruction_t* instruction){
+simulated_flags_t simulate_instruction_flags_after_execution(instruction_t* instruction){
 	/**
 	 * We will go based on the statement type and make call outs as appropriate. Note
 	 * that not all statements can be simulated. If it's not in our predetermined list
@@ -1588,7 +1588,7 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
 		 * simulated execution result
 		 */
 		default: {
-			return BLANK_SIMULATED_EXECUTION_RESULT;
+			return BLANK_SIMULATED_FLAGS;
 		}
 	}
 }
@@ -1600,14 +1600,14 @@ simulated_execution_result_t simulate_instruction_flags_after_execution(instruct
  * the given variable cannot be found in the block, then this simulation is not possible. There is no guarantee that
  * any set of values passed into the simulator can be simulated
  */
-simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset){
+simulated_flags_t simulate_value_after_offset_adjustment(basic_block_t* basic_block, three_addr_var_t* variable, int32_t offset){
 	/**
 	 * Search for our variable assignment inside of this given block. If it is not a constant assignment then
 	 * this simulation is impossible and we will return as such
 	 */
 	search_result_t result = search_for_variable_assignment_in_block(basic_block->exit_statement, variable);
 	if(result.result_type != SEARCH_RESULT_TYPE_CONST){
-		return BLANK_SIMULATED_EXECUTION_RESULT;
+		return BLANK_SIMULATED_FLAGS;
 	}
 
 	/**
@@ -1616,7 +1616,7 @@ simulated_execution_result_t simulate_value_after_offset_adjustment(basic_block_
 	 */
 	int32_t constant_value = result.result.constant->constant_value.signed_integer_constant;
 	constant_value -= offset;
-	return (simulated_execution_result_t){{0}, constant_value, TRUE};
+	return (simulated_flags_t){{0}, constant_value, TRUE};
 }
 
 
