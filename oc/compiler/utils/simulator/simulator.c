@@ -2487,8 +2487,8 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		 * MOVE_LE/MOVE_BE behaves differently for floating point based on whether
 		 * or not our logical TRUE matches our physical TRUE or not
 		 */
-		case BRANCH_LE:
-		case BRANCH_BE: {
+		case MOVE_LE:
+		case MOVE_BE: {
 			/**
 			 * For a regular move LE, our physical TRUE is also our logical TRUE. For this reason
 			 * we'll want any NaN's to select the physical FALSE value. Since a NaN would set
@@ -2531,8 +2531,8 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		 *
 		 * Condition(to select physical TRUE value): PF == 1 || ZF == 0
 		 */
-		case BRANCH_NE:
-		case BRANCH_NZ: {
+		case MOVE_NE:
+		case MOVE_NZ: {
 			if((get_parity_flag(flags) == 1) || (get_zero_flag(flags) == 0)){
 				selected_true_value = TRUE;
 			} else {
@@ -2543,36 +2543,34 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		}
 
 		/**
-		 * For regular equals branches, we need to do parity checking because like with the
+		 * For regular equals seelction, we need to do parity checking because like with the
 		 * not equals case, NaN != <anything>. In the event that we do see the parity flag
-		 * checked we'll need to jump to the physical else condition. We'll jump to true if they are
-		 * equal. Since the parity conditions match up for both inverse branching(jump to physical else,
-		 * logical if) and normal branching(jump to physical else, logical else), we don't need
+		 * checked we'll need to select the physical FALSE value. We'll select TRUE if they are
+		 * equal. Since the parity conditions match up for both inverse selection(select physical FALSE,
+		 * logical TRUe) and normal selection(select physical FALSE, logical FALSE), we don't need
 		 * to add any special logic here
 		 *
-		 * Condition(to jump to phyiscal if block): PF == 0 && ZF == 1
+		 * Condition(to select physical TRUE value): PF == 0 && ZF == 1
 		 */
-		case BRANCH_E:
-		case BRANCH_Z: {
-			if((get_parity_flag(&flags) == 0) && (get_zero_flag(&flags) == 1)) {
-				return if_block;
+		case MOVE_E:
+		case MOVE_Z: {
+			if((get_parity_flag(flags) == 0) && (get_zero_flag(flags) == 1)) {
+				selected_true_value = TRUE;
 			} else {
-				return else_block;
+				selected_true_value = FALSE;
 			}
+
+			break;
 		}
 
 		/**
-		 * Any unrecognized branch should be a panic on our part
+		 * Any unrecognized move should be a panic on our part
 		 */
 		default: {
-			trigger_ice_panic("Invalid branch type encountered in simulator");
-			return NULL;
+			trigger_ice_panic("Unrecognized conditional movement type encountered in simulator");
+			return result;
 		}
 	}
-
-
-	//TODO
-
 
 	/**
 	 * If we selected the true value, then the only option is a variable as it always
