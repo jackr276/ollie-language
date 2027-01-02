@@ -9312,9 +9312,8 @@ static inline void remove_all_phi_parameters_with_given_block(basic_block_t* tar
  */
 static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditional_move_statement){
 	/**
-	 * Extract the block and the variable that we explicitly rely on
+	 * Extract the variable that we rely on. This will be important later
 	 */
-	basic_block_t* block = conditional_move_statement->block_contained_in;
 	three_addr_var_t* relies_on = conditional_move_statement->relies_on;
 
 	/**
