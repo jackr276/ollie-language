@@ -2356,8 +2356,212 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 	 * 	selected_true_value == FALSE -> extract the value from either operand2 or constant_operand
 	 */
 	conditional_movement_type_t move_type = conditional_move_statement->movement_type;
+	branch_category_t branch_category = conditional_move_statement->branch_info.branch_category;
 	u_int8_t selected_true_value = FALSE;
 	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+
+	switch(move_type){
+		/**
+		 * MOVE_A/MOVE_G behaves differently for floating point based on whether
+		 * or not our logical TRUE matches our physical TRUE or not
+		 */
+		case MOVE_A:
+		case MOVE_G: {
+			/**
+			 * For moving above without an inverted branch, we do *NOT* need to add
+			 * parity checking because a NaN will set the CF=1, and the move will select
+			 * to the physical ELSE value, which in this normal case is also the logical
+			 * ELSE value 
+			 * 	
+			 * Condition(to select phyiscal TRUE value): CF == 0 && ZF == 0
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_carry_flag(flags) == 0) && (get_zero_flag(flags) == 0)){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			
+			/**
+			 * For moving above *WITH* an inverted branch, we *DO* need to add parity
+			 * checking becasue a we want to consider the NaN as a false path. NaN is not
+			 * ever greater than anything else. However, our "false" path here is actually
+			 * the physical TRUE value because it is an inverse branch, so we'll want the parity
+			 * to take us to the physical TRUE value, which is the logical else VALUE
+			 *
+			 * Condition(to select physical TRUE value): PF == 1 || (CF == 0 && ZF == 0)
+			 */
+			} else {
+				if((get_parity_flag(flags) == 1) || ((get_carry_flag(flags) == 0) && (get_zero_flag(flags) == 0))){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			}
+
+			break;
+		}
+
+		/**
+		 * BRANCH_AE/BRANCH_GE behaves differently for floating point based on whether
+		 * or not our logical if matches our physical if block or not
+		 */
+		case BRANCH_AE:
+		case BRANCH_GE: {
+			/**
+			 * For branching *WITHOUT* an inverted branch, we *DO NOT* need to add
+			 * a parity check. We want a NaN to go to the logical else, which is also
+			 * the physical else in this case, and since a NaN sets CF=1, this branch
+			 * goes to the else block already
+			 * 	
+			 * Condition(to jump to phyiscal if block): CF == 0 
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if(get_carry_flag(&flags) == 0){
+					return if_block;
+				} else {
+					return else_block;
+				}
+
+			/**
+			 * For branching with an inverted branch, we *DO* need to add a parity
+			 * check that will have us jump to the physical if(logical else in this case).
+			 * Since NaN sets CF=1, if we do not have this parity check, a NaN will send
+			 * us to the physical else(logical if) in this case
+			 *
+			 * Condition(jump to physical if block): PF == 1 || CF == 0
+			 */
+			} else {
+				if((get_parity_flag(&flags) == 1) || (get_carry_flag(&flags) == 0)){
+					return if_block;
+				} else {
+					return else_block;
+				}
+			}
+		}
+
+		/**
+		 * BRANCH_L/BRANCH_B behaves differently for floating point based on whether
+		 * or not our logical if matches our physical if block or not
+		 */
+		case BRANCH_L:
+		case BRANCH_B: {
+			/**
+			 * For branching below without an inverse branch, our logical else matches our
+			 * physical else. However, we *DO* still need to add a parity check because
+			 * if we have a NaN operand, it will set CF=1, and this would cause us to jump
+			 * to the physical if(logical if as well) on a NaN incorrectly. Since the physical
+			 * else is our logical else, our parity check will jump to else 
+			 *
+			 * Condition(to jump to phyiscal if block): PF == 0 && CF == 1
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_parity_flag(&flags) == 0) && (get_carry_flag(&flags) == 1)){
+					return if_block;
+				} else {
+					return else_block;
+				}
+
+			/**
+			 * For branching below with an inverse branch, our logical else is
+			 * our physical if. Since NaN should always take the logical false
+			 * path, we need to add a parity jump to the physical if block
+			 * to account for the different logic
+			 *
+			 * Condition(to jump to physical if block): PF == 1 || CF == 1
+			 */
+			} else {
+				if((get_parity_flag(&flags) == 1) || (get_carry_flag(&flags) == 1)){
+					return if_block;
+				} else {
+					return else_block;
+				}
+			}
+		}
+
+		/**
+		 * BRANCH_L/BRANCH_B behaves differently for floating point based on whether
+		 * or not our logical if matches our physical if block or not
+		 */
+		case BRANCH_LE:
+		case BRANCH_BE: {
+			/**
+			 * For a regular branch, our physical if is also our logical if. For this reason
+			 * we'll want any NaN's to jump to the physical else. Since a NaN would set
+			 * the CF=1, we will need to add a parity check beforehand that takes us
+			 * to the else in the event that the PF is set
+			 *
+			 * Condition(to jump to phyiscal if block): PF == 0 && (CF == 1 || ZF == 1)
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_parity_flag(&flags) == 0) && ((get_carry_flag(&flags) == 1) || (get_zero_flag(&flags) == 1))){
+					return if_block;
+				} else {
+					return else_block;
+				}
+
+			/**
+			 * For an inverse branch, our physical if is our logical else. For this reason
+			 * we'll want any NaN's to jump to the physical if. For this reason, we'll
+			 * add a parity check right beforehand to account for the NaN case
+			 *
+			 * Condition(to jump to phyiscal if block): PF == 1 || (CF == 1 || ZF == 1)
+			 */
+			} else {
+				if((get_parity_flag(&flags) == 1) || ((get_carry_flag(&flags) == 1) || (get_zero_flag(&flags) == 1))){
+					return if_block;
+				} else {
+					return else_block;
+				}
+			}
+		}
+
+		/**
+		 * For not equals or not zero branches, we do need to do parity checking because we consider
+		 * a NaN to never be equal with anything else. In Ollie, NaN != <anything>, so if the parity
+		 * flag is set we'll need to jump to the if block. We'll also jump to true if we're not equal.
+		 * Since the parity conditions match up for both inverse branching(jump to physical if, logical else)
+		 * and normal branching(jump to physical if, logical if), we don't need any special logic for this
+		 *
+		 * Condition(to jump to phyiscal if block): PF == 1 || ZF == 0
+		 */
+		case BRANCH_NE:
+		case BRANCH_NZ: {
+			if((get_parity_flag(&flags) == 1) || (get_zero_flag(&flags) == 0)){
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * For regular equals branches, we need to do parity checking because like with the
+		 * not equals case, NaN != <anything>. In the event that we do see the parity flag
+		 * checked we'll need to jump to the physical else condition. We'll jump to true if they are
+		 * equal. Since the parity conditions match up for both inverse branching(jump to physical else,
+		 * logical if) and normal branching(jump to physical else, logical else), we don't need
+		 * to add any special logic here
+		 *
+		 * Condition(to jump to phyiscal if block): PF == 0 && ZF == 1
+		 */
+		case BRANCH_E:
+		case BRANCH_Z: {
+			if((get_parity_flag(&flags) == 0) && (get_zero_flag(&flags) == 1)) {
+				return if_block;
+			} else {
+				return else_block;
+			}
+		}
+
+		/**
+		 * Any unrecognized branch should be a panic on our part
+		 */
+		default: {
+			trigger_ice_panic("Invalid branch type encountered in simulator");
+			return NULL;
+		}
+	}
+
 
 	//TODO
 
