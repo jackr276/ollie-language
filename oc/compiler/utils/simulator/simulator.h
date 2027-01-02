@@ -82,4 +82,10 @@ basic_block_t* simulate_indirect_jump_execution(instruction_t* indirect_jump_sta
  */
 basic_block_t* simulate_branch_execution_given_flags(instruction_t* branch_statement, u_int8_t comes_from_fp_comparison, RFLAGS_t flags);
 
+/**
+ * Given the flags at the time of conditional move execution, determine what value the given conditional move will always select. This
+ * will always return a valid variable or constant, because the conditional move must always execute in a way that gives back one value
+ */
+simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t* conditional_move_statement, u_int8_t comes_from_fp_comparison, RFLAGS_t flags);
+
 #endif /* OIR_SIMULATOR_H */

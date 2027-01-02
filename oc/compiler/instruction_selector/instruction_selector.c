@@ -9303,6 +9303,130 @@ static inline void remove_all_phi_parameters_with_given_block(basic_block_t* tar
 
 
 /**
+ * Convert the given conditional move statement into a regular assignment expression in the event
+ * that we are able to trace our way up the block and determine the state of the flags that this
+ * move statement relies on.
+ *
+ * NOTE: this function returns TRUE if the conditional move could be converted into an assignment
+ * and FALSE if it could not. We assume that most of these will not be convertible
+ */
+static u_int8_t eliminate_conditional_move_if_possible(instruction_t* conditional_move_statement){
+	/**
+	 * Extract the variable that we rely on. This will be important later
+	 */
+	three_addr_var_t* relies_on = conditional_move_statement->relies_on;
+
+	/**
+	 * We will now use the cursor to trace our way up the block and attempt
+	 * to find the "relies_on" statement that is setting the flags. We should
+	 * always be able to find this, and will panic the compiler if we cannot
+	 * or if we find something else that clobbers flags along the way
+	 */
+	instruction_t* cursor = conditional_move_statement->previous_statement;
+	instruction_t* flag_setting_statement = NULL;
+	while(cursor != NULL){
+		/**
+		 * If these two values are equal then we are all set, and we can jump
+		 * out of the search at this point
+		 */
+		if(variables_equal(cursor->operands.oir.assignee, relies_on) == TRUE){
+			flag_setting_statement = cursor;
+			break;
+		}
+
+		/**
+		 * Fail case - we have an instruction that clobbers condition codes but
+		 * it's not what we rely on. This is a sign of a big issue and should
+		 * result in a panic
+		 */
+		if(does_OIR_statement_alter_flags(cursor) == TRUE){
+			trigger_ice_panic("RFLAGS register trampling detected in conditional move reduction");
+		}
+
+		cursor = cursor->previous_statement;
+	}
+
+	/**
+	 * Fail case - we searched the whole block and never found anything that sets flags.
+	 * This again is a sign of a large issue and will be a panic
+	 */
+	if(flag_setting_statement == NULL){
+		trigger_ice_panic("Unable to find flag setting statement within block for conditional move statement");
+	}
+
+	/**
+	 * Final fail case - we found it but this statement does not set flags at all. This
+	 * means that the conditional move is at the mercy of whatever other statements set
+	 * flags before this and is therefore invalid
+	 */
+	if(does_OIR_statement_set_branch_eligible_flags(flag_setting_statement) == FALSE){
+		trigger_ice_panic("Conditional move was found to rely on non-flag setting statement");
+	}
+
+	/**
+	 * Determine off the bat whether or not this statement uses floating point comparison. This
+	 * will be important for simulating the CMOVE later on
+	 */
+	u_int8_t comes_from_fp_comparison = does_statement_use_fp_comparison(flag_setting_statement);
+
+	/**
+	 * Now we will simulate the execution of this flag setting statement if possible. The simulator
+	 * will take care of all of this. If it is not possible to simulate(we expect that to happen most
+	 * of the time), then we will just get out now
+	 */
+	simulated_flags_t flags = simulate_instruction_flags_after_execution(flag_setting_statement);	
+	if(flags.simulation_possible == FALSE){
+		return FALSE;
+	}
+
+	/**
+	 * We're now able to simulate the result using everything that we've predetermined. Then based
+	 * on the given result's type we will create the appropriate assignment instruction
+	 */
+	simulated_execution_result_t simulated_result = simulate_conditional_move_given_flags(conditional_move_statement, comes_from_fp_comparison, flags.flag_register);
+	instruction_t* new_assignment = NULL;
+	switch(simulated_result.result_type){
+		/**
+		 * Variable result will have us creating an assignment instruction
+		 */
+		case RESULT_TYPE_VAR: {
+			new_assignment = emit_assignment_instruction(conditional_move_statement->operands.oir.assignee,
+														simulated_result.value.variable_value,
+														conditional_move_statement->line_number);
+			break;
+		}
+
+		/**
+		 * Constant result will have us creating a constant assignment
+		 */
+		case RESULT_TYPE_CONST: {
+			new_assignment = emit_assignment_with_const_instruction(conditional_move_statement->operands.oir.assignee,
+																	simulated_result.value.constant_value,
+																	conditional_move_statement->line_number);
+			break;
+		}
+
+		/**
+		 * This somehow failed which should be impossible by this stage in the pipeline, so
+		 * panic and get out 
+		 */
+		case RESULT_TYPE_NONE: {
+			trigger_ice_panic("Simulation of conditional move failed");
+			return FALSE;
+	   	}
+	}
+
+	/**
+	 * Now that we're done, we can insert the new assignment and remove the old
+	 * conditional move expression entirely
+	 */
+	insert_instruction_before_given(new_assignment, conditional_move_statement);
+	delete_statement(conditional_move_statement);
+	return TRUE;
+}
+
+
+/**
  * Eliminate the given branch if possible. To do this, we'll need to trace up
  * the block to find the statement that this branch "relies on". If we are able
  * to prove what flags that statement will set via a simulation, then we will
@@ -9575,8 +9699,12 @@ static inline u_int8_t eliminate_control_flow_in_function(dynamic_array_t* funct
 			instruction_t* next_statement = cursor->next_statement;
 
 			switch(cursor->statement_type){
+				/**
+				 * Let the helper determine if we are able to convert this conditional
+				 * move statement into a regular move statement via flags simulation
+				 */
 				case THREE_ADDR_CODE_CONDITIONAL_MOVEMENT_STMT: {
-					//TODO
+					elimination_occurred |= eliminate_conditional_move_if_possible(cursor);
 					break;
 				}
 

@@ -6,6 +6,7 @@
 #include "simulator.h"
 #include "../../instruction/instruction.h"
 #include <math.h>
+#include <sys/select.h>
 #include <sys/types.h>
 
 /**
@@ -2085,5 +2086,530 @@ basic_block_t* simulate_branch_execution_given_flags(instruction_t* branch_state
 		return simulate_branch_without_parity_consideration(branch_statement, flags);
 	} else {
 		return simulate_branch_with_parity_consideration(branch_statement, flags);
+	}
+}
+
+
+/**
+ * Simulate a conditional move statement without any consideration given to the parity flag. The underlying flag requirements
+ * for this are the exact same as for branching. The only difference now is that we're returning either a variable or a constant
+ * (our OIR allows for constants in the else category) and will need to adjust to suite that
+ */
+static inline simulated_execution_result_t simulate_conditional_move_without_parity_consideration(instruction_t* conditional_move_statement, RFLAGS_t* flags){
+	/**
+	 * Extract the move type and maintain a flag as to whether or not
+	 * we selected the true path. This means the following:
+	 * 	selected_true_value == TRUE -> extract the value from operand1
+	 * 	selected_true_value == FALSE -> extract the value from either operand2 or constant_operand
+	 */
+	conditional_movement_type_t move_type = conditional_move_statement->movement_type;
+	u_int8_t selected_true_value = FALSE;
+	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+
+	switch(move_type){
+		/**
+		 * Move if not equal looks at the zero flag exclusively
+		 *
+		 * Condition to select the TRUE value: ZF == 0
+		 */
+		case MOVE_NE: {
+			if(get_zero_flag(flags) == 0){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Move if equal looks at the zero flag exclusively
+		 *
+		 * Condition to select the TRUE value: ZF == 1
+		 */
+		case MOVE_E: {
+			if(get_zero_flag(flags) == 1){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Move if not zero looks at the zero flag exclusively
+		 *
+		 * Condition to select the TRUE value: ZF == 0
+		 */
+		case MOVE_NZ: {
+			if(get_zero_flag(flags) == 0){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Move if zero looks at the zero flag exclusively
+		 *
+		 * Condition to select the TRUE value: ZF == 1
+		 */
+		case MOVE_Z: {
+			if(get_zero_flag(flags) == 1){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Signed move less than - select the TRUE value when the subtraction result's
+		 * sign is different from the signed overflow flag. This means that we've
+		 * either had no overflow and a negative result or overflow and a positive
+		 * result, meaning that the first operand is less than the second
+		 *
+		 * Condition to select the TRUE value: SF != OF
+		 */
+		case MOVE_L: {
+			if(get_sign_flag(flags) != get_overflow_flag(flags)){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Signed move less than or equal - select the TRUE value when the subtraction result's
+		 * sign is different from the signed overflow flag *OR* when the zero flag has
+		 * been set. This means that we've  either had no overflow and a negative result
+		 * or overflow and a positive result, meaning that the first operand is less than 
+		 * the second, or we just have the zero flag set meaning that they're equal
+		 *
+		 * Condition to select the TRUE value: ZF == 1 || (SF != OF)
+		 */
+		case MOVE_LE: {
+			if((get_zero_flag(flags) == 1) || (get_sign_flag(flags) != get_overflow_flag(flags))){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Unsigned move if below - select the TRUE value when the carry flag has been set, indicating
+		 * an unsigned overflow in the subtraction process which means that the first operand
+		 * is smaller than the second
+		 *
+		 * Condition to select the TRUE value: CF == 1
+		 */
+		case MOVE_B: {
+			if(get_carry_flag(flags) == 1){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Unsigned move if below or equal - select the TRUE value when the carry flag has been set, indicating
+		 * an unsigned overflow in the subtraction process which means that the first operand
+		 * is smaller than the second, *OR* when the zero flag has been set indicating equality
+		 *
+		 * Condition to select the TRUE value: CF == 1 || ZF == 1
+		 */
+		case MOVE_BE: {
+			if((get_carry_flag(flags) == 1) || (get_zero_flag(flags) == 1)){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Signed move when greater will execute when the sign flag and the overflow
+		 * flag are equal *AND* the zero flag is unset. When the sign and overflow flags
+		 * are equal, it means that either the result is positive and there was no overflow
+		 * *OR* the result was negative and there was overflow, both meaning that the first
+		 * operand is more than but not equal to the second
+		 *
+		 * Condition to select the TRUE value: ZF == 0 && SF == OF
+		 */
+		case MOVE_G: {
+			if((get_zero_flag(flags) == 0) && (get_sign_flag(flags) == get_overflow_flag(flags))){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Signed move when greater or equal will execute when the sign flag and the overflow
+		 * flag are equal. When the sign and overflow flags are equal, it means that either the
+		 * result is positive and there was no overflow *OR* the result was negative and there 
+		 * was overflow, both meaning that the first operand is more than but not equal to the second.
+		 * It could also indicate that the two operands are equal, whcih accounts for our equals
+		 * case
+		 *
+		 * Condition to select the TRUE value: SF == OF
+		 */
+		case MOVE_GE: {
+			if(get_sign_flag(flags) == get_overflow_flag(flags)){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Unsigned move if above occurs when we zero flag is unset and the carry flag
+		 * is also unset, indicating that there was no unsigned overflow
+		 *
+		 * Condition to select the TRUE value: ZF == 0 && CF == 0
+		 */
+		case MOVE_A: {
+			if((get_zero_flag(flags) == 0) && (get_carry_flag(flags) == 0)){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Unsigned move if above occurs when the carry flag is unset, indicating
+		 * that there is no unsigned overflow
+		 *
+		 * Condition to select the TRUE value: CF == 0
+		 */
+		case MOVE_AE: {
+			if(get_carry_flag(flags) == 0){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Any unrecognized conditional move type requires a panic on our part
+		 */
+		default: {
+			trigger_ice_panic("Invalid conditional move type encountered in simulator");
+			return result;
+		}
+	}
+
+	/**
+	 * If we selected the true value, then the only option is a variable as it always
+	 * comes from operand1
+	 */
+	if(selected_true_value == TRUE){
+		result.result_type = RESULT_TYPE_VAR;
+		result.value.variable_value = conditional_move_statement->operands.oir.operand1;
+
+	/**
+	 * If we selected the false value, then we have 2 options. We could be returning
+	 * a variable or a constant based on what is in that slot
+	 */
+	} else {
+		if(conditional_move_statement->operands.oir.constant_operand == NULL){
+			result.result_type = RESULT_TYPE_VAR;
+			result.value.variable_value = conditional_move_statement->operands.oir.operand2;
+		} else {
+			result.result_type = RESULT_TYPE_CONST;
+			result.value.constant_value = conditional_move_statement->operands.oir.constant_operand;
+		}
+	}
+
+	return result;
+}
+
+
+/**
+ * Simulate a conditional move statement that we know does come from a floating point comparison. Because of this, we will
+ * need to pay attention to the parity flag and obey floating point branching rules. These rules are the same as regular
+ * branching, just applied to conditional moves
+ */
+static inline simulated_execution_result_t simulate_conditional_move_with_parity_consideration(instruction_t* conditional_move_statement, RFLAGS_t* flags){
+	/**
+	 * Extract the move type and maintain a flag as to whether or not
+	 * we selected the true path. This means the following:
+	 * 	selected_true_value == TRUE -> extract the value from operand1
+	 * 	selected_true_value == FALSE -> extract the value from either operand2 or constant_operand
+	 */
+	conditional_movement_type_t move_type = conditional_move_statement->movement_type;
+	branch_category_t branch_category = conditional_move_statement->branch_info.branch_category;
+	u_int8_t selected_true_value = FALSE;
+	simulated_execution_result_t result = BLANK_SIMULATED_EXECUTION_RESULT;
+
+	switch(move_type){
+		/**
+		 * MOVE_A/MOVE_G behaves differently for floating point based on whether
+		 * or not our logical TRUE matches our physical TRUE or not
+		 */
+		case MOVE_A:
+		case MOVE_G: {
+			/**
+			 * For moving above without an inverted branch, we do *NOT* need to add
+			 * parity checking because a NaN will set the CF=1, and the move will select
+			 * to the physical FALSE value, which in this normal case is also the logical
+			 * FALSE value 
+			 * 	
+			 * Condition(to select phyiscal TRUE value): CF == 0 && ZF == 0
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_carry_flag(flags) == 0) && (get_zero_flag(flags) == 0)){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			
+			/**
+			 * For moving above *WITH* an inverted branch, we *DO* need to add parity
+			 * checking becasue a we want to consider the NaN as a false path. NaN is not
+			 * ever greater than anything else. However, our "false" path here is actually
+			 * the physical TRUE value because it is an inverse branch, so we'll want the parity
+			 * to take us to the physical TRUE value, which is the logical else VALUE
+			 *
+			 * Condition(to select physical TRUE value): PF == 1 || (CF == 0 && ZF == 0)
+			 */
+			} else {
+				if((get_parity_flag(flags) == 1) || ((get_carry_flag(flags) == 0) && (get_zero_flag(flags) == 0))){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			}
+
+			break;
+		}
+
+		/**
+		 * MOVE_AE/MOVE_GE behaves differently for floating point based on whether
+		 * or not our logical TRUE value matches our physical TRUE value
+		 */
+		case MOVE_AE:
+		case MOVE_GE: {
+			/**
+			 * For moving AE *WITHOUT* an inverted branch, we *DO NOT* need to add
+			 * a parity check. We want a NaN to go to the logical FALSE value, which is also
+			 * the physical FALSE value in this case, and since a NaN sets CF=1, this move
+			 * goes to the FALSE value already
+			 * 	
+			 * Condition(to select phyiscal TRUE value): CF == 0 
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if(get_carry_flag(flags) == 0){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+
+			/**
+			 * For moving AE with an inverted branch, we *DO* need to add a parity
+			 * check that will have us select to the physical TRUE(logical FALSE in this case).
+			 * Since NaN sets CF=1, if we do not have this parity check, a NaN will send
+			 * us to the physical FALSE(logical TRUE) in this case
+			 *
+			 * Condition(to select physical TRUE value): PF == 1 || CF == 0
+			 */
+			} else {
+				if((get_parity_flag(flags) == 1) || (get_carry_flag(flags) == 0)){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			}
+
+			break;
+		}
+
+		/**
+		 * MOVE_L/MOVE_B behaves differently for floating point based on whether
+		 * or not our logical TRUE value matches our physical TRUE value
+		 */
+		case MOVE_L:
+		case MOVE_B: {
+			/**
+			 * For moving below without an inverse branch, our logical FLASE matches our
+			 * physical FALSE. However, we *DO* still need to add a parity check because
+			 * if we have a NaN operand, it will set CF=1, and this would cause us to select
+			 * the physical TRUE(logical TRUE as well) on a NaN incorrectly. Since the physical
+			 * FALSE is our logical FALSE, our parity check will select FALSE
+			 *
+			 * Condition(to select physical TRUE value): PF == 0 && CF == 1
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_parity_flag(flags) == 0) && (get_carry_flag(flags) == 1)){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+
+			/**
+			 * For moving below with an inverse branch, our logical FALSE is
+			 * our physical TRUE. Since NaN should always select the logical 
+			 * FALSE, we need to select the physical TRUE on a NaN
+			 *
+			 * Condition(to select physical TRUE value): PF == 1 || CF == 1
+			 */
+			} else {
+				if((get_parity_flag(flags) == 1) || (get_carry_flag(flags) == 1)){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			}
+
+			break;
+		}
+
+		/**
+		 * MOVE_LE/MOVE_BE behaves differently for floating point based on whether
+		 * or not our logical TRUE matches our physical TRUE or not
+		 */
+		case MOVE_LE:
+		case MOVE_BE: {
+			/**
+			 * For a regular move LE, our physical TRUE is also our logical TRUE. For this reason
+			 * we'll want any NaN's to select the physical FALSE value. Since a NaN would set
+			 * the CF=1, we will need to add a parity check beforehand that takes us
+			 * to the FALSE value in the event that the PF is set
+			 *
+			 * Condition(to select physical TRUE value): PF == 0 && (CF == 1 || ZF == 1)
+			 */
+			if(branch_category == BRANCH_CATEGORY_NORMAL){
+				if((get_parity_flag(flags) == 0) && ((get_carry_flag(flags) == 1) || (get_zero_flag(flags) == 1))){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+
+			/**
+			 * For an inverse move, our physical TRUE is our logical FALSE. For this reason
+			 * we'll want any NaN's to select the physical TRUE. For this reason, we'll
+			 * add a parity check right beforehand to account for the NaN case
+			 *
+			 * Condition(to select physical TRUE value): PF == 1 || (CF == 1 || ZF == 1)
+			 */
+			} else {
+				if((get_parity_flag(flags) == 1) || ((get_carry_flag(flags) == 1) || (get_zero_flag(flags) == 1))){
+					selected_true_value = TRUE;
+				} else {
+					selected_true_value = FALSE;
+				}
+			}
+
+			break;
+		}
+
+		/**
+		 * For not equals or not zero moves, we do need to do parity checking because we consider
+		 * a NaN to never be equal with anything else. In Ollie, NaN != <anything>, so if the parity
+		 * flag is set we'll need to select the TRUE value. We'll also select TRUE if we're not equal.
+		 * Since the parity conditions match up for both inverse selection(select physical TRUE, logical FALSE)
+		 * and normal selection(select physical TRUE, logical TRUE), we don't need any special logic for this
+		 *
+		 * Condition(to select physical TRUE value): PF == 1 || ZF == 0
+		 */
+		case MOVE_NE:
+		case MOVE_NZ: {
+			if((get_parity_flag(flags) == 1) || (get_zero_flag(flags) == 0)){
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * For regular equals seelction, we need to do parity checking because like with the
+		 * not equals case, NaN != <anything>. In the event that we do see the parity flag
+		 * checked we'll need to select the physical FALSE value. We'll select TRUE if they are
+		 * equal. Since the parity conditions match up for both inverse selection(select physical FALSE,
+		 * logical TRUe) and normal selection(select physical FALSE, logical FALSE), we don't need
+		 * to add any special logic here
+		 *
+		 * Condition(to select physical TRUE value): PF == 0 && ZF == 1
+		 */
+		case MOVE_E:
+		case MOVE_Z: {
+			if((get_parity_flag(flags) == 0) && (get_zero_flag(flags) == 1)) {
+				selected_true_value = TRUE;
+			} else {
+				selected_true_value = FALSE;
+			}
+
+			break;
+		}
+
+		/**
+		 * Any unrecognized move should be a panic on our part
+		 */
+		default: {
+			trigger_ice_panic("Unrecognized conditional movement type encountered in simulator");
+			return result;
+		}
+	}
+
+	/**
+	 * If we selected the true value, then the only option is a variable as it always
+	 * comes from operand1
+	 */
+	if(selected_true_value == TRUE){
+		result.result_type = RESULT_TYPE_VAR;
+		result.value.variable_value = conditional_move_statement->operands.oir.operand1;
+
+	/**
+	 * If we selected the false value, then we have 2 options. We could be returning
+	 * a variable or a constant based on what is in that slot
+	 */
+	} else {
+		if(conditional_move_statement->operands.oir.constant_operand == NULL){
+			result.result_type = RESULT_TYPE_VAR;
+			result.value.variable_value = conditional_move_statement->operands.oir.operand2;
+		} else {
+			result.result_type = RESULT_TYPE_CONST;
+			result.value.constant_value = conditional_move_statement->operands.oir.constant_operand;
+		}
+	}
+
+	return result;
+}
+
+
+/**
+ * Given the flags at the time of conditional move execution, determine what value the given conditional move will always select. This
+ * will always return a valid variable or constant, because the conditional move must always execute in a way that gives back one value
+ */
+simulated_execution_result_t simulate_conditional_move_given_flags(instruction_t* conditional_move_statement, u_int8_t comes_from_fp_comparison, RFLAGS_t flags){
+	/**
+	 * Just like branching, we will execute difference based on whether or not we're branching based
+	 * on an FP comparison and need to consider parity
+	 */
+	if(comes_from_fp_comparison == FALSE){
+		return simulate_conditional_move_without_parity_consideration(conditional_move_statement, &flags);
+	} else {
+		return simulate_conditional_move_with_parity_consideration(conditional_move_statement, &flags);
 	}
 }
