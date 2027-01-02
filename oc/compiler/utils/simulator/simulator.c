@@ -6,6 +6,7 @@
 #include "simulator.h"
 #include "../../instruction/instruction.h"
 #include <math.h>
+#include <sys/select.h>
 #include <sys/types.h>
 
 /**
@@ -2370,8 +2371,8 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 			/**
 			 * For moving above without an inverted branch, we do *NOT* need to add
 			 * parity checking because a NaN will set the CF=1, and the move will select
-			 * to the physical ELSE value, which in this normal case is also the logical
-			 * ELSE value 
+			 * to the physical FALSE value, which in this normal case is also the logical
+			 * FALSE value 
 			 * 	
 			 * Condition(to select phyiscal TRUE value): CF == 0 && ZF == 0
 			 */
@@ -2403,41 +2404,43 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		}
 
 		/**
-		 * BRANCH_AE/BRANCH_GE behaves differently for floating point based on whether
-		 * or not our logical if matches our physical if block or not
+		 * MOVE_AE/MOVE_GE behaves differently for floating point based on whether
+		 * or not our logical TRUE value matches our physical TRUE value
 		 */
 		case BRANCH_AE:
 		case BRANCH_GE: {
 			/**
-			 * For branching *WITHOUT* an inverted branch, we *DO NOT* need to add
-			 * a parity check. We want a NaN to go to the logical else, which is also
-			 * the physical else in this case, and since a NaN sets CF=1, this branch
-			 * goes to the else block already
+			 * For moving AE *WITHOUT* an inverted branch, we *DO NOT* need to add
+			 * a parity check. We want a NaN to go to the logical FALSE value, which is also
+			 * the physical FALSE value in this case, and since a NaN sets CF=1, this move
+			 * goes to the FALSE value already
 			 * 	
-			 * Condition(to jump to phyiscal if block): CF == 0 
+			 * Condition(to select phyiscal TRUE value): CF == 0 
 			 */
 			if(branch_category == BRANCH_CATEGORY_NORMAL){
-				if(get_carry_flag(&flags) == 0){
-					return if_block;
+				if(get_carry_flag(flags) == 0){
+					selected_true_value = TRUE;
 				} else {
-					return else_block;
+					selected_true_value = FALSE;
 				}
 
 			/**
-			 * For branching with an inverted branch, we *DO* need to add a parity
-			 * check that will have us jump to the physical if(logical else in this case).
+			 * For moving AE with an inverted branch, we *DO* need to add a parity
+			 * check that will have us select to the physical TRUE(logical FALSE in this case).
 			 * Since NaN sets CF=1, if we do not have this parity check, a NaN will send
-			 * us to the physical else(logical if) in this case
+			 * us to the physical FALSE(logical TRUE) in this case
 			 *
-			 * Condition(jump to physical if block): PF == 1 || CF == 0
+			 * Condition(to select physical TRUE value): PF == 1 || CF == 0
 			 */
 			} else {
-				if((get_parity_flag(&flags) == 1) || (get_carry_flag(&flags) == 0)){
-					return if_block;
+				if((get_parity_flag(flags) == 1) || (get_carry_flag(flags) == 0)){
+					selected_true_value = TRUE;
 				} else {
-					return else_block;
+					selected_true_value = FALSE;
 				}
 			}
+
+			break;
 		}
 
 		/**
