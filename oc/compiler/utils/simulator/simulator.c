@@ -2407,8 +2407,8 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		 * MOVE_AE/MOVE_GE behaves differently for floating point based on whether
 		 * or not our logical TRUE value matches our physical TRUE value
 		 */
-		case BRANCH_AE:
-		case BRANCH_GE: {
+		case MOVE_AE:
+		case MOVE_GE: {
 			/**
 			 * For moving AE *WITHOUT* an inverted branch, we *DO NOT* need to add
 			 * a parity check. We want a NaN to go to the logical FALSE value, which is also
@@ -2444,42 +2444,43 @@ static inline simulated_execution_result_t simulate_conditional_move_with_parity
 		}
 
 		/**
-		 * BRANCH_L/BRANCH_B behaves differently for floating point based on whether
-		 * or not our logical if matches our physical if block or not
+		 * MOVE_L/MOVE_B behaves differently for floating point based on whether
+		 * or not our logical TRUE value matches our physical TRUE value
 		 */
-		case BRANCH_L:
-		case BRANCH_B: {
+		case MOVE_L:
+		case MOVE_B: {
 			/**
-			 * For branching below without an inverse branch, our logical else matches our
-			 * physical else. However, we *DO* still need to add a parity check because
-			 * if we have a NaN operand, it will set CF=1, and this would cause us to jump
-			 * to the physical if(logical if as well) on a NaN incorrectly. Since the physical
-			 * else is our logical else, our parity check will jump to else 
+			 * For moving below without an inverse branch, our logical FLASE matches our
+			 * physical FALSE. However, we *DO* still need to add a parity check because
+			 * if we have a NaN operand, it will set CF=1, and this would cause us to select
+			 * the physical TRUE(logical TRUE as well) on a NaN incorrectly. Since the physical
+			 * FALSE is our logical FALSE, our parity check will select FALSE
 			 *
-			 * Condition(to jump to phyiscal if block): PF == 0 && CF == 1
+			 * Condition(to select physical TRUE value): PF == 0 && CF == 1
 			 */
 			if(branch_category == BRANCH_CATEGORY_NORMAL){
-				if((get_parity_flag(&flags) == 0) && (get_carry_flag(&flags) == 1)){
-					return if_block;
+				if((get_parity_flag(flags) == 0) && (get_carry_flag(flags) == 1)){
+					selected_true_value = TRUE;
 				} else {
-					return else_block;
+					selected_true_value = FALSE;
 				}
 
 			/**
-			 * For branching below with an inverse branch, our logical else is
-			 * our physical if. Since NaN should always take the logical false
-			 * path, we need to add a parity jump to the physical if block
-			 * to account for the different logic
+			 * For moving below with an inverse branch, our logical FALSE is
+			 * our physical TRUE. Since NaN should always select the logical 
+			 * FALSE, we need to select the physical TRUE on a NaN
 			 *
-			 * Condition(to jump to physical if block): PF == 1 || CF == 1
+			 * Condition(to select physical TRUE value): PF == 1 || CF == 1
 			 */
 			} else {
-				if((get_parity_flag(&flags) == 1) || (get_carry_flag(&flags) == 1)){
-					return if_block;
+				if((get_parity_flag(flags) == 1) || (get_carry_flag(flags) == 1)){
+					selected_true_value = TRUE;
 				} else {
-					return else_block;
+					selected_true_value = FALSE;
 				}
 			}
+
+			break;
 		}
 
 		/**
